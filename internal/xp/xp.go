@@ -87,6 +87,9 @@ func NovoMotorCom(conteudo []byte) (*Motor, error) {
 	return &Motor{regras: r, fuso: fuso}, nil
 }
 
+// Fuso é o fuso das regras: "hoje" e "ontem" do usuário são contados nele.
+func (m *Motor) Fuso() *time.Location { return m.fuso }
+
 // Emitir grava o evento e credita o XP que as regras mandam, dentro da transação do
 // módulo (q): o treino concluído e o XP dele entram juntos, ou nenhum dos dois. O mesmo
 // fato (tipo + chave) só conta uma vez.

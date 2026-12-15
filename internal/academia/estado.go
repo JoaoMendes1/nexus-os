@@ -3,6 +3,7 @@ package academia
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -10,9 +11,9 @@ import (
 	"github.com/JoaoMendes1/nexus-os/internal/db"
 )
 
-// montarEstado lê o treino em andamento (se houver) e o próximo treino do plano.
+// montarEstado lê o treino em andamento (se houver) e o treino recomendado para hoje.
 func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, error) {
-	estado := Estado{Treinos: []TreinoDoPlano{}}
+	estado := Estado{Treinos: []TreinoDoPlano{}, Semana: []TreinoDaSemana{}}
 
 	treinos, err := s.q.ListarTreinosDoPlanoAtivo(ctx, uid)
 	if err != nil {
@@ -21,16 +22,18 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 	for _, t := range treinos {
 		estado.Treinos = append(estado.Treinos, TreinoDoPlano{ID: t.ID, Nome: t.Name, Plano: t.PlanName})
 	}
-	if len(estado.Treinos) > 0 {
-		ultimo, err := s.q.UltimoTreinoFeitoDoPlanoAtivo(ctx, uid)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return estado, err
-		}
-		estado.Proximo = &estado.Treinos[proximoDaSequencia(estado.Treinos, ultimo)]
+	rec, semana, err := s.Recomendar(ctx, uid, time.Now())
+	if err != nil {
+		return estado, err
+	}
+	estado.Semana = semana
+	if rec != nil {
+		estado.Proximo = &rec.Treino
 	}
 
 	aberta, err := s.q.BuscarSessaoAberta(ctx, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
+		estado.Recomendacao = rec
 		return estado, nil
 	}
 	if err != nil {
@@ -42,17 +45,6 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 	}
 	estado.Sessao = &sessao
 	return estado, nil
-}
-
-// proximoDaSequencia devolve o índice do treino seguinte ao último feito, voltando ao
-// primeiro depois do último. Sem treino feito (ou se o último saiu do plano), o primeiro.
-func proximoDaSequencia(treinos []TreinoDoPlano, ultimoFeito int64) int {
-	for i, t := range treinos {
-		if t.ID == ultimoFeito {
-			return (i + 1) % len(treinos)
-		}
-	}
-	return 0
 }
 
 func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.BuscarSessaoAbertaRow) (SessaoAtual, error) {

@@ -124,7 +124,7 @@ func (q *Queries) ExercicioNaPosicao(ctx context.Context, arg ExercicioNaPosicao
 const listarExerciciosDoPlano = `-- name: ListarExerciciosDoPlano :many
 SELECT pe.id, pe.plan_workout_id, pe.position, pe.sets, pe.reps_min, pe.reps_max,
        pe.target_load_kg AS target_load_kg, pe.rest_seconds, pe.suggest_progression, pe.notes,
-       e.id AS exercise_id, e.name, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
+       e.id AS exercise_id, e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
 FROM plan_exercises pe
 JOIN plan_workouts pw ON pw.id = pe.plan_workout_id AND pw.user_id = pe.user_id
 JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
@@ -150,6 +150,7 @@ type ListarExerciciosDoPlanoRow struct {
 	Notes              pgtype.Text
 	ExerciseID         int64
 	Name               string
+	MuscleGroup        pgtype.Text
 	LoadUnit           string
 	RepsUnit           string
 	LoadStepKg         pgtype.Float8
@@ -178,6 +179,7 @@ func (q *Queries) ListarExerciciosDoPlano(ctx context.Context, arg ListarExercic
 			&i.Notes,
 			&i.ExerciseID,
 			&i.Name,
+			&i.MuscleGroup,
 			&i.LoadUnit,
 			&i.RepsUnit,
 			&i.LoadStepKg,
@@ -195,13 +197,14 @@ func (q *Queries) ListarExerciciosDoPlano(ctx context.Context, arg ListarExercic
 
 const listarPlanos = `-- name: ListarPlanos :many
 
-SELECT id, name, active FROM workout_plans WHERE user_id = $1 ORDER BY active DESC, created_at
+SELECT id, name, active, priority_groups FROM workout_plans WHERE user_id = $1 ORDER BY active DESC, created_at
 `
 
 type ListarPlanosRow struct {
-	ID     int64
-	Name   string
-	Active bool
+	ID             int64
+	Name           string
+	Active         bool
+	PriorityGroups []string
 }
 
 // Edição do plano. Mudar o plano nunca altera o registro: as sessões guardam os próprios
@@ -215,7 +218,12 @@ func (q *Queries) ListarPlanos(ctx context.Context, userID pgtype.UUID) ([]Lista
 	items := []ListarPlanosRow{}
 	for rows.Next() {
 		var i ListarPlanosRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Active); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Active,
+			&i.PriorityGroups,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

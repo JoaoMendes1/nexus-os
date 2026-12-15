@@ -85,8 +85,13 @@ type TreinoDoPlano struct {
 // mudança devolve o estado inteiro, então a tela nunca fica com meia informação.
 type Estado struct {
 	Sessao *SessaoAtual `json:"sessao"`
-	// Proximo é o treino seguinte da sequência do plano ativo (nil sem plano ativo).
+	// Proximo é o treino recomendado para hoje (nil sem plano ativo). Igual a
+	// Recomendacao.Treino; fica para quem só precisa do nome.
 	Proximo *TreinoDoPlano `json:"proximo"`
+	// Recomendacao é o treino do dia com o porquê e os exercícios; só sem treino aberto.
+	Recomendacao *Recomendacao `json:"recomendacao"`
+	// Semana são os treinos concluídos desde segunda-feira.
+	Semana []TreinoDaSemana `json:"semana"`
 	// Treinos são todos os do plano ativo, para escolher outro que não o sugerido.
 	Treinos []TreinoDoPlano `json:"treinos"`
 	// Concluido só vem na resposta de "concluir": o que o treino rendeu.

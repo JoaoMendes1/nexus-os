@@ -20,7 +20,7 @@ primeiro módulo é a academia.
 
 - **Treino ao vivo:** série por série, com o alvo do plano, a última vez, o timer de
   descanso e a sugestão de carga por progressão dupla.
-- **Planos:** treinos em sequência (o próximo não depende do dia da semana), editáveis.
+- **Planos:** treinos editáveis, com grupos prioritários. O treino do dia é recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela.
 - **Progresso:** gráfico por exercício, recordes e histórico.
 - **XP e níveis:** treino concluído, registro completo e recorde pessoal rendem XP de Força.
 - **Claude pelo MCP:** consultar o treino e registrar séries por conversa no Claude Code.

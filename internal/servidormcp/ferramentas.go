@@ -33,7 +33,10 @@ type entradaSerie struct {
 func (s *Servidor) registrarFerramentas() {
 	ferramenta(s, "treino_do_dia", EscopoLer,
 		"Mostra o treino em andamento (exercícios, alvo do plano, séries feitas, última vez e sugestão de progressão) "+
-			"ou, sem treino aberto, o próximo treino da sequência. Cargas em kg, no total; por_lado indica aparelho por lado.",
+			"ou, sem treino aberto, a recomendação de hoje: o treino, o motivo (mostre ao usuário) e cada exercício com "+
+			"a meta do plano, a última vez e a sugestão de carga. A recomendação olha há quanto tempo cada grupo muscular "+
+			"está parado, o treino de ontem e as prioridades do plano; o usuário pode escolher outro. "+
+			"Cargas em kg, no total; por_lado indica halter ou aparelho com carga por lado.",
 		func(ctx context.Context, c chamador, _ semEntrada) (string, error) {
 			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
 			if err != nil {
@@ -61,7 +64,7 @@ func (s *Servidor) registrarFerramentas() {
 		})
 
 	ferramenta(s, "comecar_treino", EscopoRegistrar,
-		"Começa um treino do plano: o indicado, ou o próximo da sequência se nenhum for dito. Falha se já houver um treino em andamento.",
+		"Começa um treino do plano: o indicado, ou o recomendado para hoje se nenhum for dito. Falha se já houver um treino em andamento.",
 		func(ctx context.Context, c chamador, in entradaComecar) (string, error) {
 			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
 			if err != nil {

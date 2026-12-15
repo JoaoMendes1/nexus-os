@@ -348,16 +348,6 @@ func TestValidacoes(t *testing.T) {
 	}
 }
 
-func TestProximoDaSequencia(t *testing.T) {
-	treinos := []TreinoDoPlano{{ID: 10}, {ID: 20}, {ID: 30}}
-	casos := map[int64]int{0: 0, 10: 1, 20: 2, 30: 0, 99: 0}
-	for ultimo, esperado := range casos {
-		if got := proximoDaSequencia(treinos, ultimo); got != esperado {
-			t.Errorf("depois de %d: %d, esperado %d", ultimo, got, esperado)
-		}
-	}
-}
-
 func itoa(v int64) string {
 	b, _ := json.Marshal(v)
 	return string(b)

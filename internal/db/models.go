@@ -129,11 +129,12 @@ type User struct {
 }
 
 type WorkoutPlan struct {
-	ID        int64
-	UserID    pgtype.UUID
-	Name      string
-	Active    bool
-	CreatedAt pgtype.Timestamptz
+	ID             int64
+	UserID         pgtype.UUID
+	Name           string
+	Active         bool
+	CreatedAt      pgtype.Timestamptz
+	PriorityGroups []string
 }
 
 type WorkoutSession struct {

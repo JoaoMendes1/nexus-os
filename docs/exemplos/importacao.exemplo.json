@@ -7,6 +7,7 @@
   ],
   "plano": {
     "nome": "Plano de exemplo",
+    "prioridades": ["Abdômen"],
     "treinos": [
       {
         "nome": "Treino A",

@@ -29,6 +29,7 @@ type Usuario func(context.Context) (pgtype.UUID, bool)
 // aconteceu; quanto XP isso vale não é assunto dela.
 type Emissor interface {
 	Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo, chave string, quando time.Time, payload any) ([]xp.Credito, error)
+	Fuso() *time.Location
 }
 
 type Servico struct {
@@ -53,6 +54,7 @@ func (s *Servico) Rotas() http.Handler {
 
 	r.Get("/planos", s.listarPlanos)
 	r.Post("/planos/{plano}/ativar", s.ativarPlano)
+	r.Put("/planos/{plano}/prioridades", s.mudarPrioridades)
 	r.Post("/plano-treinos/{treino}/exercicios", s.adicionarAoPlano)
 	r.Put("/plano-exercicios/{item}", s.editarItemDoPlano)
 	r.Delete("/plano-exercicios/{item}", s.removerDoPlano)

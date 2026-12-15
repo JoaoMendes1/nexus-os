@@ -113,8 +113,13 @@ nunca altera o histórico.
 - **Um treino aberto por usuário,** garantido por índice único no banco. "Começar" com um
   treino do plano copia os exercícios dele, na ordem; daqui em diante a sessão não depende
   mais do plano.
-- **Próximo treino:** o seguinte ao último treino concluído do plano ativo, na sequência, e
-  volta ao primeiro depois do último. Faltar um dia não embaralha o plano.
+- **Treino do dia (recomendação):** cada treino do plano ativo ganha uma nota pelos grupos
+  musculares dele, pesados pelas séries do plano: dias que esses grupos estão sem treino (até
+  14), bônus pelos grupos prioritários do plano (`priority_groups`) e desconto pelos grupos
+  treinados hoje ou ontem. Empate vai para o treino feito há mais tempo, depois para a ordem
+  do plano. A regra fica em `internal/academia/recomendacao.go`, testada sem banco; a
+  resposta traz o motivo em uma ou duas frases e os exercícios com meta, última vez e
+  sugestão de carga, antes de o treino começar. O usuário sempre pode escolher outro.
 - **Cada série guarda a sua carga e as suas reps.** O número da série é calculado no banco.
   Corrigir vale para qualquer série do treino aberto; apagar, só a última de cada exercício
   (apagar uma do meio deixaria um buraco na numeração).
@@ -187,8 +192,8 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
   com a mesma data e hora é pulada.
 - **O plano importado vira o ativo.** Os exercícios de cada treino são substituídos; treino
   que saiu do plano é apagado, e as sessões feitas com ele ficam, só sem o vínculo.
-- **Histórico entra concluído e com `imported = true`:** conta para "última vez" e para o
-  próximo treino da sequência, mas não rende XP.
+- **Histórico entra concluído e com `imported = true`:** conta para "última vez" e para a
+  recomendação do treino do dia, mas não rende XP.
 - **Série sem carga e sem reps é recusada.** O que não se sabe (série que não foi anotada,
   carga em unidade incerta) vai nas notas do exercício ou da sessão, não vira número.
 - Data só com o dia (`2026-12-14`) vira meio-dia UTC, para não mudar de dia no fuso do
@@ -215,11 +220,12 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/academia/progresso/{id}` | Sessão | Histórico do exercício, recorde de cada treino e quadro de recordes; de outra pessoa: `404` |
 | GET | `/api/academia/planos` | Sessão | Planos com treinos e exercícios |
 | POST | `/api/academia/planos/{id}/ativar` | Sessão | Torna o plano o ativo |
+| PUT | `/api/academia/planos/{id}/prioridades` | Sessão | `{"grupos": [...]}`: grupos musculares prioritários; grupo que não existe nos exercícios: `400` |
 | POST | `/api/academia/plano-treinos/{id}/exercicios` | Sessão | Adiciona exercício no fim do treino: `201` |
 | PUT | `/api/academia/plano-exercicios/{id}` | Sessão | Edita séries, faixa, carga, descanso, notas e progressão |
 | DELETE | `/api/academia/plano-exercicios/{id}` | Sessão | Remove e fecha o buraco nas posições |
 | POST | `/api/academia/plano-exercicios/{id}/mover` | Sessão | `{"direcao": "cima"\|"baixo"}`; na ponta, não muda nada |
-| GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), próximo da sequência e treinos do plano ativo |
+| GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), recomendação do dia (sem treino aberto), treinos da semana e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
 | POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto; com série: `409` |

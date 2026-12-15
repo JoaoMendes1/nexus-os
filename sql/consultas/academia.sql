@@ -29,17 +29,6 @@ JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
 WHERE pw.user_id = $1 AND wp.active
 ORDER BY pw.sequence;
 
--- O último treino concluído do plano ativo. O próximo é o seguinte da sequência: faltar um
--- dia não embaralha o plano. Sessão importada conta, porque é treino que aconteceu.
--- name: UltimoTreinoFeitoDoPlanoAtivo :one
-SELECT ws.plan_workout_id::bigint AS plan_workout_id
-FROM workout_sessions ws
-JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
-JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
-WHERE ws.user_id = $1 AND wp.active AND ws.finished_at IS NOT NULL
-ORDER BY ws.started_at DESC
-LIMIT 1;
-
 -- name: TreinoDoPlanoExiste :one
 SELECT EXISTS (SELECT 1 FROM plan_workouts WHERE id = $1 AND user_id = $2);
 

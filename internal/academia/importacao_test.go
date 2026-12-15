@@ -46,15 +46,15 @@ func TestImportacaoDoExemplo(t *testing.T) {
 		t.Fatalf("resumo %+v, esperado %+v", r.Resumo, esperado)
 	}
 
-	// O último treino do histórico foi o B: o próximo é o A, e o plano veio ativo.
+	// O plano veio ativo, com a prioridade (Abdômen), que puxa a recomendação para o B.
 	var e Estado
 	a.pedir(uid, "GET", "/treino-atual", nil, &e)
-	if e.Proximo == nil || e.Proximo.Nome != "Treino A" || e.Proximo.Plano != "Plano de exemplo" {
-		t.Fatalf("próximo: %+v", e.Proximo)
+	if e.Proximo == nil || e.Proximo.Nome != "Treino B" || e.Proximo.Plano != "Plano de exemplo" {
+		t.Fatalf("recomendado: %+v", e.Proximo)
 	}
 
 	// Começar o A traz o alvo do plano e a "última vez" do histórico.
-	a.pedir(uid, "POST", "/sessoes", map[string]any{"treino_id": e.Proximo.ID}, &e)
+	a.pedir(uid, "POST", "/sessoes", map[string]any{"treino_id": e.Treinos[0].ID}, &e)
 	supino := e.Sessao.Exercicios[0]
 	if supino.Alvo == nil || supino.Alvo.Series != 4 || *supino.Alvo.CargaKg != 60 || *supino.Alvo.Notas != "Foco em execução" {
 		t.Fatalf("alvo: %+v", supino.Alvo)

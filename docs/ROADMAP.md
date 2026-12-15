@@ -60,7 +60,7 @@ Academia:
 - [x] Histórico e gráfico por exercício, com recordes (#8)
 - [x] Sugestão de carga por progressão dupla, desligável por exercício do plano (#9)
 - [x] Próximo treino pela sequência, não pelo dia da semana (#4)
-- [ ] Treino do dia recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela e no MCP (#14)
+- [x] Treino do dia recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela e no MCP (#14)
 - [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
       repositório (#5)
 

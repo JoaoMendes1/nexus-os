@@ -36,10 +36,65 @@ type TreinoComExercicios struct {
 }
 
 type Plano struct {
-	ID      int64                 `json:"id"`
-	Nome    string                `json:"nome"`
-	Ativo   bool                  `json:"ativo"`
-	Treinos []TreinoComExercicios `json:"treinos"`
+	ID    int64  `json:"id"`
+	Nome  string `json:"nome"`
+	Ativo bool   `json:"ativo"`
+	// Prioridades são grupos musculares que a recomendação do treino do dia favorece.
+	Prioridades []string              `json:"prioridades"`
+	Treinos     []TreinoComExercicios `json:"treinos"`
+}
+
+type pedidoPrioridades struct {
+	Grupos []string `json:"grupos"`
+}
+
+// mudarPrioridades troca os grupos prioritários do plano. Só aceita grupos que existem nos
+// exercícios do usuário, para a recomendação nunca procurar um grupo que não acha.
+func (s *Servico) mudarPrioridades(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDaURL(w, r, "plano")
+	if !ok {
+		return
+	}
+	var p pedidoPrioridades
+	if !jsonhttp.Ler(w, r, &p) {
+		return
+	}
+	existentes, err := s.q.GruposMuscularesDoUsuario(r.Context(), uid)
+	if err != nil {
+		jsonhttp.ErroInterno(w, "listar grupos", err)
+		return
+	}
+	validos := map[string]string{}
+	for _, g := range existentes {
+		validos[normalizarNome(g)] = g
+	}
+	escolhidos := []string{}
+	vistos := map[string]bool{}
+	for _, g := range p.Grupos {
+		nome, ok := validos[normalizarNome(g)]
+		if !ok {
+			jsonhttp.Erro(w, http.StatusBadRequest, "grupo muscular desconhecido: "+g)
+			return
+		}
+		if !vistos[nome] {
+			vistos[nome] = true
+			escolhidos = append(escolhidos, nome)
+		}
+	}
+	n, err := s.q.MudarPrioridadesDoPlano(r.Context(), db.MudarPrioridadesDoPlanoParams{ID: id, UserID: uid, PriorityGroups: escolhidos})
+	if err != nil {
+		jsonhttp.ErroInterno(w, "mudar prioridades", err)
+		return
+	}
+	if n == 0 {
+		jsonhttp.Erro(w, http.StatusNotFound, "plano não encontrado")
+		return
+	}
+	s.responderPlanos(w, r, uid, http.StatusOK)
 }
 
 type pedidoItemDoPlano struct {
@@ -299,7 +354,12 @@ func (s *Servico) responderPlanos(w http.ResponseWriter, r *http.Request, uid pg
 		jsonhttp.ErroInterno(w, "montar planos", err)
 		return
 	}
-	jsonhttp.Escrever(w, status, map[string]any{"planos": planos})
+	grupos, err := s.q.GruposMuscularesDoUsuario(r.Context(), uid)
+	if err != nil {
+		jsonhttp.ErroInterno(w, "listar grupos", err)
+		return
+	}
+	jsonhttp.Escrever(w, status, map[string]any{"planos": planos, "grupos": grupos})
 }
 
 func (s *Servico) montarPlanos(ctx context.Context, uid pgtype.UUID) ([]Plano, error) {
@@ -309,7 +369,7 @@ func (s *Servico) montarPlanos(ctx context.Context, uid pgtype.UUID) ([]Plano, e
 	}
 	planos := make([]Plano, 0, len(linhas))
 	for _, l := range linhas {
-		p := Plano{ID: l.ID, Nome: l.Name, Ativo: l.Active, Treinos: []TreinoComExercicios{}}
+		p := Plano{ID: l.ID, Nome: l.Name, Ativo: l.Active, Prioridades: l.PriorityGroups, Treinos: []TreinoComExercicios{}}
 		treinos, err := s.q.ListarTreinosDoPlano(ctx, db.ListarTreinosDoPlanoParams{PlanID: l.ID, UserID: uid})
 		if err != nil {
 			return nil, err
@@ -328,8 +388,8 @@ func (s *Servico) montarPlanos(ctx context.Context, uid pgtype.UUID) ([]Plano, e
 			t.Exercicios = append(t.Exercicios, ItemDoPlano{
 				ID: it.ID, Posicao: it.Position,
 				Exercicio: Exercicio{
-					ID: it.ExerciseID, Nome: it.Name, UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
-					IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide,
+					ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), UnidadeCarga: it.LoadUnit,
+					UnidadeReps: it.RepsUnit, IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide,
 				},
 				Series: it.Sets, RepsMin: it.RepsMin, RepsMax: it.RepsMax, CargaKg: decimal(it.TargetLoadKg),
 				DescansoS: inteiro(it.RestSeconds), SugerirProgressao: it.SuggestProgression, Notas: texto(it.Notes),

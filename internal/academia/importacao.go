@@ -36,8 +36,10 @@ type arquivoImportacao struct {
 }
 
 type planoImportado struct {
-	Nome    string            `json:"nome"`
-	Treinos []treinoImportado `json:"treinos"`
+	Nome string `json:"nome"`
+	// Prioridades são grupos musculares (opcional); os que não existirem são ignorados.
+	Prioridades []string          `json:"prioridades"`
+	Treinos     []treinoImportado `json:"treinos"`
 }
 
 type treinoImportado struct {
@@ -281,6 +283,13 @@ func aplicarImportacao(ctx context.Context, q *db.Queries, uid pgtype.UUID, arq 
 		if err := q.AtivarPlano(ctx, db.AtivarPlanoParams{ID: plano, UserID: uid}); err != nil {
 			return resumo, err
 		}
+		if len(p.Prioridades) > 0 {
+			if _, err := q.MudarPrioridadesDoPlano(ctx, db.MudarPrioridadesDoPlanoParams{
+				ID: plano, UserID: uid, PriorityGroups: limparPrioridades(p.Prioridades),
+			}); err != nil {
+				return resumo, err
+			}
+		}
 		for i, t := range p.Treinos {
 			treino, err := q.SalvarTreinoDoPlano(ctx, db.SalvarTreinoDoPlanoParams{
 				UserID: uid, PlanID: plano, Name: strings.TrimSpace(t.Nome), Sequence: int32(i + 1),
@@ -368,4 +377,21 @@ func aplicarImportacao(ctx context.Context, q *db.Queries, uid pgtype.UUID, arq 
 		}
 	}
 	return resumo, nil
+}
+
+// limparPrioridades tira espaços, vazios e repetidos. A importação roda antes de os grupos
+// existirem todos, então aqui não se confere contra os exercícios: grupo sem exercício só
+// não pesa na recomendação.
+func limparPrioridades(grupos []string) []string {
+	limpos := []string{}
+	vistos := map[string]bool{}
+	for _, g := range grupos {
+		g = strings.TrimSpace(g)
+		if g == "" || vistos[normalizarNome(g)] {
+			continue
+		}
+		vistos[normalizarNome(g)] = true
+		limpos = append(limpos, g)
+	}
+	return limpos
 }

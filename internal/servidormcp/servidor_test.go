@@ -139,6 +139,11 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	if txt, erro := chamar(t, s, "registrar_serie", map[string]any{"exercicio": "supino", "reps": 10}); !erro || !strings.Contains(txt, "nenhum treino") {
 		t.Fatalf("registrar sem treino aberto: %s", txt)
 	}
+	// Sem treino aberto, o treino do dia já traz os exercícios e a meta do plano.
+	if txt, erro := chamar(t, s, "treino_do_dia", nil); erro || !strings.Contains(txt, `"motivo"`) ||
+		!strings.Contains(txt, "Supino de teste com halteres") || !strings.Contains(txt, `"reps_max":12`) {
+		t.Fatalf("treino do dia sem treino aberto: %s", txt)
+	}
 	if txt, erro := chamar(t, s, "comecar_treino", map[string]any{}); erro || !strings.Contains(txt, "Treino A") {
 		t.Fatalf("começar: %s", txt)
 	}
@@ -168,7 +173,7 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	// Toda chamada fica registrada, com sucesso ou erro.
 	var total, comErro int
 	a.pool.QueryRow(context.Background(), "SELECT count(*), count(*) FILTER (WHERE NOT ok) FROM mcp_actions").Scan(&total, &comErro)
-	if total != 7 || comErro != 3 {
+	if total != 8 || comErro != 3 {
 		t.Fatalf("registro de ações: %d, %d com erro", total, comErro)
 	}
 }
