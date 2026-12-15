@@ -3,7 +3,8 @@
 > Como o sistema funciona **hoje**, por dentro. Mudou o funcionamento, muda este arquivo no
 > mesmo commit. O porquê de cada escolha está no [`DECISIONS.md`](DECISIONS.md).
 
-> 🕐 **Arquitetura planejada.** Nada abaixo existe em código ainda.
+> 🚧 **Em construção.** Existem o servidor com `/health`, o `cmd/migrate` e o schema da
+> academia (`sql/001`). O resto desta página é o plano.
 
 ## Visão geral
 
@@ -16,6 +17,14 @@ Claude ──MCP──> servidor MCP (mesmo binário, mesmas regras de domínio)
   tarefas, finanças...). Os módulos gravam eventos; o motor de gamificação transforma os
   eventos em XP ([`GAMIFICACAO.md`](GAMIFICACAO.md)).
 - **Um binário Go** serve a API e os arquivos do frontend (PWA), como no AniDeck.
+
+| Pasta | O que guarda |
+|---|---|
+| `cmd/server/` | O servidor HTTP: lê a configuração, abre o pool do banco e desliga com calma no `SIGTERM` |
+| `cmd/migrate/` | Aplica os arquivos de `sql/` que faltam, um por transação, com checksum e trava |
+| `internal/config/` | Lê as variáveis de ambiente; obrigatória faltando derruba o boot com o nome dela |
+| `internal/httpapi/` | Rotas e middlewares (chi) |
+| `sql/` | Schema versionado |
 - **Tarefas em segundo plano** (alertas, importações, resumos) rodam como worker: mesma
   imagem, outro comando, sem porta.
 
@@ -37,13 +46,24 @@ nunca altera o histórico.
 | Registro | `workout_sessions`, `session_exercises`, `set_logs` | O que foi feito, série por série. `set_logs` é a fonte da verdade |
 | Gamificação | `events`, `xp_ledger`, `achievements`, `user_achievements` | Compartilhadas por todos os módulos |
 
-Toda tabela de dado de usuário tem `user_id`. Carga sempre em kg, no total.
+- **Toda tabela de dado de usuário tem `user_id`,** inclusive as filhas. A chave
+  estrangeira das filhas usa o par `(id, user_id)` do pai: o banco recusa ligar um registro
+  a um pai de outro usuário, mesmo que o código erre.
+- **`NULL` quer dizer "não informado".** Nada é completado com zero.
+- **Carga sempre em kg, no total,** com duas casas. `per_side` marca aparelho com carga por
+  lado; `load_unit` e `reps_unit` cobrem peso do corpo e exercício por tempo.
+- **`workout_sessions.imported`** marca a sessão vinda da importação do histórico, que não
+  rende XP.
+- **Acesso ao banco:** `pgx` (driver). As consultas vão ser geradas pelo `sqlc` a partir de
+  SQL escrito à mão, quando a primeira existir.
+- **Gamificação** (`events`, `xp_ledger`, `achievements`) entra num arquivo próprio, junto
+  com o motor.
 
 ## Rotas
 
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
-| GET | `/health` | Nenhuma | Confere se o servidor e o banco respondem |
+| GET | `/health` | Nenhuma | `200` com o banco no ar; `503` (dependência fora), com o motivo, quando ele não responde em 2 s |
 
 ## Integrações externas
 
@@ -60,7 +80,8 @@ boot, com o nome dela no log.
 |---|---|---|
 | **Para quê** | Desenvolver | Uso diário |
 | **Compose** | O `docker-compose.yml` deste repositório | O do repositório privado `infra` |
-| **Portas** | Só o app publica porta | Nenhuma: acesso pela rede privada |
+| **Containers** | `db` (PostgreSQL 18), `migrate` (roda e sai) e `app` | Os mesmos, no compose do `infra` |
+| **Portas** | Só o app publica, em `127.0.0.1:8080` | Nenhuma: acesso pela rede privada |
 | **Variáveis** | `.env` local, ou valores de desenvolvimento no compose | O `.env` do servidor |
 
 Deploy desligado: o projeto ainda não roda no servidor.

@@ -1,10 +1,8 @@
 name: CI
 
-# MODELO: desligado de propósito. Sem código, um CI a cada push só ficaria vermelho.
-# Quando o projeto tiver package.json, tire o # das três linhas do push.
 on:
-  # push:
-  #   branches: [staging]
+  push:
+    branches: [staging]
   workflow_dispatch:
 
 # O CI só lê o código: o token do GitHub não recebe permissão de escrita.
@@ -12,27 +10,35 @@ permissions:
   contents: read
 
 jobs:
-  ci:
+  go:
     runs-on: ubuntu-latest
-    # MODELO: se o package.json não estiver na raiz (ex.: backend/), descomente as três
-    # linhas de defaults abaixo e o cache-dependency-path do setup-node.
-    # defaults:
-    #   run:
-    #     working-directory: backend
+    # Banco descartável para os testes que aplicam o sql/ de verdade.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres?sslmode=disable
     steps:
       # Nenhum passo seguinte fala com o GitHub: o token não fica gravado no runner.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-go@v7
         with:
-          # Node na LTS ativa. Conferir em nodejs.org a cada projeto novo.
-          node-version: 24
-          cache: npm
-          # cache-dependency-path: backend/package-lock.json
-      # MODELO: comandos de um projeto Node. Para Go, troque o setup-node por
-      # actions/setup-go e os comandos por go vet ./..., go test ./... e go build ./...
-      # Sem testes ainda, apague o npm test: o script padrão do npm falha de propósito.
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+          go-version-file: go.mod
+      - name: Formatação
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./...
+      - name: Imagem Docker
+        run: docker build -t nexus-os .

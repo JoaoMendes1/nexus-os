@@ -1,0 +1,72 @@
+// Comando server sobe a API HTTP do app.
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/JoaoMendes1/nexus-os/internal/config"
+	"github.com/JoaoMendes1/nexus-os/internal/httpapi"
+)
+
+func main() {
+	if err := executar(); err != nil {
+		slog.Error("server: encerrado com erro", "erro", err)
+		os.Exit(1)
+	}
+}
+
+func executar() error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+
+	// O contexto é cancelado no SIGTERM (docker stop) ou no Ctrl+C, para desligar com calma.
+	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer parar()
+
+	// pgxpool.New não conecta na hora: banco fora no boot não derruba o app, só o /health
+	// passa a responder 503 até ele voltar.
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           httpapi.NewRouter(pool),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	erroServidor := make(chan error, 1)
+	go func() {
+		slog.Info("server: ouvindo", "porta", cfg.Port)
+		erroServidor <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-erroServidor:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		slog.Info("server: desligando")
+		desligar, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancelar()
+		return srv.Shutdown(desligar)
+	}
+}

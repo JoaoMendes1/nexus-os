@@ -1,0 +1,47 @@
+# Ambiente local: banco, migrate e app. No servidor, o projeto roda pelo compose do
+# repositório infra, com a mesma imagem.
+#
+# Subir: docker compose up --build
+# Conferir: http://localhost:8080/health
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus_local
+      POSTGRES_DB: nexus_os
+    volumes:
+      - db_data:/var/lib/postgresql
+    # Sem ports: só os outros containers alcançam o banco, pela rede do compose.
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus -d nexus_os"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Roda uma vez e sai. O app só sobe se ele terminar sem erro.
+  migrate:
+    build: .
+    command: ["/app/migrate"]
+    environment:
+      DATABASE_URL: postgres://nexus:nexus_local@db:5432/nexus_os?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://nexus:nexus_local@db:5432/nexus_os?sslmode=disable
+    # Único serviço com porta publicada, e só para a própria máquina (127.0.0.1).
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db_data:

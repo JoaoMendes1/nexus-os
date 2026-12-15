@@ -14,7 +14,7 @@ e o que vem depois.
 | Fase | Status |
 |---|---|
 | 0 · Planejamento: protótipo e documentação | 🚀 Em andamento |
-| 1 · MVP: academia, XP e MCP | 🕐 Planejada |
+| 1 · MVP: academia, XP e MCP | 🚀 Em andamento |
 | 2 · Tarefas e hábitos | 🕐 Planejada |
 | 3 · Finanças | 🕐 Planejada |
 | 4 · Hobbies, estudos e código | 🕐 Planejada |
@@ -37,11 +37,11 @@ pelo app, sem anotar em outro lugar.**
 - [ ] Perguntas em aberto dos dados piloto respondidas (abaixo)
 - [ ] Domínio definitivo decidido (as passkeys ficam presas a ele)
 
-## 🏗️ Fase 1: MVP, academia + XP + MCP (🕐 Planejada)
+## 🏗️ Fase 1: MVP, academia + XP + MCP (🚀 Em andamento)
 
 Base:
 
-- [ ] Esqueleto: servidor Go com `/health`, PostgreSQL no compose local, migrations
+- [x] Esqueleto: servidor Go com `/health`, PostgreSQL no compose local, migrations (#1)
 - [ ] Frontend: tokens, temas claro e escuro, layout por tamanho de tela, PWA instalável
 - [ ] Login com passkeys, 2FA como reserva, sessões curtas e revogáveis
 

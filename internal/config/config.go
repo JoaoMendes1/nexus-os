@@ -1,0 +1,34 @@
+// Package config lê a configuração do ambiente e recusa subir sem o que é obrigatório.
+package config
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Config reúne o que o servidor precisa para subir.
+type Config struct {
+	Port        string
+	DatabaseURL string
+}
+
+// Load lê a configuração por getenv (os.Getenv em produção; um mapa nos testes).
+// Variável obrigatória ausente vira erro com o nome dela, para o boot falhar com a causa no log.
+func Load(getenv func(string) string) (Config, error) {
+	cfg := Config{
+		Port:        strings.TrimSpace(getenv("PORT")),
+		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
+	}
+	if cfg.Port == "" {
+		cfg.Port = "8080"
+	}
+
+	var faltando []string
+	if cfg.DatabaseURL == "" {
+		faltando = append(faltando, "DATABASE_URL")
+	}
+	if len(faltando) > 0 {
+		return Config{}, fmt.Errorf("variáveis obrigatórias ausentes: %s", strings.Join(faltando, ", "))
+	}
+	return cfg, nil
+}
