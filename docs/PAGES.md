@@ -12,7 +12,7 @@
 | Tela | Status | Fase | Celular | Desktop |
 |---|---|---|---|---|
 | Início | 🧱 | 1 | Nível, XP, treino do dia, missões | Mesmo conteúdo em grade, com atributos ao lado |
-| Treino ao vivo | 🧱 | 1 | Um exercício por vez, séries em linhas | Exercício atual, lista do treino e "última vez" lado a lado |
+| Treino ao vivo | ✅ | 1 | Um exercício por vez, séries em linhas, timer de descanso | Exercício atual, lista do treino e "última vez" lado a lado |
 | Progresso | 🧱 | 1 | Gráfico por exercício, recordes | Gráficos maiores e tabela de histórico |
 | Planos | 🧱 | 1 | Lista de treinos e exercícios | Editor com arrastar e soltar |
 | Ajustes | 🧱 | 1 | Tema (pronto); sugestão de carga e passkeys depois | Igual |

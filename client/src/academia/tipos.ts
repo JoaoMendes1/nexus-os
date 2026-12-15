@@ -1,0 +1,63 @@
+// Tipos das respostas de /api/academia (ver internal/academia/tipos.go). null = não informado.
+
+export type UnidadeCarga = 'kg' | 'peso_corporal'
+export type UnidadeReps = 'reps' | 'segundos'
+
+export type Exercicio = {
+  id: number
+  nome: string
+  grupo: string | null
+  equipamento: string | null
+  unidade_carga: UnidadeCarga
+  unidade_reps: UnidadeReps
+  incremento_kg: number | null
+  por_lado: boolean
+}
+
+export type Serie = { id: number; numero: number; carga_kg: number | null; reps: number | null; rir: number | null }
+
+export type SerieAnterior = Omit<Serie, 'id'>
+
+export type Alvo = {
+  series: number
+  reps_min: number
+  reps_max: number
+  carga_kg: number | null
+  descanso_s: number | null
+  notas: string | null
+}
+
+export type ExercicioDaSessao = {
+  id: number
+  posicao: number
+  exercicio: Exercicio
+  substituiu: { id: number; nome: string } | null
+  alvo: Alvo | null
+  series: Serie[]
+  ultima_vez: { data: string; series: SerieAnterior[] } | null
+}
+
+export type SessaoAtual = {
+  id: number
+  iniciada_em: string
+  treino: string | null
+  exercicios: ExercicioDaSessao[]
+}
+
+export type TreinoDoPlano = { id: number; nome: string; plano: string }
+
+export type Estado = {
+  sessao: SessaoAtual | null
+  proximo: TreinoDoPlano | null
+  treinos: TreinoDoPlano[]
+}
+
+export type NovoExercicio = {
+  nome: string
+  unidade_carga: UnidadeCarga
+  unidade_reps: UnidadeReps
+  incremento_kg: number | null
+  por_lado: boolean
+}
+
+export type ValoresSerie = { carga_kg: number | null; reps: number | null; rir: number | null }

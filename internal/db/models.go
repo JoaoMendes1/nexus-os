@@ -25,7 +25,7 @@ type Exercise struct {
 	Equipment   pgtype.Text
 	LoadUnit    string
 	RepsUnit    string
-	LoadStepKg  pgtype.Numeric
+	LoadStepKg  pgtype.Float8
 	PerSide     bool
 	CreatedAt   pgtype.Timestamptz
 }
@@ -39,9 +39,10 @@ type PlanExercise struct {
 	Sets               int32
 	RepsMin            int32
 	RepsMax            int32
-	TargetLoadKg       pgtype.Numeric
+	TargetLoadKg       pgtype.Float8
 	SuggestProgression bool
 	Notes              pgtype.Text
+	RestSeconds        pgtype.Int4
 }
 
 type PlanWorkout struct {
@@ -76,7 +77,7 @@ type SetLog struct {
 	UserID            pgtype.UUID
 	SessionExerciseID int64
 	SetNumber         int32
-	LoadKg            pgtype.Numeric
+	LoadKg            pgtype.Float8
 	Reps              pgtype.Int4
 	Rir               pgtype.Int4
 	CreatedAt         pgtype.Timestamptz

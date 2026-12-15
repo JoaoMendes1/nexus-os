@@ -28,10 +28,16 @@ type Auth interface {
 	Eu(http.ResponseWriter, *http.Request)
 }
 
+// Modulo é um módulo do app (academia...): rotas montadas atrás do login.
+type Modulo interface {
+	Rotas() http.Handler
+}
+
 // Deps reúne as peças que o roteador liga.
 type Deps struct {
-	Banco Pinger
-	Auth  Auth
+	Banco    Pinger
+	Auth     Auth
+	Academia Modulo
 	// DirEstatico, preenchido, faz o servidor servir o build do frontend; vazio, só a API
 	// (desenvolvimento com o Vite).
 	DirEstatico string
@@ -47,12 +53,16 @@ func NewRouter(d Deps) http.Handler {
 	r.Get("/health", health(d.Banco))
 
 	r.Route("/api", func(r chi.Router) {
+		r.Use(somenteJSON)
 		if d.Auth != nil {
 			r.Mount("/auth", d.Auth.Rotas())
 			// Daqui para baixo, toda rota exige sessão: o user_id sai dela.
 			r.Group(func(r chi.Router) {
 				r.Use(d.Auth.ExigirSessao)
 				r.Get("/eu", d.Auth.Eu)
+				if d.Academia != nil {
+					r.Mount("/academia", d.Academia.Rotas())
+				}
 			})
 		}
 		// Rota de API que não existe é 404 em JSON, nunca a página do app.

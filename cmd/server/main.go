@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/JoaoMendes1/nexus-os/internal/academia"
 	"github.com/JoaoMendes1/nexus-os/internal/auth"
 	"github.com/JoaoMendes1/nexus-os/internal/config"
 	"github.com/JoaoMendes1/nexus-os/internal/httpapi"
@@ -60,6 +61,7 @@ func executar() error {
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Banco:       pool,
 			Auth:        servicoAuth,
+			Academia:    academia.NovoServico(pool, auth.UsuarioDoContexto),
 			DirEstatico: cfg.StaticDir,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

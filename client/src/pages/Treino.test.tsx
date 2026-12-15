@@ -1,0 +1,90 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { Estado, Serie } from '../academia/tipos'
+import { Treino } from './Treino'
+
+// Dados inventados. O fetch é falso: o teste confere o que a tela pede e o que ela mostra.
+
+const exercicio = {
+  id: 7,
+  nome: 'Leg press de teste',
+  grupo: null,
+  equipamento: null,
+  unidade_carga: 'kg' as const,
+  unidade_reps: 'reps' as const,
+  incremento_kg: 5,
+  por_lado: true,
+}
+
+const treinoA = { id: 1, nome: 'Treino A', plano: 'Plano de teste' }
+const semTreino: Estado = { sessao: null, proximo: treinoA, treinos: [treinoA] }
+
+const comTreino = (series: Serie[]): Estado => ({
+  ...semTreino,
+  sessao: {
+    id: 3,
+    iniciada_em: '2026-12-15T18:00:00Z',
+    treino: 'Treino A',
+    exercicios: [
+      {
+        id: 11,
+        posicao: 1,
+        exercicio,
+        substituiu: null,
+        alvo: { series: 3, reps_min: 10, reps_max: 12, carga_kg: 120, descanso_s: 120, notas: null },
+        series,
+        ultima_vez: { data: '2026-12-08T18:00:00Z', series: [{ numero: 1, carga_kg: 110, reps: 12, rir: null }] },
+      },
+    ],
+  },
+})
+
+let respostas: Estado[] = []
+const chamadas: { url: string; metodo: string; corpo: unknown }[] = []
+
+beforeEach(() => {
+  localStorage.clear()
+  chamadas.length = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body ? JSON.parse(String(init.body)) : undefined })
+    const corpo = respostas.shift()
+    return new Response(JSON.stringify(corpo), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+})
+
+it('sem treino aberto, oferece o próximo da sequência e começa por ele', async () => {
+  respostas = [semTreino, comTreino([])]
+  render(<Treino />)
+  fireEvent.click(await screen.findByRole('button', { name: /Começar Treino A/ }))
+
+  await screen.findByRole('heading', { name: 'Leg press de teste' })
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 1 } })
+  // Alvo com carga por lado, e a última vez.
+  expect(screen.getAllByText(/60 kg por lado \(120 kg\)/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText('55/lado × 12').length).toBeGreaterThan(0)
+})
+
+it('registrar série manda o total em kg e liga o descanso do plano', async () => {
+  respostas = [comTreino([]), comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: 2 }])]
+  render(<Treino />)
+  await screen.findByRole('heading', { name: 'Leg press de teste' })
+
+  // Sugestão: carga do plano, por lado (60). Sobe um passo (5) e informa as reps.
+  const carga = screen.getByLabelText('Carga por lado, em kg') as HTMLInputElement
+  expect(carga.value).toBe('60')
+  fireEvent.change(carga, { target: { value: '62,5' } })
+  fireEvent.change(screen.getByLabelText('Reps'), { target: { value: '11' } })
+  fireEvent.click(screen.getByRole('button', { name: '2' }))
+  fireEvent.click(screen.getByRole('button', { name: /Registrar série/ }))
+
+  await waitFor(() => expect(chamadas).toHaveLength(2))
+  expect(chamadas[1]).toEqual({
+    url: '/api/academia/sessoes/3/series',
+    metodo: 'POST',
+    corpo: { sessao_exercicio_id: 11, carga_kg: 125, reps: 11, rir: 2 },
+  })
+  expect(await screen.findByRole('timer', { name: 'Descanso' })).toHaveTextContent('2:00')
+  // O formulário recomeça na série 2, repetindo a última.
+  expect(screen.getByText('Série 2')).toBeInTheDocument()
+  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('11')
+})

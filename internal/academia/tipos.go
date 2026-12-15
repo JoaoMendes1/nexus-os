@@ -1,0 +1,109 @@
+package academia
+
+import (
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// Tipos das respostas da API. Ponteiro nil vira null no JSON: "não informado", nunca zero.
+
+type Exercicio struct {
+	ID           int64    `json:"id"`
+	Nome         string   `json:"nome"`
+	Grupo        *string  `json:"grupo"`
+	Equipamento  *string  `json:"equipamento"`
+	UnidadeCarga string   `json:"unidade_carga"`
+	UnidadeReps  string   `json:"unidade_reps"`
+	IncrementoKg *float64 `json:"incremento_kg"`
+	PorLado      bool     `json:"por_lado"`
+}
+
+type Serie struct {
+	ID      int64    `json:"id"`
+	Numero  int32    `json:"numero"`
+	CargaKg *float64 `json:"carga_kg"`
+	Reps    *int32   `json:"reps"`
+	RIR     *int32   `json:"rir"`
+}
+
+type SerieAnterior struct {
+	Numero  int32    `json:"numero"`
+	CargaKg *float64 `json:"carga_kg"`
+	Reps    *int32   `json:"reps"`
+	RIR     *int32   `json:"rir"`
+}
+
+type UltimaVez struct {
+	Data   time.Time       `json:"data"`
+	Series []SerieAnterior `json:"series"`
+}
+
+// Alvo é o que o plano pede para o exercício.
+type Alvo struct {
+	Series    int32    `json:"series"`
+	RepsMin   int32    `json:"reps_min"`
+	RepsMax   int32    `json:"reps_max"`
+	CargaKg   *float64 `json:"carga_kg"`
+	DescansoS *int32   `json:"descanso_s"`
+	Notas     *string  `json:"notas"`
+}
+
+type Referencia struct {
+	ID   int64  `json:"id"`
+	Nome string `json:"nome"`
+}
+
+type ExercicioDaSessao struct {
+	ID         int64       `json:"id"`
+	Posicao    int32       `json:"posicao"`
+	Exercicio  Exercicio   `json:"exercicio"`
+	Substituiu *Referencia `json:"substituiu"`
+	Alvo       *Alvo       `json:"alvo"`
+	Series     []Serie     `json:"series"`
+	UltimaVez  *UltimaVez  `json:"ultima_vez"`
+}
+
+type SessaoAtual struct {
+	ID         int64               `json:"id"`
+	IniciadaEm time.Time           `json:"iniciada_em"`
+	Treino     *string             `json:"treino"`
+	Exercicios []ExercicioDaSessao `json:"exercicios"`
+}
+
+type TreinoDoPlano struct {
+	ID    int64  `json:"id"`
+	Nome  string `json:"nome"`
+	Plano string `json:"plano"`
+}
+
+// Estado é a resposta de toda rota do treino: o que a tela precisa para se desenhar. Cada
+// mudança devolve o estado inteiro, então a tela nunca fica com meia informação.
+type Estado struct {
+	Sessao *SessaoAtual `json:"sessao"`
+	// Proximo é o treino seguinte da sequência do plano ativo (nil sem plano ativo).
+	Proximo *TreinoDoPlano `json:"proximo"`
+	// Treinos são todos os do plano ativo, para escolher outro que não o sugerido.
+	Treinos []TreinoDoPlano `json:"treinos"`
+}
+
+func texto(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	return &t.String
+}
+
+func decimal(f pgtype.Float8) *float64 {
+	if !f.Valid {
+		return nil
+	}
+	return &f.Float64
+}
+
+func inteiro(i pgtype.Int4) *int32 {
+	if !i.Valid {
+		return nil
+	}
+	return &i.Int32
+}

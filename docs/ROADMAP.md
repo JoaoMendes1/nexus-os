@@ -35,7 +35,7 @@ pelo app, sem anotar em outro lugar.**
 - [x] Documentação-base criada a partir do `modelo-projeto`
 - [x] Decisões de stack registradas no `DECISIONS.md`
 - [ ] Perguntas em aberto dos dados piloto respondidas (fora do repositório)
-- [ ] Domínio definitivo decidido (as passkeys ficam presas a ele)
+- [x] Domínio definitivo decidido: `nexus.joaomendes.dev.br` (as passkeys ficam presas a ele)
 
 ## 🏗️ Fase 1: MVP, academia + XP + MCP (🚀 Em andamento)
 
@@ -49,15 +49,16 @@ Base:
 
 Academia:
 
-- [ ] Cadastro de exercícios, com grupo muscular, equipamento e incremento da carga
+- [ ] Cadastro de exercícios, com grupo muscular, equipamento e incremento da carga (já dá
+      para criar durante o treino; falta a tela do catálogo)
 - [ ] Planos de treino (PPL A/B) com séries, faixa de reps e carga alvo por exercício
-- [ ] Sessão ao vivo: cada série com carga e reps, troca de carga no meio do exercício e
-      troca de exercício por substituto
-- [ ] Timer de descanso
-- [ ] "Última vez": as séries do mesmo exercício no treino anterior
+- [x] Sessão ao vivo: cada série com carga e reps, troca de carga no meio do exercício e
+      troca de exercício por substituto (#4)
+- [x] Timer de descanso (#4)
+- [x] "Última vez": as séries do mesmo exercício no treino anterior (#4)
 - [ ] Histórico e gráfico por exercício, com recordes
 - [ ] Sugestão de carga por progressão dupla, desligável por exercício
-- [ ] Próximo treino pela sequência, não pelo dia da semana
+- [x] Próximo treino pela sequência, não pelo dia da semana (#4)
 - [ ] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
       repositório
 

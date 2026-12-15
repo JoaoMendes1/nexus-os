@@ -8,14 +8,19 @@ export class ErroApi extends Error {
   }
 }
 
-export async function api<T>(caminho: string, opcoes: { metodo?: 'GET' | 'POST'; corpo?: unknown } = {}): Promise<T> {
+type Metodo = 'GET' | 'POST' | 'PUT' | 'DELETE'
+
+export async function api<T>(caminho: string, opcoes: { metodo?: Metodo; corpo?: unknown } = {}): Promise<T> {
+  const metodo = opcoes.metodo ?? 'GET'
+  // POST e PUT vão sempre como JSON, mesmo sem corpo: o servidor recusa outro formato. Um
+  // formulário de outro site não consegue mandar JSON sem o navegador pedir licença antes
+  // (CORS), o que fecha a porta para CSRF.
+  const comCorpo = metodo === 'POST' || metodo === 'PUT'
   const resposta = await fetch(caminho, {
-    method: opcoes.metodo ?? 'GET',
+    method: metodo,
     credentials: 'same-origin',
-    // Toda chamada com corpo é JSON: um formulário de outro site não consegue imitar isso
-    // sem o navegador pedir licença antes (CORS), o que fecha a porta para CSRF.
-    headers: opcoes.corpo === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
+    headers: comCorpo ? { 'Content-Type': 'application/json' } : undefined,
+    body: comCorpo ? JSON.stringify(opcoes.corpo ?? {}) : undefined,
   })
   if (resposta.status === 204) return undefined as T
 

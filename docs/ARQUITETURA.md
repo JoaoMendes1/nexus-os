@@ -23,12 +23,14 @@ Claude ──MCP──> servidor MCP (mesmo binário, mesmas regras de domínio)
 |---|---|
 | `cmd/server/` | O servidor HTTP: lê a configuração, abre o pool do banco e desliga com calma no `SIGTERM` |
 | `cmd/migrate/` | Aplica os arquivos de `sql/` que faltam, um por transação, com checksum e trava |
+| `internal/academia/` | Módulo de treino: catálogo de exercícios e treino ao vivo |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
 | `internal/testebanco/` | Banco de teste zerado e com o schema aplicado |
 | `internal/config/` | Lê as variáveis de ambiente; obrigatória faltando derruba o boot com o nome dela |
 | `internal/httpapi/` | Rotas e middlewares (chi) |
+| `internal/jsonhttp/` | Ler pedido e escrever resposta JSON, erros no formato `{"erro": "..."}` |
 | `sql/` | Schema versionado |
 | `client/` | Frontend: React 19, Vite, Tailwind 4. `src/app/` (nome, rotas, navegação), `src/tema/`, `src/components/`, `src/pages/` |
 
@@ -96,10 +98,33 @@ nunca altera o histórico.
   lado; `load_unit` e `reps_unit` cobrem peso do corpo e exercício por tempo.
 - **`workout_sessions.imported`** marca a sessão vinda da importação do histórico, que não
   rende XP.
-- **Acesso ao banco:** `pgx` (driver). As consultas vão ser geradas pelo `sqlc` a partir de
-  SQL escrito à mão, quando a primeira existir.
+- **Acesso ao banco:** `pgx` (driver) e `sqlc`, que gera o Go a partir do SQL escrito à mão
+  em `sql/consultas/`. Carga (`numeric`) chega ao Go como `pgtype.Float8`: número com
+  "não informado".
 - **Gamificação** (`events`, `xp_ledger`, `achievements`) entra num arquivo próprio, junto
   com o motor.
+
+## Treino ao vivo
+
+- **Um treino aberto por usuário,** garantido por índice único no banco. "Começar" com um
+  treino do plano copia os exercícios dele, na ordem; daqui em diante a sessão não depende
+  mais do plano.
+- **Próximo treino:** o seguinte ao último treino concluído do plano ativo, na sequência, e
+  volta ao primeiro depois do último. Faltar um dia não embaralha o plano.
+- **Cada série guarda a sua carga e as suas reps.** O número da série é calculado no banco.
+  Corrigir vale para qualquer série do treino aberto; apagar, só a última de cada exercício
+  (apagar uma do meio deixaria um buraco na numeração).
+- **Trocar por substituto** só antes da primeira série; depois, o substituto entra como
+  exercício novo. A carga alvo do plano some no substituto (era do original); séries e reps
+  ficam.
+- **"Última vez":** as séries do mesmo exercício no treino concluído mais recente em que ele
+  teve série, importado ou não.
+- **Descartar** só vale para treino sem série. Com série, o caminho é concluir.
+- **Toda rota devolve o estado inteiro do treino,** e a tela só troca o que tem pelo que
+  chegou.
+- **Carga por lado:** a tela recebe o lado (como se pensa na academia) e manda o total.
+- **Timer de descanso:** só no navegador. Guarda o horário de término no `localStorage`, então
+  sobrevive a tela bloqueada e recarga. Usa o descanso do plano (`rest_seconds`) ou 90 s.
 
 ## Rotas
 
@@ -112,8 +137,20 @@ nunca altera o histórico.
 | POST | `/api/auth/entrada/fim` | Cerimônia | Confere a passkey e abre a sessão: `200`; não reconhecida: `401` |
 | POST | `/api/auth/sair` | Opcional | Apaga a sessão e o cookie: `204` |
 | GET | `/api/eu` | Sessão | `{id, nome}` de quem está logado; sem sessão: `401` |
+| GET | `/api/academia/exercicios` | Sessão | Catálogo do usuário |
+| POST | `/api/academia/exercicios` | Sessão | Cria exercício: `201`; nome repetido: `409` |
+| GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), próximo da sequência e treinos do plano ativo |
+| POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
+| POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
+| POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto; com série: `409` |
+| POST | `/api/academia/sessoes/{id}/series` | Sessão | Registra série: `201` |
+| PUT | `/api/academia/series/{id}` | Sessão | Corrige série do treino aberto |
+| DELETE | `/api/academia/series/{id}` | Sessão | Apaga a última série do exercício; outra: `409` |
+| POST | `/api/academia/sessoes/{id}/concluir` | Sessão | Conclui, com notas opcionais |
+| DELETE | `/api/academia/sessoes/{id}` | Sessão | Descarta treino sem série; com série: `409` |
 | GET | `/api/*` inexistente | — | `404` em JSON, nunca a página do app |
 | GET | `/*` | Nenhuma | Build do frontend (só com `STATIC_DIR`); a tela pede login antes de qualquer dado |
+| POST/PUT/PATCH | `/api/*` sem `Content-Type: application/json` | — | `415`: barra formulário de outro site (CSRF) |
 | GET | `/health` | Nenhuma | `200` com o banco no ar; `503` (dependência fora), com o motivo, quando ele não responde em 2 s |
 
 ## Integrações externas

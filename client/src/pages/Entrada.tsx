@@ -3,11 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../api/cliente'
 import { NOME_APP } from '../app/nome'
 import { cadastrarPasskey, entrarComPasskey, mensagemDeErro } from '../auth/passkey'
-
-const campo =
-  'w-full rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-text placeholder:text-text-muted focus:outline-2 focus:outline-text'
-const botao =
-  'flex w-full items-center justify-center gap-2 rounded-xl bg-text px-4 py-3 font-semibold text-bg disabled:opacity-60'
+import { botao, campo } from '../components/ui/classes'
 
 // Tela de quem não está logado. Sem nenhum usuário no banco, vira o primeiro acesso.
 export function Entrada({ aoEntrar }: { aoEntrar: () => Promise<void> }) {

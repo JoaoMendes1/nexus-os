@@ -6,6 +6,9 @@
 
 | Data | Decisão | Por quê | Custo aceito |
 |---|---|---|---|
+| 15/12/2026 | Domínio definitivo `nexus.joaomendes.dev.br`, com RP ID das passkeys igual ao subdomínio (não `joaomendes.dev.br`) | Segue o padrão dos outros apps. RP ID no subdomínio impede que outro site do mesmo domínio (anideck, portfólio) peça a passkey do NexusOS | Trocar de subdomínio exige recadastrar as passkeys (os códigos de recuperação cobrem a troca) |
+| 15/12/2026 | Treino ao vivo: um treino aberto por usuário (índice único no banco), toda rota devolve o estado inteiro do treino | "O treino atual" nunca é ambíguo e dois toques em "Começar" não abrem duas sessões. Estado inteiro: a tela nunca fica com meia informação | Respostas um pouco maiores; treinar duas sessões em paralelo é impossível (não é caso real) |
+| 15/12/2026 | POST, PUT e PATCH da API só aceitam `Content-Type: application/json` | O cookie `SameSite=Lax` barra outros sites, mas não outro subdomínio do mesmo domínio; JSON exige permissão de CORS, que o servidor não dá | O cliente sempre manda o cabeçalho, mesmo sem corpo |
 | 15/12/2026 | Login com passkey (`go-webauthn` no servidor, `@simplewebauthn/browser` no navegador), primeiro acesso por código de ambiente | Sem senha para vazar ou esquecer; o código impede que outra pessoa faça o primeiro acesso num app que um dia pode ficar aberto | Sem reserva ainda: perder todas as passkeys exige mexer no banco |
 | 15/12/2026 | Sessão no banco, com só o hash do token, em vez de JWT | Sair e revogar valem na hora, e um vazamento do banco não entrega sessões | Uma consulta ao banco por requisição |
 | 15/12/2026 | `sqlc` rodando pela imagem Docker oficial, código gerado no Git | O sqlc depende de C para ler SQL do Postgres; pela imagem, nenhuma máquina precisa instalar nada, e quem só lê o código não precisa gerar | O CI confere se o código gerado está em dia |
@@ -27,4 +30,4 @@
 
 ## Decisões pendentes
 
-- **Domínio definitivo.** Bloqueia o cadastro da primeira passkey.
+- **Certificado com acesso só pelo Tailscale.** O Caddy tira o certificado provando o domínio pela internet, o que um endereço só do Tailscale não passa. Decidir na publicação (filtro por IP do Tailscale no Caddy com DNS interno, ou DNS com API para o desafio DNS-01).
