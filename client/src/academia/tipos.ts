@@ -37,6 +37,7 @@ export type ExercicioDaSessao = {
   alvo: Alvo | null
   series: Serie[]
   ultima_vez: { data: string; series: SerieAnterior[] } | null
+  progressao: Progressao | null
 }
 
 export type SessaoAtual = {
@@ -67,3 +68,12 @@ export type NovoExercicio = {
 }
 
 export type ValoresSerie = { carga_kg: number | null; reps: number | null; rir: number | null }
+
+// Progressão dupla, calculada no servidor a partir da última vez e da faixa do plano.
+export type Progressao = {
+  acao: 'subir' | 'manter'
+  carga_anterior_kg: number
+  // null ao subir sem incremento cadastrado: o app não adivinha o próximo peso.
+  carga_kg: number | null
+  reps_alvo: number
+}

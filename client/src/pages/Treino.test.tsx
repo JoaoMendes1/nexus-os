@@ -34,6 +34,7 @@ const comTreino = (series: Serie[]): Estado => ({
         alvo: { series: 3, reps_min: 10, reps_max: 12, carga_kg: 120, descanso_s: 120, notas: null },
         series,
         ultima_vez: { data: '2026-12-08T18:00:00Z', series: [{ numero: 1, carga_kg: 110, reps: 12, rir: null }] },
+        progressao: null,
       },
     ],
   },
@@ -87,6 +88,16 @@ it('registrar série manda o total em kg e liga o descanso do plano', async () =
   // O formulário recomeça na série 2, repetindo a última.
   expect(screen.getByText('Série 2')).toBeInTheDocument()
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('11')
+})
+
+it('progressão dupla sugere a carga nova e diz por quê', async () => {
+  const estado = comTreino([])
+  estado.sessao!.exercicios[0].progressao = { acao: 'subir', carga_anterior_kg: 120, carga_kg: 125, reps_alvo: 10 }
+  respostas = [estado]
+  render(<Treino />)
+  await screen.findByRole('heading', { name: 'Leg press de teste' })
+  expect((screen.getByLabelText('Carga por lado, em kg') as HTMLInputElement).value).toBe('62,5')
+  expect(screen.getByText(/Subir para 62,5 kg por lado \(125 kg\) e voltar a 10 reps/)).toBeInTheDocument()
 })
 
 it('depois de concluir, mostra o XP e os recordes do treino', async () => {

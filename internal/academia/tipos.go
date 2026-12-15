@@ -64,6 +64,8 @@ type ExercicioDaSessao struct {
 	Alvo       *Alvo       `json:"alvo"`
 	Series     []Serie     `json:"series"`
 	UltimaVez  *UltimaVez  `json:"ultima_vez"`
+	// Progressao é a sugestão da progressão dupla; null quando não se aplica.
+	Progressao *Progressao `json:"progressao"`
 }
 
 type SessaoAtual struct {

@@ -44,7 +44,7 @@ it('tempo em minutos e segundos', () => {
 })
 
 function item(parcial: Partial<ExercicioDaSessao>): ExercicioDaSessao {
-  return { id: 1, posicao: 1, exercicio: polia, substituiu: null, alvo: null, series: [], ultima_vez: null, ...parcial }
+  return { id: 1, posicao: 1, exercicio: polia, substituiu: null, alvo: null, series: [], ultima_vez: null, progressao: null, ...parcial }
 }
 
 it('sugestão repete a última série de hoje, senão usa o plano ou a última vez', () => {

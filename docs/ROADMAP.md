@@ -57,7 +57,7 @@ Academia:
 - [x] Timer de descanso (#4)
 - [x] "Última vez": as séries do mesmo exercício no treino anterior (#4)
 - [x] Histórico e gráfico por exercício, com recordes (#8)
-- [ ] Sugestão de carga por progressão dupla, desligável por exercício
+- [x] Sugestão de carga por progressão dupla, desligável por exercício do plano (#9)
 - [x] Próximo treino pela sequência, não pelo dia da semana (#4)
 - [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
       repositório (#5)

@@ -129,6 +129,15 @@ nunca altera o histórico.
 - **Carga por lado:** a tela recebe o lado (como se pensa na academia) e manda o total.
 - **Timer de descanso:** só no navegador. Guarda o horário de término no `localStorage`, então
   sobrevive a tela bloqueada e recarga. Usa o descanso do plano (`rest_seconds`) ou 90 s.
+- **Progressão dupla** (`progressao.go`), calculada no servidor para o app e o MCP usarem a
+  mesma regra. Olha a última vez do exercício:
+  - carga de trabalho é a usada em mais séries (no empate, a maior);
+  - se o número de séries do plano chegou ao topo da faixa com ela, sugere subir o
+    incremento do exercício (por lado, quando o aparelho é por lado) e voltar ao começo da
+    faixa; sem incremento cadastrado, diz para subir sem inventar o peso;
+  - senão, manter a carga e buscar o topo da faixa.
+  - Desligada por exercício do plano (`suggest_progression`), com substituto, sem histórico
+    ou em exercício de peso do corpo. A carga sugerida preenche a primeira série.
 
 ## XP
 

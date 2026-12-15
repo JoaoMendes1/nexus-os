@@ -117,6 +117,10 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			if !it.SubstitutedFromExerciseID.Valid {
 				e.Alvo.CargaKg = decimal(it.TargetLoadKg)
 			}
+			// Com substituto, o histórico é de outro exercício e a faixa do plano pode não servir.
+			if it.TargetSuggestProgression.Valid && it.TargetSuggestProgression.Bool && !it.SubstitutedFromExerciseID.Valid {
+				e.Progressao = progressaoDupla(e.Exercicio, *e.Alvo, e.UltimaVez)
+			}
 		}
 		sessao.Exercicios = append(sessao.Exercicios, e)
 	}

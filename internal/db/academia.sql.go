@@ -334,7 +334,7 @@ SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id,
        orig.name AS substituted_from_name,
        pe.sets AS target_sets, pe.reps_min AS target_reps_min, pe.reps_max AS target_reps_max,
        pe.target_load_kg AS target_load_kg, pe.rest_seconds AS target_rest_seconds,
-       pe.notes AS target_notes
+       pe.notes AS target_notes, pe.suggest_progression AS target_suggest_progression
 FROM session_exercises se
 JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
 JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
@@ -368,6 +368,7 @@ type ListarExerciciosDaSessaoRow struct {
 	TargetLoadKg              pgtype.Float8
 	TargetRestSeconds         pgtype.Int4
 	TargetNotes               pgtype.Text
+	TargetSuggestProgression  pgtype.Bool
 }
 
 // O alvo vem do plano: mesma posição e mesmo exercício original. Um exercício adicionado na
@@ -398,6 +399,7 @@ func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerci
 			&i.TargetLoadKg,
 			&i.TargetRestSeconds,
 			&i.TargetNotes,
+			&i.TargetSuggestProgression,
 		); err != nil {
 			return nil, err
 		}

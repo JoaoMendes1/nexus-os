@@ -1,9 +1,9 @@
-import { History, Replace } from 'lucide-react'
+import { History, Replace, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
 import { FormSerie } from './FormSerie'
 import { formatarCarga, formatarData, formatarNumero, formatarReps, resumirSerie } from './formato'
 import { sugerir } from './sugestao'
-import type { ExercicioDaSessao, Serie, ValoresSerie } from './tipos'
+import type { Exercicio, ExercicioDaSessao, Progressao, Serie, ValoresSerie } from './tipos'
 
 // O exercício em foco: alvo do plano, séries feitas, formulário da próxima.
 export function ExercicioAtual({
@@ -40,6 +40,7 @@ export function ExercicioAtual({
           </p>
         )}
         {item.alvo?.notas && <p className="mt-1 text-sm text-text-muted">{item.alvo.notas}</p>}
+        {item.progressao && <DicaProgressao p={item.progressao} ex={ex} />}
       </header>
 
       <div className="lg:hidden">
@@ -138,5 +139,25 @@ export function UltimaVez({ item }: { item: ExercicioDaSessao }) {
         <p className="text-sm text-text-muted">Primeira vez deste exercício.</p>
       )}
     </div>
+  )
+}
+
+// A progressão dupla em uma frase: o que fazer hoje e por quê.
+function DicaProgressao({ p, ex }: { p: Progressao; ex: Exercicio }) {
+  const anterior = formatarCarga(p.carga_anterior_kg, ex)
+  const texto =
+    p.acao === 'subir'
+      ? p.carga_kg !== null
+        ? `Subir para ${formatarCarga(p.carga_kg, ex)} e voltar a ${p.reps_alvo} reps: todas as séries chegaram ao topo com ${anterior}.`
+        : `Subir a carga e voltar a ${p.reps_alvo} reps: todas as séries chegaram ao topo com ${anterior}.`
+      : `Manter ${anterior} até fazer ${p.reps_alvo} reps em todas as séries.`
+  return (
+    <p className="mt-2 flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">
+      <TrendingUp aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${p.acao === 'subir' ? 'text-forca' : 'text-text-muted'}`} />
+      <span>
+        <span className="font-semibold">Progressão: </span>
+        {texto}
+      </span>
+    </p>
   )
 }
