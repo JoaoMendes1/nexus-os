@@ -33,24 +33,17 @@ const temas = {
   escuro: bloco("html[data-tema='escuro']"),
 }
 
-// Texto corrido precisa de 4,5:1 (WCAG AA) em todo fundo.
-const TEXTO = ['text', 'text-muted']
-const FUNDOS_TEXTO = ['bg', 'surface', 'surface-2']
-// Cores de atributo e XP: 3:1 (WCAG para texto grande, ícone e barra) sobre fundo e cartão.
-// Por isso, no tema claro, elas não vão em texto pequeno (docs/DESIGN_TOKENS.md).
-const DESTAQUES = ['xp', 'forca', 'disciplina', 'riqueza', 'mente', 'aventura']
-const FUNDOS_DESTAQUE = ['bg', 'surface']
+// Texto e cores de atributo/XP precisam de 4,5:1 (WCAG AA para texto) em todo fundo:
+// assim a cor de um atributo também serve para texto pequeno.
+const TEXTO = ['text', 'text-muted', 'xp', 'forca', 'disciplina', 'riqueza', 'mente', 'aventura']
+const FUNDOS = ['bg', 'surface', 'surface-2']
 
 describe.each(Object.entries(temas))('tema %s', (_, cores) => {
   it('tem todos os tokens', () => {
-    for (const nome of [...TEXTO, ...FUNDOS_TEXTO, ...DESTAQUES]) expect(cores[nome], nome).toBeDefined()
+    for (const nome of [...TEXTO, ...FUNDOS]) expect(cores[nome], nome).toBeDefined()
   })
 
-  it.each(TEXTO.flatMap((t) => FUNDOS_TEXTO.map((f) => [t, f])))('%s sobre %s tem 4,5:1', (t, f) => {
+  it.each(TEXTO.flatMap((t) => FUNDOS.map((f) => [t, f])))('%s sobre %s tem 4,5:1', (t, f) => {
     expect(contraste(cores[t], cores[f])).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it.each(DESTAQUES.flatMap((d) => FUNDOS_DESTAQUE.map((f) => [d, f])))('%s sobre %s tem 3:1', (d, f) => {
-    expect(contraste(cores[d], cores[f])).toBeGreaterThanOrEqual(3)
   })
 })

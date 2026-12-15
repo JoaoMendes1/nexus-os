@@ -21,22 +21,21 @@ Tailwind, como `bg-surface` e `text-forca`) e o escuro em `html[data-tema='escur
 | `--color-border` | `border-border` | Linhas e bordas | #DED3C0 | #332E26 |
 | `--color-text` | `text-text` | Texto principal | #1E1A15 | #F3EDE2 |
 | `--color-text-muted` | `text-text-muted` | Texto secundário | #6B6256 | #A89F90 |
-| `--color-xp` | `text-xp` | XP, nível, recompensas | #B7790D | #F2B544 |
-| `--color-forca` | `bg-forca` | Academia | #D8461C | #FF6A3D |
-| `--color-disciplina` | `bg-disciplina` | Tarefas e hábitos | #1F8A92 | #3FC1C9 |
-| `--color-riqueza` | `bg-riqueza` | Finanças | #1F8A55 | #4CD38A |
+| `--color-xp` | `text-xp` | XP, nível, recompensas | #8F5E0A | #F2B544 |
+| `--color-forca` | `bg-forca` | Academia | #BA3C18 | #FF6A3D |
+| `--color-disciplina` | `bg-disciplina` | Tarefas e hábitos | #1A7379 | #3FC1C9 |
+| `--color-riqueza` | `bg-riqueza` | Finanças | #1B7749 | #4CD38A |
 | `--color-mente` | `bg-mente` | Estudos | #5557D8 | #8B8CFF |
-| `--color-aventura` | `bg-aventura` | Viagens e lazer | #C2407F | #F07AB8 |
+| `--color-aventura` | `bg-aventura` | Viagens e lazer | #B43975 | #F07AB8 |
 
 ### Contraste
 
 Conferido por teste (`client/src/tema/contraste.test.ts`), direto no CSS:
 
-- **Texto (`text`, `text-muted`): 4,5:1** sobre `bg`, `surface` e `surface-2`, nos dois temas.
-- **Atributos e XP: 3:1** sobre `bg` e `surface`. No tema claro eles ficam entre 3,2:1 e
-  5:1, abaixo dos 4,5:1 de texto pequeno. Por isso, **cor de atributo e de XP vai em ícone,
-  barra, fundo de selo e número grande, nunca em texto pequeno**; o texto ao lado usa
-  `text` ou `text-muted`. No escuro, todos passam de 5,5:1.
+- **Texto, atributos e XP: 4,5:1** (WCAG AA para texto) sobre `bg`, `surface` e `surface-2`,
+  nos dois temas. Cor de atributo pode ir em texto pequeno.
+- Os tons claros de XP, Força, Disciplina, Riqueza e Aventura foram escurecidos em 15/12/2026:
+  os da proposta inicial ficavam entre 3:1 e 4,5:1, abaixo do mínimo para texto.
 
 ## Regras
 

@@ -6,6 +6,7 @@
 
 | Data | Decisão | Por quê | Custo aceito |
 |---|---|---|---|
+| 15/12/2026 | Tons claros de XP e atributos escurecidos para 4,5:1 sobre todos os fundos, conferido por teste | Os tons da documentação inicial ficavam entre 3:1 e 4,5:1: serviam a ícone e barra, não a texto pequeno | Cores um pouco menos vivas no tema claro |
 | 15/12/2026 | `user_id` também nas tabelas filhas, com chave estrangeira composta `(id, user_id)` | Toda consulta filtra direto por `user_id`, e o banco recusa ligar um registro ao pai de outro usuário mesmo que o código erre | Uma coluna repetida por tabela e um `UNIQUE (id, user_id)` em cada pai |
 | 15/12/2026 | PostgreSQL 18 (não o 19) e Go 1.27 | Go: versão atual. Postgres: o 19 saiu há pouco e ainda está no 19.0; o 18 tem um ano de correções. Subir de versão maior depois é um dump e restore | Uma atualização de versão maior do banco mais à frente |
 | 15/12/2026 | Migrations aplicadas automaticamente no deploy por um `cmd/migrate`, com checksum SHA-256 de cada arquivo | Aplicação à mão é esquecida; o AniDeck passou de manual para automática pelo mesmo motivo. O checksum impede editar arquivo já aplicado | Um comando a mais para manter e testar; migration com erro barra o deploy |
