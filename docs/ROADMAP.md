@@ -42,7 +42,8 @@ pelo app, sem anotar em outro lugar.**
 Base:
 
 - [x] Esqueleto: servidor Go com `/health`, PostgreSQL no compose local, migrations (#1)
-- [ ] Frontend: tokens, temas claro e escuro, layout por tamanho de tela, PWA instalável
+- [x] Frontend: tokens, temas claro e escuro, layout por tamanho de tela, manifest do PWA (#2)
+- [ ] Service worker (uso offline), quando houver dado para guardar
 - [ ] Login com passkeys, 2FA como reserva, sessões curtas e revogáveis
 
 Academia:

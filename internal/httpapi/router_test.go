@@ -16,7 +16,7 @@ func (p pingerFalso) Ping(context.Context) error { return p.err }
 func chamarHealth(t *testing.T, db Pinger) (int, map[string]string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	NewRouter(db).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	NewRouter(db, "").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
 
 	var corpo map[string]string
 	if err := json.Unmarshal(rec.Body.Bytes(), &corpo); err != nil {

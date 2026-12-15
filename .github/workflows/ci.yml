@@ -40,5 +40,34 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./...
+
+  front:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          # Node na LTS ativa.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  imagem:
+    # A imagem junta o Go e o front: só vale construir com os dois verdes.
+    needs: [go, front]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Imagem Docker
         run: docker build -t nexus-os .

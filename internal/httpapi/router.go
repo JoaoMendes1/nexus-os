@@ -20,14 +20,19 @@ type Pinger interface {
 // tempoMaximoPing limita a espera do /health, para um banco travado não travar a resposta.
 const tempoMaximoPing = 2 * time.Second
 
-// NewRouter devolve o roteador com os middlewares e as rotas do app.
-func NewRouter(db Pinger) http.Handler {
+// NewRouter devolve o roteador com os middlewares e as rotas do app. Com dirEstatico
+// preenchido, também serve o build do frontend; vazio, só a API (desenvolvimento com o Vite).
+func NewRouter(db Pinger, dirEstatico string) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
 
 	r.Get("/health", health(db))
+
+	if dirEstatico != "" {
+		r.Handle("/*", estaticos(dirEstatico))
+	}
 	return r
 }
 

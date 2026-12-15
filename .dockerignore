@@ -4,3 +4,5 @@
 .env.*
 docs
 *.md
+client/node_modules
+client/dist

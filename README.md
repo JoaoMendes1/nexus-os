@@ -18,8 +18,9 @@ primeiro módulo é a academia. "Overworld" é um nome provisório.
 
 ## ✨ O que ele faz hoje
 
-- Ainda nada para o usuário: existe o esqueleto do backend (servidor, migrations e o schema
-  da academia). O escopo está no
+- Ainda nada com dado: existem o esqueleto do backend (servidor, migrations e o schema da
+  academia) e o do frontend (layout para celular e desktop, tema claro e escuro, telas
+  vazias). O escopo está no
   [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## 🚀 Rodando localmente
@@ -30,14 +31,25 @@ Precisa do Docker. Na raiz do repositório:
 docker compose up --build
 ```
 
-Abre em `http://localhost:8080/health`, que responde `{"status":"ok"}`. O compose sobe o
+O `http://localhost:8080/health` responde `{"status":"ok"}`. O compose sobe o
 banco, aplica o `sql/` com o `cmd/migrate` e só então sobe o app. Os valores do compose são
 de desenvolvimento; nenhum `.env` é necessário.
 
-Testes (precisa do Go da versão do `go.mod`):
+Abre o app em `http://localhost:8080`.
+
+Para mexer no frontend com recarga na hora, com o compose rodando (precisa do Node 24):
 
 ```bash
-go test ./...
+cd client
+npm install
+npm run dev
+```
+
+Testes:
+
+```bash
+go test ./...                              # Go, na raiz (versão do go.mod)
+cd client && npm run lint && npm test      # frontend
 ```
 
 Os testes que aplicam o `sql/` num banco de verdade só rodam com `TEST_DATABASE_URL`

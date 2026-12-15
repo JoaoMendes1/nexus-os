@@ -1,0 +1,21 @@
+import type { RouteObject } from 'react-router'
+import { Shell } from '../components/layout/Shell'
+import { Ajustes } from '../pages/Ajustes'
+import { Inicio } from '../pages/Inicio'
+import { Planos } from '../pages/Planos'
+import { Progresso } from '../pages/Progresso'
+import { Treino } from '../pages/Treino'
+
+// Rotas do app. Toda rota nova também entra no NAVEGACAO (app/navegacao.ts) se tiver lugar no menu.
+export const ROTAS: RouteObject[] = [
+  {
+    element: <Shell />,
+    children: [
+      { path: '/', element: <Inicio /> },
+      { path: '/treino', element: <Treino /> },
+      { path: '/progresso', element: <Progresso /> },
+      { path: '/planos', element: <Planos /> },
+      { path: '/ajustes', element: <Ajustes /> },
+    ],
+  },
+]

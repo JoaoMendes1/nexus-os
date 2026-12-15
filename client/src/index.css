@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+
+/* Tokens do Overworld: ver docs/DESIGN_TOKENS.md.
+   Regra: nenhum hex fora deste arquivo. Componente usa a classe (bg-surface, text-forca...)
+   ou var(--color-...). Opacidade: color-mix(in srgb, var(--color-x) N%, transparent). */
+
+/* Tema claro (papel). É o padrão: o @theme gera as classes do Tailwind a partir daqui. */
+@theme {
+  --color-bg: #f6f1e7;
+  --color-surface: #fffbf3;
+  --color-surface-2: #efe7d8;
+  --color-border: #ded3c0;
+  --color-text: #1e1a15;
+  --color-text-muted: #6b6256;
+
+  --color-xp: #b7790d;
+  --color-forca: #d8461c;
+  --color-disciplina: #1f8a92;
+  --color-riqueza: #1f8a55;
+  --color-mente: #5557d8;
+  --color-aventura: #c2407f;
+
+  --font-display: 'Chakra Petch', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Tema escuro (tinta). Redefine só os valores: nenhum componente sabe que temas existem. */
+html[data-tema='escuro'] {
+  --color-bg: #12100e;
+  --color-surface: #1c1915;
+  --color-surface-2: #26221c;
+  --color-border: #332e26;
+  --color-text: #f3ede2;
+  --color-text-muted: #a89f90;
+
+  --color-xp: #f2b544;
+  --color-forca: #ff6a3d;
+  --color-disciplina: #3fc1c9;
+  --color-riqueza: #4cd38a;
+  --color-mente: #8b8cff;
+  --color-aventura: #f07ab8;
+
+  color-scheme: dark;
+}
+
+html[data-tema='claro'] {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Números de carga, reps e XP com largura fixa: a coluna não dança quando o valor muda. */
+.numero {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

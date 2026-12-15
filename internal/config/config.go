@@ -10,6 +10,8 @@ import (
 type Config struct {
 	Port        string
 	DatabaseURL string
+	// StaticDir é a pasta do build do frontend. Opcional: vazia, o servidor serve só a API.
+	StaticDir string
 }
 
 // Load lê a configuração por getenv (os.Getenv em produção; um mapa nos testes).
@@ -18,6 +20,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		Port:        strings.TrimSpace(getenv("PORT")),
 		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
+		StaticDir:   strings.TrimSpace(getenv("STATIC_DIR")),
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"

@@ -3,8 +3,9 @@
 > Como o sistema funciona **hoje**, por dentro. Mudou o funcionamento, muda este arquivo no
 > mesmo commit. O porquê de cada escolha está no [`DECISIONS.md`](DECISIONS.md).
 
-> 🚧 **Em construção.** Existem o servidor com `/health`, o `cmd/migrate` e o schema da
-> academia (`sql/001`). O resto desta página é o plano.
+> 🚧 **Em construção.** Existem o servidor com `/health`, o `cmd/migrate`, o schema da
+> academia (`sql/001`) e o esqueleto do frontend (layout, temas e telas vazias). O resto
+> desta página é o plano.
 
 ## Visão geral
 
@@ -25,6 +26,15 @@ Claude ──MCP──> servidor MCP (mesmo binário, mesmas regras de domínio)
 | `internal/config/` | Lê as variáveis de ambiente; obrigatória faltando derruba o boot com o nome dela |
 | `internal/httpapi/` | Rotas e middlewares (chi) |
 | `sql/` | Schema versionado |
+| `client/` | Frontend: React 19, Vite, Tailwind 4. `src/app/` (nome, rotas, navegação), `src/tema/`, `src/components/`, `src/pages/` |
+
+**Frontend no servidor:** o build (`client/dist`) vai para a imagem, e o Go o serve quando
+`STATIC_DIR` está preenchida. Caminho que não é arquivo recebe o `index.html`, porque quem
+resolve `/treino` é o roteador do React; arquivo com extensão que não existe é `404`. Os
+arquivos de `assets/` têm hash no nome e ficam em cache por um ano; o `index.html`, nunca.
+
+**Frontend em desenvolvimento:** `npm run dev` no `client/` (Vite, com recarga na hora), que
+repassa `/api` e `/health` para o Go em `localhost:8080`.
 - **Tarefas em segundo plano** (alertas, importações, resumos) rodam como worker: mesma
   imagem, outro comando, sem porta.
 
@@ -63,6 +73,7 @@ nunca altera o histórico.
 
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
+| GET | `/*` | Nenhuma | Build do frontend (só com `STATIC_DIR`); o login entra antes dos dados |
 | GET | `/health` | Nenhuma | `200` com o banco no ar; `503` (dependência fora), com o motivo, quando ele não responde em 2 s |
 
 ## Integrações externas
