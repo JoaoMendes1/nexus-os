@@ -1,21 +1,25 @@
 name: Deploy
 
-# MODELO: desligado de propósito. Ligue só quando o servidor estiver pronto: pasta
-# clonada na VPS, serviço no docker-compose do infra e os três secrets cadastrados
-# no repositório (VPS_HOST, VPS_USER, VPS_SSH_KEY). Aí tire o # das três linhas do push.
-# Projeto com mais de uma imagem (ex.: backend/ e frontend/): um docker build por pasta,
-# com nomes como nexus-os-backend e nexus-os-frontend, um serviço de cada no compose do
-# infra, e os dois nomes no docker compose up.
+# Push na main publica (ver docs/ARQUITETURA.md, "Onde o projeto roda"). O build é feito na
+# própria VPS, como nos outros projetos; o compose de lá fica no repositório privado infra.
 on:
-  # push:
-  #   branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
-# O deploy entra no servidor por SSH e não usa o token do GitHub.
-permissions: {}
+permissions:
+  contents: read
+
+# Dois deploys nunca rodam ao mesmo tempo: o segundo espera o primeiro terminar.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
 
 jobs:
   deploy:
+    # Desligado até o servidor estar pronto: liga com a variável DEPLOY_LIGADO = true em
+    # Settings > Secrets and variables > Actions > Variables.
+    if: vars.DEPLOY_LIGADO == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Deploy na VPS
@@ -30,5 +34,18 @@ jobs:
             git pull origin main
             docker build -t nexus-os .
             cd ~/infra
+            # O banco sobe (ou continua) antes; o --wait espera o healthcheck dele.
+            docker compose up -d --wait nexus-os-db
+            # Migrations antes do app novo: o código novo depende delas. Com erro, o set -e
+            # para aqui e o app antigo continua no ar.
+            docker compose run --rm --no-deps -T nexus-os /app/migrate
             docker compose up -d --force-recreate nexus-os
+            # Conferência: o app responde e enxerga o banco (até 30 s).
+            for i in $(seq 1 15); do
+              if docker compose exec -T nexus-os wget -qO- http://localhost:8080/health; then
+                ok=1; break
+              fi
+              sleep 2
+            done
+            [ "${ok:-}" = 1 ] || { echo "health não respondeu"; docker compose logs --tail 50 nexus-os; exit 1; }
             docker image prune -f

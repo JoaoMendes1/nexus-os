@@ -192,4 +192,8 @@ boot, com o nome dela no log.
 | **Portas** | Só o app publica, em `127.0.0.1:8080` | Nenhuma: acesso pela rede privada |
 | **Variáveis** | `.env` local, ou valores de desenvolvimento no compose | O `.env` do servidor |
 
-Deploy desligado: o projeto ainda não roda no servidor.
+**Deploy:** push na `main` roda o `.github/workflows/deploy.yml`, que entra na VPS por SSH,
+faz o build lá, aplica as migrations e só então recria o app; no fim confere o `/health`.
+Migration com erro para o deploy com o app antigo no ar. O workflow fica desligado até a
+variável `DEPLOY_LIGADO` valer `true` no GitHub; os passos do servidor estão no
+`NOVO-PROJETO.md` do repositório `infra`.
