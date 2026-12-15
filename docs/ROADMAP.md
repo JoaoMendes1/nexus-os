@@ -51,7 +51,8 @@ Academia:
 
 - [ ] Cadastro de exercícios, com grupo muscular, equipamento e incremento da carga (já dá
       para criar durante o treino; falta a tela do catálogo)
-- [ ] Planos de treino (PPL A/B) com séries, faixa de reps e carga alvo por exercício
+- [x] Planos de treino (PPL A/B) com séries, faixa de reps e carga alvo por exercício (#10)
+- [ ] Criar plano do zero, renomear treinos e arrastar e soltar no desktop
 - [x] Sessão ao vivo: cada série com carga e reps, troca de carga no meio do exercício e
       troca de exercício por substituto (#4)
 - [x] Timer de descanso (#4)

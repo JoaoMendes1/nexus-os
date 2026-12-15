@@ -159,6 +159,15 @@ nunca altera o histórico.
 - O gráfico é SVG feito à mão (`client/src/progresso/`), sem biblioteca: é uma linha só, e
   uma biblioteca de gráficos pesaria mais que a tela inteira.
 
+## Plano
+
+- A tela edita os exercícios de cada treino: alvo, descanso, notas e progressão; adicionar,
+  remover e reordenar. Criar plano e treinos ainda é pela importação.
+- Mudar o plano nunca altera o registro: a sessão guarda os próprios exercícios e séries. Só
+  o alvo de um treino aberto acompanha a mudança, porque ele é lido do plano na hora.
+- A posição é única por treino e o Postgres confere linha a linha, então reordenar e fechar
+  o buraco de uma remoção passam por uma posição temporária alta, numa transação.
+
 ## Importação
 
 Traz catálogo, plano e histórico de um arquivo JSON, enviado em **Ajustes** (formato em
@@ -197,6 +206,12 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | POST | `/api/academia/importacao` | Sessão | Importa o arquivo JSON (até 1 MB): `200` com o resumo; com erro: `400` com a lista `erros` e nada gravado |
 | GET | `/api/academia/progresso` | Sessão | Exercícios já feitos, com nº de treinos, última vez e melhor série |
 | GET | `/api/academia/progresso/{id}` | Sessão | Histórico do exercício, recorde de cada treino e quadro de recordes; de outra pessoa: `404` |
+| GET | `/api/academia/planos` | Sessão | Planos com treinos e exercícios |
+| POST | `/api/academia/planos/{id}/ativar` | Sessão | Torna o plano o ativo |
+| POST | `/api/academia/plano-treinos/{id}/exercicios` | Sessão | Adiciona exercício no fim do treino: `201` |
+| PUT | `/api/academia/plano-exercicios/{id}` | Sessão | Edita séries, faixa, carga, descanso, notas e progressão |
+| DELETE | `/api/academia/plano-exercicios/{id}` | Sessão | Remove e fecha o buraco nas posições |
+| POST | `/api/academia/plano-exercicios/{id}/mover` | Sessão | `{"direcao": "cima"\|"baixo"}`; na ponta, não muda nada |
 | GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), próximo da sequência e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
