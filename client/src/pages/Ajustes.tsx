@@ -1,4 +1,7 @@
-import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
+import { KeyRound, LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
+import { cadastrarPasskey, mensagemDeErro } from '../auth/passkey'
+import { useUsuario } from '../auth/sessao'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
 import type { PreferenciaTema } from '../tema/tema'
@@ -10,8 +13,23 @@ const OPCOES: { valor: PreferenciaTema; rotulo: string; Icone: LucideIcon }[] = 
   { valor: 'escuro', rotulo: 'Escuro', Icone: Moon },
 ]
 
+const botaoConta =
+  'flex items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-surface-2'
+
 export function Ajustes() {
   const { preferencia, escolher } = useTema()
+  const { usuario, sair } = useUsuario()
+  const [aviso, setAviso] = useState('')
+
+  async function novaPasskey() {
+    setAviso('')
+    try {
+      await cadastrarPasskey()
+      setAviso('Passkey cadastrada. Agora este aparelho também entra.')
+    } catch (e) {
+      setAviso(mensagemDeErro(e))
+    }
+  }
 
   return (
     <>
@@ -36,6 +54,28 @@ export function Ajustes() {
         </div>
         <p className="mt-3 text-sm text-text-muted">"Sistema" acompanha o tema claro ou escuro do aparelho.</p>
       </Cartao>
+      <div className="mt-4">
+        <Cartao titulo="Conta">
+          <p className="mb-3">
+            Logado como <span className="font-semibold">{usuario.nome}</span>
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button type="button" onClick={() => void novaPasskey()} className={botaoConta}>
+              <KeyRound aria-hidden="true" className="size-4" />
+              Cadastrar passkey de outro aparelho
+            </button>
+            <button type="button" onClick={() => void sair()} className={botaoConta}>
+              <LogOut aria-hidden="true" className="size-4" />
+              Sair
+            </button>
+          </div>
+          {aviso && (
+            <p role="status" className="mt-3 text-sm text-text-muted">
+              {aviso}
+            </p>
+          )}
+        </Cartao>
+      </div>
     </>
   )
 }

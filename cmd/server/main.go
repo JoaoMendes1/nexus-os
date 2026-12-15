@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/JoaoMendes1/nexus-os/internal/auth"
 	"github.com/JoaoMendes1/nexus-os/internal/config"
 	"github.com/JoaoMendes1/nexus-os/internal/httpapi"
 )
@@ -42,9 +43,25 @@ func executar() error {
 	}
 	defer pool.Close()
 
+	if cfg.BootstrapToken == "" {
+		slog.Info("server: BOOTSTRAP_TOKEN vazio; o primeiro acesso está desligado")
+	}
+	servicoAuth, err := auth.NovoServico(auth.Config{
+		RPID:                 cfg.WebAuthnRPID,
+		Origens:              cfg.WebAuthnOrigens,
+		CodigoPrimeiroAcesso: cfg.BootstrapToken,
+	}, auth.NovoRepositorio(pool))
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewRouter(pool, cfg.StaticDir),
+		Addr: ":" + cfg.Port,
+		Handler: httpapi.NewRouter(httpapi.Deps{
+			Banco:       pool,
+			Auth:        servicoAuth,
+			DirEstatico: cfg.StaticDir,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

@@ -6,6 +6,9 @@
 
 | Data | Decisão | Por quê | Custo aceito |
 |---|---|---|---|
+| 15/12/2026 | Login com passkey (`go-webauthn` no servidor, `@simplewebauthn/browser` no navegador), primeiro acesso por código de ambiente | Sem senha para vazar ou esquecer; o código impede que outra pessoa faça o primeiro acesso num app que um dia pode ficar aberto | Sem reserva ainda: perder todas as passkeys exige mexer no banco |
+| 15/12/2026 | Sessão no banco, com só o hash do token, em vez de JWT | Sair e revogar valem na hora, e um vazamento do banco não entrega sessões | Uma consulta ao banco por requisição |
+| 15/12/2026 | `sqlc` rodando pela imagem Docker oficial, código gerado no Git | O sqlc depende de C para ler SQL do Postgres; pela imagem, nenhuma máquina precisa instalar nada, e quem só lê o código não precisa gerar | O CI confere se o código gerado está em dia |
 | 15/12/2026 | Repositório público, com dado pessoal fora do Git (`dados-piloto/` no `.gitignore`) | Entrar no portfólio. O app continua de uso pessoal | A importação do piloto lê um arquivo que não vem com o clone |
 | 15/12/2026 | Tons claros de XP e atributos escurecidos para 4,5:1 sobre todos os fundos, conferido por teste | Os tons da documentação inicial ficavam entre 3:1 e 4,5:1: serviam a ícone e barra, não a texto pequeno | Cores um pouco menos vivas no tema claro |
 | 15/12/2026 | `user_id` também nas tabelas filhas, com chave estrangeira composta `(id, user_id)` | Toda consulta filtra direto por `user_id`, e o banco recusa ligar um registro ao pai de outro usuário mesmo que o código erre | Uma coluna repetida por tabela e um `UNIQUE (id, user_id)` em cada pai |

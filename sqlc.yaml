@@ -1,0 +1,14 @@
+# O sqlc lê o schema (sql/*.sql, na ordem das migrations) e as consultas (sql/consultas/) e
+# gera código Go tipado em internal/db. O código gerado vai para o Git e não se edita à mão.
+# Gerar de novo: docker compose run --rm sqlc
+version: "2"
+sql:
+  - engine: postgresql
+    schema: sql
+    queries: sql/consultas
+    gen:
+      go:
+        package: db
+        out: internal/db
+        sql_package: pgx/v5
+        emit_empty_slices: true

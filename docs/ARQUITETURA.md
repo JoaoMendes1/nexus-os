@@ -4,8 +4,8 @@
 > mesmo commit. O porquê de cada escolha está no [`DECISIONS.md`](DECISIONS.md).
 
 > 🚧 **Em construção.** Existem o servidor com `/health`, o `cmd/migrate`, o schema da
-> academia (`sql/001`) e o esqueleto do frontend (layout, temas e telas vazias). O resto
-> desta página é o plano.
+> academia (`sql/001`), o login com passkey e o esqueleto do frontend (layout, temas e telas
+> vazias). O resto desta página é o plano.
 
 ## Visão geral
 
@@ -23,6 +23,10 @@ Claude ──MCP──> servidor MCP (mesmo binário, mesmas regras de domínio)
 |---|---|
 | `cmd/server/` | O servidor HTTP: lê a configuração, abre o pool do banco e desliga com calma no `SIGTERM` |
 | `cmd/migrate/` | Aplica os arquivos de `sql/` que faltam, um por transação, com checksum e trava |
+| `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
+| `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
+| `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
+| `internal/testebanco/` | Banco de teste zerado e com o schema aplicado |
 | `internal/config/` | Lê as variáveis de ambiente; obrigatória faltando derruba o boot com o nome dela |
 | `internal/httpapi/` | Rotas e middlewares (chi) |
 | `sql/` | Schema versionado |
@@ -33,6 +37,9 @@ Claude ──MCP──> servidor MCP (mesmo binário, mesmas regras de domínio)
 resolve `/treino` é o roteador do React; arquivo com extensão que não existe é `404`. Os
 arquivos de `assets/` têm hash no nome e ficam em cache por um ano; o `index.html`, nunca.
 
+**Login no frontend:** o `ProvedorSessao` pergunta `/api/eu`. Com `401`, mostra a tela de
+entrada (ou o primeiro acesso); com sessão, o app. A passkey usa `@simplewebauthn/browser`.
+
 **Frontend em desenvolvimento:** `npm run dev` no `client/` (Vite, com recarga na hora), que
 repassa `/api` e `/health` para o Go em `localhost:8080`.
 - **Tarefas em segundo plano** (alertas, importações, resumos) rodam como worker: mesma
@@ -40,9 +47,34 @@ repassa `/api` e `/health` para o Go em `localhost:8080`.
 
 ## Autenticação
 
-Passkeys, com 2FA como reserva. Sessões curtas e revogáveis. O `user_id` sai sempre da
-sessão validada. O servidor MCP usa um token próprio, com escopo limitado aos módulos
-liberados, e registra cada ação.
+**Passkey** (biblioteca `go-webauthn`): o aparelho guarda uma chave privada e assina um
+desafio sorteado pelo servidor, com biometria ou PIN (`UserVerification: required`). O
+servidor guarda só a chave pública, em `credentials`.
+
+- **Primeiro acesso:** enquanto não há usuário, o cadastro da primeira passkey exige o código
+  de `BOOTSTRAP_TOKEN` (comparado em tempo constante). O usuário e a passkey são gravados
+  juntos, sob uma trava: dois cadastros simultâneos viram um só.
+- **Entrada:** passkey descobrível, sem digitar usuário. A passkey traz o `user handle` (o
+  UUID do usuário), e o servidor confere a assinatura com a chave pública daquele usuário.
+  Contador de uso que volta para trás é recusado (indício de passkey copiada).
+- **Mais aparelhos:** logado, o usuário cadastra outra passkey em Ajustes.
+- **Cerimônia:** o desafio de cada cadastro ou entrada fica na memória do servidor por 5
+  minutos e vale uma vez, ligado ao navegador por um cookie `nexus_cerimonia`. Serve a uma
+  instância só, que é o caso; um restart no meio só obriga a tentar de novo.
+- **Sessão:** token de 32 bytes sorteados no cookie `nexus_sessao` (`HttpOnly`, `Secure`,
+  `SameSite=Lax`), válido por 7 dias. O banco guarda só o SHA-256 dele em `sessions`: quem
+  lê o banco não consegue se passar pelo usuário. Sair apaga a linha, e a sessão morre na
+  hora. O login limpa as sessões vencidas.
+- **CSRF:** o `SameSite=Lax` impede outro site de mandar o cookie num POST, e toda chamada
+  com corpo é JSON, que um formulário de outro site não consegue imitar.
+- **`user_id`** sai sempre da sessão, pelo middleware `ExigirSessao`; nunca do corpo ou da URL.
+- **Domínio:** `WEBAUTHN_RP_ID` e `WEBAUTHN_ORIGINS`. Em `localhost` já funciona; o domínio
+  definitivo ainda está pendente (`DECISIONS.md`).
+- **Reserva (2FA):** ainda não existe. Perder todas as passkeys hoje exige apagar o usuário no
+  banco e refazer o primeiro acesso.
+
+O servidor MCP vai usar um token próprio, com escopo limitado aos módulos liberados, e
+registrar cada ação.
 
 ## Banco
 
@@ -73,7 +105,15 @@ nunca altera o histórico.
 
 | Método | Rota | Autenticação | O que faz |
 |---|---|---|---|
-| GET | `/*` | Nenhuma | Build do frontend (só com `STATIC_DIR`); o login entra antes dos dados |
+| GET | `/api/auth/estado` | Nenhuma | `{"primeiroAcesso": true}` enquanto não há usuário |
+| POST | `/api/auth/cadastro/inicio` | Código (primeiro acesso) ou sessão | Opções da passkey: `200`; código errado ou desligado: `403`; já existe usuário e sem sessão: `401` |
+| POST | `/api/auth/cadastro/fim` | Cerimônia | Grava a passkey: `201`; no primeiro acesso, já abre a sessão; outro primeiro acesso ganhou antes: `409` |
+| POST | `/api/auth/entrada/inicio` | Nenhuma | Opções da entrada com passkey |
+| POST | `/api/auth/entrada/fim` | Cerimônia | Confere a passkey e abre a sessão: `200`; não reconhecida: `401` |
+| POST | `/api/auth/sair` | Opcional | Apaga a sessão e o cookie: `204` |
+| GET | `/api/eu` | Sessão | `{id, nome}` de quem está logado; sem sessão: `401` |
+| GET | `/api/*` inexistente | — | `404` em JSON, nunca a página do app |
+| GET | `/*` | Nenhuma | Build do frontend (só com `STATIC_DIR`); a tela pede login antes de qualquer dado |
 | GET | `/health` | Nenhuma | `200` com o banco no ar; `503` (dependência fora), com o motivo, quando ele não responde em 2 s |
 
 ## Integrações externas

@@ -36,12 +36,27 @@ services:
     build: .
     environment:
       DATABASE_URL: postgres://nexus:nexus_local@db:5432/nexus_os?sslmode=disable
+      # Passkeys em localhost: pelo app servido pelo Go (8080) ou pelo Vite (5173).
+      WEBAUTHN_RP_ID: localhost
+      WEBAUTHN_ORIGINS: http://localhost:8080,http://localhost:5173
+      # Código do primeiro acesso, só para o ambiente local. No servidor, um valor sorteado.
+      BOOTSTRAP_TOKEN: primeiro-acesso-local
     # Único serviço com porta publicada, e só para a própria máquina (127.0.0.1).
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  # Ferramenta, não serviço: gera internal/db a partir de sql/. Só roda quando chamada
+  # (docker compose run --rm sqlc), por causa do profile.
+  sqlc:
+    image: sqlc/sqlc:1.31.1
+    profiles: [ferramentas]
+    working_dir: /src
+    volumes:
+      - .:/src
+    command: ["generate"]
 
 volumes:
   db_data:

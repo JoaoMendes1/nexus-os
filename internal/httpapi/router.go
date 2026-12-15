@@ -20,18 +20,49 @@ type Pinger interface {
 // tempoMaximoPing limita a espera do /health, para um banco travado não travar a resposta.
 const tempoMaximoPing = 2 * time.Second
 
-// NewRouter devolve o roteador com os middlewares e as rotas do app. Com dirEstatico
-// preenchido, também serve o build do frontend; vazio, só a API (desenvolvimento com o Vite).
-func NewRouter(db Pinger, dirEstatico string) http.Handler {
+// Auth é o que o roteador precisa do login: as rotas de /api/auth, o middleware que exige
+// sessão e a rota /api/eu.
+type Auth interface {
+	Rotas() http.Handler
+	ExigirSessao(http.Handler) http.Handler
+	Eu(http.ResponseWriter, *http.Request)
+}
+
+// Deps reúne as peças que o roteador liga.
+type Deps struct {
+	Banco Pinger
+	Auth  Auth
+	// DirEstatico, preenchido, faz o servidor servir o build do frontend; vazio, só a API
+	// (desenvolvimento com o Vite).
+	DirEstatico string
+}
+
+// NewRouter devolve o roteador com os middlewares e as rotas do app.
+func NewRouter(d Deps) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
 
-	r.Get("/health", health(db))
+	r.Get("/health", health(d.Banco))
 
-	if dirEstatico != "" {
-		r.Handle("/*", estaticos(dirEstatico))
+	r.Route("/api", func(r chi.Router) {
+		if d.Auth != nil {
+			r.Mount("/auth", d.Auth.Rotas())
+			// Daqui para baixo, toda rota exige sessão: o user_id sai dela.
+			r.Group(func(r chi.Router) {
+				r.Use(d.Auth.ExigirSessao)
+				r.Get("/eu", d.Auth.Eu)
+			})
+		}
+		// Rota de API que não existe é 404 em JSON, nunca a página do app.
+		r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+			escreverJSON(w, http.StatusNotFound, map[string]string{"erro": "rota não encontrada"})
+		})
+	})
+
+	if d.DirEstatico != "" {
+		r.Handle("/*", estaticos(d.DirEstatico))
 	}
 	return r
 }

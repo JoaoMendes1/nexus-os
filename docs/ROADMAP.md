@@ -44,7 +44,8 @@ Base:
 - [x] Esqueleto: servidor Go com `/health`, PostgreSQL no compose local, migrations (#1)
 - [x] Frontend: tokens, temas claro e escuro, layout por tamanho de tela, manifest do PWA (#2)
 - [ ] Service worker (uso offline), quando houver dado para guardar
-- [ ] Login com passkeys, 2FA como reserva, sessões curtas e revogáveis
+- [x] Login com passkeys, sessões curtas e revogáveis (#3)
+- [ ] Reserva para quando as passkeys se perderem (códigos de recuperação)
 
 Academia:
 

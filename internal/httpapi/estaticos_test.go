@@ -36,7 +36,7 @@ func get(t *testing.T, h http.Handler, caminho string) *httptest.ResponseRecorde
 }
 
 func TestEstaticos(t *testing.T) {
-	h := NewRouter(pingerFalso{}, buildFalso(t))
+	h := NewRouter(Deps{Banco: pingerFalso{}, DirEstatico: buildFalso(t)})
 
 	casos := []struct {
 		caminho, corpo, cache string
@@ -65,15 +65,22 @@ func TestEstaticos(t *testing.T) {
 	}
 }
 
+func TestApiInexistenteNaoCaiNoApp(t *testing.T) {
+	rec := get(t, NewRouter(Deps{Banco: pingerFalso{}, DirEstatico: buildFalso(t)}), "/api/nao-existe")
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "<html>") {
+		t.Fatalf("esperado 404 em JSON, veio %d %q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestManifestComTipoCerto(t *testing.T) {
-	rec := get(t, NewRouter(pingerFalso{}, buildFalso(t)), "/manifest.webmanifest")
+	rec := get(t, NewRouter(Deps{Banco: pingerFalso{}, DirEstatico: buildFalso(t)}), "/manifest.webmanifest")
 	if tipo := rec.Header().Get("Content-Type"); tipo != "application/manifest+json" {
 		t.Fatalf("Content-Type %q, esperado application/manifest+json", tipo)
 	}
 }
 
 func TestHealthContinuaComEstaticos(t *testing.T) {
-	rec := get(t, NewRouter(pingerFalso{}, buildFalso(t)), "/health")
+	rec := get(t, NewRouter(Deps{Banco: pingerFalso{}, DirEstatico: buildFalso(t)}), "/health")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok"`) {
 		t.Fatalf("o /health não pode cair no index.html: %d %q", rec.Code, rec.Body.String())
 	}

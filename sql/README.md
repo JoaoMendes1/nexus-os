@@ -37,5 +37,9 @@
 | Arquivo | O que faz | Aplicado em |
 |---|---|---|
 | `001_academia.sql` | Usuários e as tabelas da academia: catálogo, plano e registro | Pelo `cmd/migrate` (ainda não está no servidor) |
+| `002_autenticacao.sql` | Nome do usuário, passkeys (`credentials`) e sessões | Pelo `cmd/migrate` (ainda não está no servidor) |
+
+As consultas que o Go usa ficam em `consultas/`. O `sqlc` gera o código Go delas em
+`internal/db` (`docker compose run --rm sqlc`), e o CI confere se o código gerado está em dia.
 
 Banco novo: o `cmd/migrate` aplica todos, na ordem dos números.

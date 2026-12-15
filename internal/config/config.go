@@ -12,6 +12,13 @@ type Config struct {
 	DatabaseURL string
 	// StaticDir é a pasta do build do frontend. Opcional: vazia, o servidor serve só a API.
 	StaticDir string
+
+	// WebAuthnRPID é o domínio ao qual as passkeys ficam presas (ex.: localhost).
+	WebAuthnRPID string
+	// WebAuthnOrigens são os endereços de onde o app é aberto (ex.: http://localhost:8080).
+	WebAuthnOrigens []string
+	// BootstrapToken libera o cadastro da primeira passkey. Opcional: vazio, desliga.
+	BootstrapToken string
 }
 
 // Load lê a configuração por getenv (os.Getenv em produção; um mapa nos testes).
@@ -21,6 +28,14 @@ func Load(getenv func(string) string) (Config, error) {
 		Port:        strings.TrimSpace(getenv("PORT")),
 		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
 		StaticDir:   strings.TrimSpace(getenv("STATIC_DIR")),
+
+		WebAuthnRPID:   strings.TrimSpace(getenv("WEBAUTHN_RP_ID")),
+		BootstrapToken: strings.TrimSpace(getenv("BOOTSTRAP_TOKEN")),
+	}
+	for _, origem := range strings.Split(getenv("WEBAUTHN_ORIGINS"), ",") {
+		if origem = strings.TrimSpace(origem); origem != "" {
+			cfg.WebAuthnOrigens = append(cfg.WebAuthnOrigens, origem)
+		}
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
@@ -29,6 +44,12 @@ func Load(getenv func(string) string) (Config, error) {
 	var faltando []string
 	if cfg.DatabaseURL == "" {
 		faltando = append(faltando, "DATABASE_URL")
+	}
+	if cfg.WebAuthnRPID == "" {
+		faltando = append(faltando, "WEBAUTHN_RP_ID")
+	}
+	if len(cfg.WebAuthnOrigens) == 0 {
+		faltando = append(faltando, "WEBAUTHN_ORIGINS")
 	}
 	if len(faltando) > 0 {
 		return Config{}, fmt.Errorf("variáveis obrigatórias ausentes: %s", strings.Join(faltando, ", "))

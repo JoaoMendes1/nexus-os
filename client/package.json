@@ -14,6 +14,7 @@
     "@fontsource/chakra-petch": "^5.3.1",
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
+    "@simplewebauthn/browser": "^14.2.0",
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

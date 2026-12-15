@@ -9,8 +9,21 @@ func ambiente(valores map[string]string) func(string) string {
 	return func(chave string) string { return valores[chave] }
 }
 
+// completo devolve um ambiente válido, com as chaves extras por cima.
+func completo(extras map[string]string) map[string]string {
+	base := map[string]string{
+		"DATABASE_URL":     "postgres://x",
+		"WEBAUTHN_RP_ID":   "localhost",
+		"WEBAUTHN_ORIGINS": "http://localhost:8080, http://localhost:5173 ,",
+	}
+	for k, v := range extras {
+		base[k] = v
+	}
+	return base
+}
+
 func TestLoadComTudoPreenchido(t *testing.T) {
-	cfg, err := Load(ambiente(map[string]string{"PORT": "9000", "DATABASE_URL": "postgres://x"}))
+	cfg, err := Load(ambiente(completo(map[string]string{"PORT": "9000"})))
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -20,7 +33,7 @@ func TestLoadComTudoPreenchido(t *testing.T) {
 }
 
 func TestLoadUsaPortaPadrao(t *testing.T) {
-	cfg, err := Load(ambiente(map[string]string{"DATABASE_URL": "postgres://x"}))
+	cfg, err := Load(ambiente(completo(nil)))
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -30,8 +43,25 @@ func TestLoadUsaPortaPadrao(t *testing.T) {
 }
 
 func TestLoadSemDatabaseURLFalhaComONome(t *testing.T) {
-	_, err := Load(ambiente(map[string]string{"DATABASE_URL": "   "}))
+	_, err := Load(ambiente(completo(map[string]string{"DATABASE_URL": "   "})))
 	if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Fatalf("esperado erro citando DATABASE_URL, veio %v", err)
+	}
+}
+
+func TestLoadLeOrigensSeparadasPorVirgula(t *testing.T) {
+	cfg, err := Load(ambiente(completo(nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.WebAuthnOrigens) != 2 || cfg.WebAuthnOrigens[1] != "http://localhost:5173" {
+		t.Fatalf("origens lidas errado: %q", cfg.WebAuthnOrigens)
+	}
+}
+
+func TestLoadSemWebAuthnFalhaComOsNomes(t *testing.T) {
+	_, err := Load(ambiente(map[string]string{"DATABASE_URL": "postgres://x"}))
+	if err == nil || !strings.Contains(err.Error(), "WEBAUTHN_RP_ID") || !strings.Contains(err.Error(), "WEBAUTHN_ORIGINS") {
+		t.Fatalf("esperado erro citando as duas variáveis, veio %v", err)
 	}
 }
