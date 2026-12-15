@@ -90,6 +90,21 @@ it('registrar série manda o total em kg e liga o descanso do plano', async () =
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('11')
 })
 
+it('treino sem série se cancela num toque', async () => {
+  respostas = [comTreino([]), semTreino]
+  render(<Treino />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancelar treino' }))
+  await waitFor(() => expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3', metodo: 'DELETE', corpo: undefined }))
+  expect(await screen.findByRole('button', { name: /Começar Treino A/ })).toBeInTheDocument()
+})
+
+it('com série, o atalho de cancelar some', async () => {
+  respostas = [comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }])]
+  render(<Treino />)
+  await screen.findByRole('heading', { name: 'Leg press de teste' })
+  expect(screen.queryByRole('button', { name: 'Cancelar treino' })).not.toBeInTheDocument()
+})
+
 it('progressão dupla sugere a carga nova e diz por quê', async () => {
   const estado = comTreino([])
   estado.sessao!.exercicios[0].progressao = { acao: 'subir', carga_anterior_kg: 120, carga_kg: 125, reps_alvo: 10 }

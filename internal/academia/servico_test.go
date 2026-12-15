@@ -141,10 +141,7 @@ func TestTreinoCompletoComPlano(t *testing.T) {
 		t.Fatalf("alvo do plano: %+v", alvo)
 	}
 
-	// Segundo "começar" é recusado: um treino aberto por vez.
-	if st := a.pedir(joao, "POST", "/sessoes", map[string]any{}, nil); st != http.StatusConflict {
-		t.Fatalf("segundo treino aberto deveria dar 409, veio %d", st)
-	}
+	// "Um treino aberto por vez" com treino vazio e com série: TestComecarDescartaTreinoVazio.
 
 	sessao := s.ID
 	item := s.Exercicios[0].ID

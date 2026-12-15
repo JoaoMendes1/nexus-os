@@ -36,6 +36,14 @@ type Servico struct {
 	cerimonias *cerimonias
 	codigo     string
 	agora      func() time.Time
+	// aoCriarPrimeiro roda depois do primeiro acesso (ex.: importar os dados iniciais).
+	aoCriarPrimeiro func(context.Context, pgtype.UUID)
+}
+
+// AoCriarPrimeiroUsuario registra o que fazer logo depois do primeiro acesso. Uma falha ali
+// não desfaz o cadastro: quem registra decide o que fazer com o erro.
+func (s *Servico) AoCriarPrimeiroUsuario(f func(context.Context, pgtype.UUID)) {
+	s.aoCriarPrimeiro = f
 }
 
 func NovoServico(cfg Config, repo Repositorio) (*Servico, error) {
@@ -251,6 +259,9 @@ func (s *Servico) cadastroFim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if item.primeiroAcesso && s.aoCriarPrimeiro != nil {
+		s.aoCriarPrimeiro(r.Context(), item.usuario.ID)
+	}
 	if item.primeiroAcesso && !s.abrirSessao(w, r, item.usuario.ID) {
 		return
 	}

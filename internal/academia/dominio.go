@@ -62,6 +62,17 @@ func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64)
 
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
+		// Um treino aberto sem nenhuma série não guarda nada: começar outro o descarta, em vez
+		// de travar o usuário com "já existe um treino em andamento". Com série, ele fica, e o
+		// índice de um treino aberto por usuário recusa o novo logo abaixo.
+		aberta, err := q.BuscarSessaoAberta(ctx, uid)
+		if err == nil {
+			if _, err := q.DescartarSessaoDeTreino(ctx, db.DescartarSessaoDeTreinoParams{ID: aberta.ID, UserID: uid}); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		sessao, err := q.CriarSessaoDeTreino(ctx, db.CriarSessaoDeTreinoParams{UserID: uid, PlanWorkoutID: treino})
 		if err != nil {
 			return err

@@ -19,6 +19,9 @@ type Config struct {
 	WebAuthnOrigens []string
 	// BootstrapToken libera o cadastro da primeira passkey. Opcional: vazio, desliga.
 	BootstrapToken string
+	// DadosIniciais é um arquivo de importação (fora do Git) que entra sozinho numa conta
+	// ainda vazia. Só para o ambiente local; vazio, desliga.
+	DadosIniciais string
 }
 
 // Load lê a configuração por getenv (os.Getenv em produção; um mapa nos testes).
@@ -31,6 +34,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 		WebAuthnRPID:   strings.TrimSpace(getenv("WEBAUTHN_RP_ID")),
 		BootstrapToken: strings.TrimSpace(getenv("BOOTSTRAP_TOKEN")),
+		DadosIniciais:  strings.TrimSpace(getenv("DADOS_INICIAIS")),
 	}
 	for _, origem := range strings.Split(getenv("WEBAUTHN_ORIGINS"), ",") {
 		if origem = strings.TrimSpace(origem); origem != "" {

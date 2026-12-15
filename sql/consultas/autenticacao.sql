@@ -4,6 +4,9 @@
 -- name: ContarUsuarios :one
 SELECT count(*) FROM users;
 
+-- name: ListarIDsDeUsuarios :many
+SELECT id FROM users ORDER BY created_at;
+
 -- name: CriarUsuario :one
 INSERT INTO users (id, display_name) VALUES ($1, $2)
 RETURNING id, display_name;

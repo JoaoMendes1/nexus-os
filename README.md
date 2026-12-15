@@ -18,10 +18,15 @@ primeiro módulo é a academia.
 
 ## ✨ O que ele faz hoje
 
-- Ainda nada com dado: existem o esqueleto do backend (servidor, migrations e o schema da
-  academia) e o do frontend (layout para celular e desktop, tema claro e escuro, telas
-  vazias). O escopo está no
-  [`docs/ROADMAP.md`](docs/ROADMAP.md).
+- **Treino ao vivo:** série por série, com o alvo do plano, a última vez, o timer de
+  descanso e a sugestão de carga por progressão dupla.
+- **Planos:** treinos em sequência (o próximo não depende do dia da semana), editáveis.
+- **Progresso:** gráfico por exercício, recordes e histórico.
+- **XP e níveis:** treino concluído, registro completo e recorde pessoal rendem XP de Força.
+- **Claude pelo MCP:** consultar o treino e registrar séries por conversa no Claude Code.
+- **Entrada com passkey**, com códigos de recuperação.
+
+O escopo e o que falta estão no [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## 🚀 Rodando localmente
 
@@ -35,7 +40,14 @@ O `http://localhost:8080/health` responde `{"status":"ok"}`. O compose sobe o
 banco, aplica o `sql/` com o `cmd/migrate` e só então sobe o app. Os valores do compose são
 de desenvolvimento; nenhum `.env` é necessário.
 
-Abre o app em `http://localhost:8080`.
+Abre o app em `http://localhost:8080`. O código do primeiro acesso, no ambiente local, é
+`primeiro-acesso-local`.
+
+**Seus dados entram sozinhos:** com o arquivo de importação em `dados-piloto/ppl-piloto.json`
+(pasta que o Git ignora), o app importa plano e histórico na primeira vez que a conta estiver
+vazia. Depois disso não reimporta, para não desfazer o que for editado no app. Sem o
+arquivo, o app sobe vazio. O formato está em
+[`docs/exemplos/importacao.exemplo.json`](docs/exemplos/importacao.exemplo.json).
 
 Para mexer no frontend com recarga na hora, com o compose rodando (precisa do Node 24):
 

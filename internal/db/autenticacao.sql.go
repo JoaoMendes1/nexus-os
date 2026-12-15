@@ -227,6 +227,30 @@ func (q *Queries) ListarCredenciaisDoUsuario(ctx context.Context, userID pgtype.
 	return items, nil
 }
 
+const listarIDsDeUsuarios = `-- name: ListarIDsDeUsuarios :many
+SELECT id FROM users ORDER BY created_at
+`
+
+func (q *Queries) ListarIDsDeUsuarios(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listarIDsDeUsuarios)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarSessaoVista = `-- name: MarcarSessaoVista :exec
 UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1
 `

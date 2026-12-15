@@ -143,6 +143,24 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
         subtitulo={`Começou às ${formatarHora(sessao.iniciada_em)}`}
       />
 
+      {/* Sem série não há nada a perder: cancelar é um toque, sem confirmação. */}
+      {!temSerie && (
+        <div className="mb-4 flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm">
+          <span className="flex-1 text-text-muted">Nenhuma série ainda. Começou sem querer?</span>
+          <button
+            type="button"
+            className="font-semibold underline"
+            disabled={ocupado}
+            onClick={() => {
+              descanso.parar()
+              void executar(() => academia.descartar(sessao.id))
+            }}
+          >
+            Cancelar treino
+          </button>
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)_17rem]">
         {/* Lista do treino: coluna no desktop, setas no celular. */}
         <nav aria-label="Exercícios do treino" className="hidden lg:block">

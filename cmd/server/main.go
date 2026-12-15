@@ -11,11 +11,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/JoaoMendes1/nexus-os/internal/academia"
 	"github.com/JoaoMendes1/nexus-os/internal/auth"
 	"github.com/JoaoMendes1/nexus-os/internal/config"
+	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/httpapi"
 	"github.com/JoaoMendes1/nexus-os/internal/servidormcp"
 	"github.com/JoaoMendes1/nexus-os/internal/xp"
@@ -64,6 +66,9 @@ func executar() error {
 	}
 	// O mesmo serviço atende o app e o MCP: as regras do treino são uma só.
 	servicoAcademia := academia.NovoServico(pool, auth.UsuarioDoContexto, motorXP)
+	if cfg.DadosIniciais != "" {
+		importarDadosIniciais(ctx, pool, servicoAcademia, servicoAuth, cfg.DadosIniciais)
+	}
 
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
@@ -99,5 +104,30 @@ func executar() error {
 		desligar, cancelar := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancelar()
 		return srv.Shutdown(desligar)
+	}
+}
+
+// importarDadosIniciais põe o arquivo de DADOS_INICIAIS nas contas ainda vazias: agora, para
+// quem já existe, e no primeiro acesso, para a conta que nascer. Ambiente local apenas. Falhar
+// aqui não derruba o app: o arquivo ainda pode ser importado à mão em Ajustes.
+func importarDadosIniciais(ctx context.Context, pool *pgxpool.Pool, ac *academia.Servico, sa *auth.Servico, caminho string) {
+	importar := func(ctx context.Context, uid pgtype.UUID) {
+		resumo, err := ac.ImportarSeVazio(ctx, uid, caminho)
+		switch {
+		case err != nil:
+			slog.Error("server: dados iniciais não importados", "arquivo", caminho, "erro", err)
+		case resumo != nil:
+			slog.Info("server: dados iniciais importados", "arquivo", caminho,
+				"exercicios", resumo.Exercicios, "treinos", resumo.Sessoes, "series", resumo.Series)
+		}
+	}
+	sa.AoCriarPrimeiroUsuario(importar)
+	ids, err := db.New(pool).ListarIDsDeUsuarios(ctx)
+	if err != nil {
+		slog.Error("server: listar contas para os dados iniciais", "erro", err)
+		return
+	}
+	for _, id := range ids {
+		importar(ctx, id)
 	}
 }

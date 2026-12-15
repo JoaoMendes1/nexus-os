@@ -123,7 +123,9 @@ nunca altera o histórico.
   ficam.
 - **"Última vez":** as séries do mesmo exercício no treino concluído mais recente em que ele
   teve série, importado ou não.
-- **Descartar** só vale para treino sem série. Com série, o caminho é concluir.
+- **Descartar** só vale para treino sem série. Com série, o caminho é concluir. Treino sem
+  série tem atalho "Cancelar treino" no topo, e começar outro treino descarta o vazio sozinho
+  (inclusive pelo MCP), em vez de travar com "já existe um treino em andamento".
 - **Toda rota devolve o estado inteiro do treino,** e a tela só troca o que tem pelo que
   chegou.
 - **Carga por lado:** a tela recebe o lado (como se pensa na academia) e manda o total.
@@ -174,6 +176,11 @@ Traz catálogo, plano e histórico de um arquivo JSON, enviado em **Ajustes** (f
 [`exemplos/importacao.exemplo.json`](exemplos/importacao.exemplo.json), com dados
 inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`).
 
+- **No ambiente local, sem clique:** com `DADOS_INICIAIS` apontando para o arquivo (o
+  `docker-compose.yml` aponta para `dados-piloto/ppl-piloto.json`), o servidor importa numa
+  conta sem nenhum exercício: no boot, para as contas que já existem, e logo depois do
+  primeiro acesso. Conta com dados nunca é reimportada, para não desfazer edição feita no
+  app. No servidor, a variável não é definida.
 - **Tudo ou nada:** o arquivo é conferido inteiro antes de tocar no banco, e a resposta
   lista cada erro com o lugar (`historico[2].exercicios[0].series[1]: ...`).
 - **Reimportar não duplica:** exercício e plano são atualizados pelo nome; sessão importada

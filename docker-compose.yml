@@ -41,6 +41,11 @@ services:
       WEBAUTHN_ORIGINS: http://localhost:8080,http://localhost:5173
       # Código do primeiro acesso, só para o ambiente local. No servidor, um valor sorteado.
       BOOTSTRAP_TOKEN: primeiro-acesso-local
+      # Seus dados (plano e histórico) entram sozinhos numa conta vazia: basta pôr o arquivo
+      # em dados-piloto/, pasta que o Git ignora. Sem o arquivo, nada acontece.
+      DADOS_INICIAIS: /app/dados-piloto/ppl-piloto.json
+    volumes:
+      - ./dados-piloto:/app/dados-piloto:ro
     # Único serviço com porta publicada, e só para a própria máquina (127.0.0.1).
     ports:
       - "127.0.0.1:8080:8080"
