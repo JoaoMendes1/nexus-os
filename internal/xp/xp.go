@@ -9,6 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	// Base de fusos dentro do binário: a imagem Alpine não tem /usr/share/zoneinfo, e sem
+	// isso o fuso das regras não carrega e o servidor não sobe. Custa uns 450 KB.
+	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
