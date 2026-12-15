@@ -1,8 +1,4 @@
-# 🗄️ sql/ — schema versionado do __NOME__
-
-<!-- MODELO: opcional. Apague a pasta sql/ se o projeto não tiver banco, ou se o schema for
-versionado pelas migrations de uma ORM (ex.: Prisma): nesse caso, elas são o lugar do
-schema, e a regra "arquivo aplicado nunca é editado" vale para elas. -->
+# 🗄️ sql/ — schema versionado do Overworld
 
 > Todo DDL do projeto vive aqui, num arquivo numerado por ordem de aplicação. O servidor
 > **não cria tabela no boot**: ele só conecta e confere se as tabelas existem. Se faltar

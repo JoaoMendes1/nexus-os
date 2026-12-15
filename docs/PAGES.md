@@ -1,7 +1,4 @@
-# 🖥️ PAGES.md — telas do __NOME__
-
-<!-- MODELO: opcional. Apague este arquivo se o projeto não tiver telas (uma API pura, um
-worker). -->
+# 🖥️ PAGES.md — telas do Overworld
 
 > Complementa o [`ROADMAP.md`](ROADMAP.md): o roadmap acompanha por fase, este arquivo
 > acompanha por tela. Atualizar sempre que uma tela ganhar protótipo novo ou for
@@ -12,6 +9,10 @@ worker). -->
 
 **Status:** ⏳ só planejada · 🎨 prototipada · ✅ implementada
 
-| Tela | Status | Fase | Arquivo |
-|---|---|---|---|
-| | ⏳ | | |
+| Tela | Status | Fase | Celular | Desktop |
+|---|---|---|---|---|
+| Início | 🎨 | 1 | Nível, XP, treino do dia, missões | Mesmo conteúdo em grade, com atributos ao lado |
+| Treino ao vivo | 🎨 | 1 | Um exercício por vez, séries em linhas | Exercício atual, lista do treino e "última vez" lado a lado |
+| Progresso | 🎨 | 1 | Gráfico por exercício, recordes | Gráficos maiores e tabela de histórico |
+| Planos | 🎨 | 1 | Lista de treinos e exercícios | Editor com arrastar e soltar |
+| Configurações | ⏳ | 1 | Tema, sugestão de carga, passkeys | Igual |
