@@ -29,6 +29,7 @@
 | 15/12/2026 | PostgreSQL em container na VPS | Relacional encaixa em treino, finanças e tarefas. O plano gratuito do Supabase já está ocupado por outros dois projetos | Backup e restauração por conta própria |
 | 15/12/2026 | Servidor MCP com o SDK oficial em Go | Registrar e consultar por conversa usando as mesmas regras do app | Mais uma superfície de acesso para proteger (token próprio, escopo, log) |
 | 15/12/2026 | Monolito modular em Go (chi) + React 19, Vite e Tailwind 4 como PWA, servido pelo Go | Mesma stack, Dockerfile e deploy do AniDeck, que já funcionam; a documentação inicial previa Next.js, que seria um framework novo para aprender | Duas linguagens (Go e TypeScript) |
+| 15/12/2026 | Gráfico do Progresso em SVG próprio, sem biblioteca | Uma linha por exercício não justifica 50–100 KB de biblioteca no PWA | Dica, eixos e teclado escritos e mantidos aqui; se vierem gráficos variados, reavaliar |
 | 15/12/2026 | Documentação e fluxo herdados do `modelo-projeto` | Projeto retomado sem registro exige reler o código para lembrar o que foi decidido | Documentos para manter desde o primeiro dia |
 
 ## Decisões pendentes

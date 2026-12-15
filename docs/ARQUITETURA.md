@@ -140,6 +140,16 @@ nunca altera o histórico.
 - O nível não é guardado: sai da soma do `xp_ledger`, então mudar a curva não exige migração.
 - Detalhes das regras: `docs/GAMIFICACAO.md`.
 
+## Progresso
+
+- Só entra treino concluído e série com reps: o treino aberto ainda pode mudar.
+- O recorde de cada treino usa a mesma função do XP (`recordes.go`), para a tela e o XP
+  nunca discordarem.
+- O quadro de recordes mostra, para cada número de reps, a maior carga, mas só as marcas
+  que nenhuma outra supera nas duas coisas (mais carga e mais reps). Sobra uma escada.
+- O gráfico é SVG feito à mão (`client/src/progresso/`), sem biblioteca: é uma linha só, e
+  uma biblioteca de gráficos pesaria mais que a tela inteira.
+
 ## Importação
 
 Traz catálogo, plano e histórico de um arquivo JSON, enviado em **Ajustes** (formato em
@@ -176,6 +186,8 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/academia/exercicios` | Sessão | Catálogo do usuário |
 | POST | `/api/academia/exercicios` | Sessão | Cria exercício: `201`; nome repetido: `409` |
 | POST | `/api/academia/importacao` | Sessão | Importa o arquivo JSON (até 1 MB): `200` com o resumo; com erro: `400` com a lista `erros` e nada gravado |
+| GET | `/api/academia/progresso` | Sessão | Exercícios já feitos, com nº de treinos, última vez e melhor série |
+| GET | `/api/academia/progresso/{id}` | Sessão | Histórico do exercício, recorde de cada treino e quadro de recordes; de outra pessoa: `404` |
 | GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), próximo da sequência e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |

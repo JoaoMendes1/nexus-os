@@ -21,7 +21,7 @@ export function formatarReps(reps: number | null, ex: Pick<Exercicio, 'unidade_r
 }
 
 // Uma série numa linha: "40 kg × 10". O que não foi informado fica de fora, sem inventar.
-export function resumirSerie(s: SerieAnterior, ex: Exercicio): string {
+export function resumirSerie(s: Pick<SerieAnterior, 'carga_kg' | 'reps'>, ex: Exercicio): string {
   const carga = s.carga_kg === null ? null : ex.por_lado ? `${numero.format(s.carga_kg / 2)}/lado` : `${numero.format(s.carga_kg)} kg`
   const reps = s.reps === null ? null : ex.unidade_reps === 'segundos' ? `${s.reps} s` : `${s.reps}`
   if (carga && reps) return `${carga} × ${reps}`

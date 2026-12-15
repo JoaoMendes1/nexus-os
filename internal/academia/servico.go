@@ -48,6 +48,8 @@ func (s *Servico) Rotas() http.Handler {
 	r.Get("/exercicios", s.listarExercicios)
 	r.Post("/exercicios", s.criarExercicio)
 	r.Post("/importacao", s.importar)
+	r.Get("/progresso", s.listarProgresso)
+	r.Get("/progresso/{exercicio}", s.progressoDoExercicio)
 
 	r.Get("/treino-atual", s.treinoAtual)
 	r.Post("/sessoes", s.comecar)

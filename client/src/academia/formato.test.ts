@@ -25,9 +25,9 @@ it('carga por lado mostra o lado e o total', () => {
 })
 
 it('resumo da série não inventa o que não foi informado', () => {
-  expect(resumirSerie({ numero: 1, carga_kg: 60, reps: 10, rir: null }, barra)).toBe('30/lado × 10')
-  expect(resumirSerie({ numero: 1, carga_kg: 37.5, reps: null, rir: null }, polia)).toBe('37,5 kg')
-  expect(resumirSerie({ numero: 1, carga_kg: null, reps: 45, rir: null }, prancha)).toBe('× 45 s')
+  expect(resumirSerie({ carga_kg: 60, reps: 10 }, barra)).toBe('30/lado × 10')
+  expect(resumirSerie({ carga_kg: 37.5, reps: null }, polia)).toBe('37,5 kg')
+  expect(resumirSerie({ carga_kg: null, reps: 45 }, prancha)).toBe('× 45 s')
 })
 
 it('lê número com vírgula ou ponto; vazio é não informado', () => {
