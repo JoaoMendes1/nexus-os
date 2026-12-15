@@ -6,6 +6,8 @@
 
 | Data | Decisão | Por quê | Custo aceito |
 |---|---|---|---|
+| 15/12/2026 | Migrations aplicadas automaticamente no deploy por um `cmd/migrate`, com checksum SHA-256 de cada arquivo | Aplicação à mão é esquecida; o AniDeck passou de manual para automática pelo mesmo motivo. O checksum impede editar arquivo já aplicado | Um comando a mais para manter e testar; migration com erro barra o deploy |
+| 15/12/2026 | Acesso ao banco com `pgx` + `sqlc` | O SQL continua escrito à mão, e o `sqlc` gera as funções Go tipadas: coluna renomeada vira erro antes de rodar, não em produção | Um passo de geração (`sqlc generate`) e uma pasta de código gerado que não se edita |
 | 15/12/2026 | Nome de exibição ("Overworld") num lugar só, separado do nome técnico (`nexus-os`: repositório, pasta no servidor e container) | O nome de exibição é provisório e deve mudar; o técnico não precisa acompanhar | Dois nomes convivendo; uma constante e o manifest a lembrar |
 | 15/12/2026 | Paleta quente (papel e tinta), cada área da vida é um atributo com cor própria, XP sempre dourado | Diferencia de app de treino genérico e ensina, pela cor, de onde veio cada ponto. O protótipo inicial em azul-marinho frio foi descartado por isso | Dois conjuntos de valores (claro e escuro) para manter com contraste mínimo de 4,5:1 |
 | 15/12/2026 | Motor de gamificação único, alimentado por eventos dos módulos | Módulo novo ganha XP sem mudar o motor; regras de XP num lugar só | Uma camada de eventos a mais desde o MVP |
@@ -19,7 +21,3 @@
 ## Decisões pendentes
 
 - **Domínio definitivo.** Bloqueia o cadastro da primeira passkey.
-- **Acesso a dados em Go:** `pgx` com SQL à mão, ou `pgx` + `sqlc` (gera código Go tipado a
-  partir do SQL). Bloqueia o primeiro handler que lê o banco.
-- **Migrations:** aplicadas à mão (padrão do `sql/README.md`) ou por um `cmd/migrate` no
-  deploy, como no AniDeck. Bloqueia o primeiro arquivo de `sql/`.

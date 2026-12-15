@@ -13,7 +13,8 @@
 
 1. Crie o arquivo com o próximo número livre e um nome que diga o que ele faz
    (`003_cria_tabela_x.sql`).
-2. Aplique **à mão**, lendo o que vai rodar.
+2. Não aplique à mão: o `cmd/migrate` aplica no deploy (e no ambiente local), em ordem, e
+   recusa arquivo já aplicado que tenha mudado (checksum).
 3. Rode a conferência que está comentada no fim do arquivo.
 4. Registre a data na tabela abaixo.
 
