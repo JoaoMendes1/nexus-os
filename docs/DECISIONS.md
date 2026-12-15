@@ -6,6 +6,7 @@
 
 | Data | Decisão | Por quê | Custo aceito |
 |---|---|---|---|
+| 15/12/2026 | Acesso só pelo Tailscale com o domínio próprio: DNS público para o certificado, Caddy recusa IP fora do Tailscale, DNS dividido no Tailscale leva os aparelhos pelo túnel | Mantém `nexus.joaomendes.dev.br` (e as passkeys presas a ele) sem migrar o DNS dos outros sites; o certificado sai como nos outros apps | Tailscale e um container de DNS (CoreDNS) a mais na VPS, e um ajuste no painel do Tailscale |
 | 15/12/2026 | Importação de plano e histórico por arquivo JSON enviado na tela de Ajustes, não por comando no servidor | Não exige acesso ao servidor, e o `user_id` sai da sessão como em toda rota. O arquivo real (dado pessoal) nunca passa pelo Git | Uma rota a mais para proteger; arquivo limitado a 1 MB |
 | 15/12/2026 | Domínio definitivo `nexus.joaomendes.dev.br`, com RP ID das passkeys igual ao subdomínio (não `joaomendes.dev.br`) | Segue o padrão dos outros apps. RP ID no subdomínio impede que outro site do mesmo domínio (anideck, portfólio) peça a passkey do NexusOS | Trocar de subdomínio exige recadastrar as passkeys (os códigos de recuperação cobrem a troca) |
 | 15/12/2026 | Treino ao vivo: um treino aberto por usuário (índice único no banco), toda rota devolve o estado inteiro do treino | "O treino atual" nunca é ambíguo e dois toques em "Começar" não abrem duas sessões. Estado inteiro: a tela nunca fica com meia informação | Respostas um pouco maiores; treinar duas sessões em paralelo é impossível (não é caso real) |
@@ -31,4 +32,4 @@
 
 ## Decisões pendentes
 
-- **Certificado com acesso só pelo Tailscale.** O Caddy tira o certificado provando o domínio pela internet, o que um endereço só do Tailscale não passa. Decidir na publicação (filtro por IP do Tailscale no Caddy com DNS interno, ou DNS com API para o desafio DNS-01).
+- Nenhuma no momento.
