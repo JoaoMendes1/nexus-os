@@ -152,8 +152,6 @@ type pedidoComecar struct {
 	TreinoID *int64 `json:"treino_id"`
 }
 
-// comecar abre a sessão e copia para ela os exercícios do treino do plano, na ordem. Daqui
-// em diante a sessão é independente: mudar o plano não mexe nela.
 func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
 	uid, ok := s.quem(w, r)
 	if !ok {
@@ -163,52 +161,8 @@ func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	ctx := r.Context()
-
-	var treino pgtype.Int8
-	if p.TreinoID != nil {
-		existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: *p.TreinoID, UserID: uid})
-		if err != nil {
-			jsonhttp.ErroInterno(w, "conferir treino do plano", err)
-			return
-		}
-		if !existe {
-			jsonhttp.Erro(w, http.StatusNotFound, "treino do plano não encontrado")
-			return
-		}
-		treino = pgtype.Int8{Int64: *p.TreinoID, Valid: true}
-	}
-
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		sessao, err := q.CriarSessaoDeTreino(ctx, db.CriarSessaoDeTreinoParams{UserID: uid, PlanWorkoutID: treino})
-		if err != nil {
-			return err
-		}
-		if !treino.Valid {
-			return nil
-		}
-		itens, err := q.ListarExerciciosDoTreinoDoPlano(ctx, db.ListarExerciciosDoTreinoDoPlanoParams{
-			PlanWorkoutID: treino.Int64, UserID: uid,
-		})
-		if err != nil {
-			return err
-		}
-		for _, item := range itens {
-			if _, err := q.AdicionarExercicioNaSessao(ctx, db.AdicionarExercicioNaSessaoParams{
-				UserID: uid, SessionID: sessao, ExerciseID: item.ExerciseID,
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if violouUnico(err) {
-		jsonhttp.Erro(w, http.StatusConflict, "já existe um treino em andamento")
-		return
-	}
-	if err != nil {
-		jsonhttp.ErroInterno(w, "começar treino", err)
+	if err := s.Comecar(r.Context(), uid, p.TreinoID); err != nil {
+		responderErro(w, err, "começar treino")
 		return
 	}
 	s.responderEstado(w, r, uid, http.StatusCreated)
@@ -281,8 +235,6 @@ type pedidoSerie struct {
 	RIR               *int32   `json:"rir"`
 }
 
-// registrarSerie grava uma série com a carga e as reps reais. A carga pode mudar de uma
-// série para outra: cada uma guarda a sua.
 func (s *Servico) registrarSerie(w http.ResponseWriter, r *http.Request) {
 	uid, sessao, ok := s.sessaoAberta(w, r)
 	if !ok {
@@ -292,24 +244,8 @@ func (s *Servico) registrarSerie(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	carga, reps, rir, msg := valoresDaSerie(p)
-	if msg != "" {
-		jsonhttp.Erro(w, http.StatusBadRequest, msg)
-		return
-	}
-	if _, ok := s.exercicioDaSessao(w, r, uid, sessao, p.SessaoExercicioID); !ok {
-		return
-	}
-	_, err := s.q.RegistrarSerie(r.Context(), db.RegistrarSerieParams{
-		UserID: uid, SessionExerciseID: p.SessaoExercicioID, LoadKg: carga, Reps: reps, Rir: rir,
-	})
-	if violouUnico(err) {
-		// Dois toques quase juntos: o segundo perdeu a corrida pelo número da série.
-		jsonhttp.Erro(w, http.StatusConflict, "a série foi registrada duas vezes ao mesmo tempo; confira a lista")
-		return
-	}
-	if err != nil {
-		jsonhttp.ErroInterno(w, "registrar série", err)
+	if err := s.RegistrarSerie(r.Context(), uid, sessao, p); err != nil {
+		responderErro(w, err, "registrar série")
 		return
 	}
 	s.responderEstado(w, r, uid, http.StatusCreated)

@@ -1,0 +1,231 @@
+package servidormcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/JoaoMendes1/nexus-os/internal/academia"
+	"github.com/JoaoMendes1/nexus-os/internal/testebanco"
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
+)
+
+// Dados inventados. O teste usa o cliente oficial do SDK contra o servidor HTTP de verdade.
+
+type chaveTeste struct{}
+
+func usuarioDoTeste(ctx context.Context) (pgtype.UUID, bool) {
+	id, ok := ctx.Value(chaveTeste{}).(pgtype.UUID)
+	return id, ok
+}
+
+type ambiente struct {
+	t      *testing.T
+	pool   *pgxpool.Pool
+	tokens http.Handler
+	url    string
+}
+
+func novoAmbiente(t *testing.T) *ambiente {
+	pool := testebanco.Novo(t)
+	motor, err := xp.NovoMotor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ac := academia.NovoServico(pool, usuarioDoTeste, motor)
+	srv := httptest.NewServer(Novo(pool, ac))
+	t.Cleanup(srv.Close)
+	return &ambiente{t: t, pool: pool, tokens: NovosTokens(pool, usuarioDoTeste).Rotas(), url: srv.URL}
+}
+
+func (a *ambiente) exec(sql string, args ...any) {
+	a.t.Helper()
+	if _, err := a.pool.Exec(context.Background(), sql, args...); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
+func (a *ambiente) usuario() pgtype.UUID {
+	var id pgtype.UUID
+	if err := a.pool.QueryRow(context.Background(), "INSERT INTO users (display_name) VALUES ('Teste') RETURNING id").Scan(&id); err != nil {
+		a.t.Fatal(err)
+	}
+	return id
+}
+
+// pedirTokens chama as rotas de Ajustes como o usuário uid.
+func (a *ambiente) pedirTokens(uid pgtype.UUID, metodo, caminho string, corpo any, destino any) int {
+	a.t.Helper()
+	b, _ := json.Marshal(corpo)
+	req := httptest.NewRequest(metodo, caminho, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(context.WithValue(req.Context(), chaveTeste{}, uid))
+	rec := httptest.NewRecorder()
+	a.tokens.ServeHTTP(rec, req)
+	if destino != nil {
+		_ = json.Unmarshal(rec.Body.Bytes(), destino)
+	}
+	return rec.Code
+}
+
+func (a *ambiente) criarToken(uid pgtype.UUID, escopos ...string) (string, int64) {
+	a.t.Helper()
+	var r struct {
+		Token string
+		Info  TokenInfo
+	}
+	if st := a.pedirTokens(uid, "POST", "/tokens", pedidoToken{Nome: "Teste", Escopos: escopos}, &r); st != 201 || !strings.HasPrefix(r.Token, "nxs_") {
+		a.t.Fatalf("criar token: %d %+v", st, r)
+	}
+	return r.Token, r.Info.ID
+}
+
+type comToken struct{ token string }
+
+func (c comToken) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+c.token)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func (a *ambiente) conectar(token string) *mcp.ClientSession {
+	a.t.Helper()
+	cliente := mcp.NewClient(&mcp.Implementation{Name: "teste", Version: "0"}, nil)
+	sessao, err := cliente.Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint: a.url, HTTPClient: &http.Client{Transport: comToken{token}}, MaxRetries: -1,
+	}, nil)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	a.t.Cleanup(func() { sessao.Close() })
+	return sessao
+}
+
+func chamar(t *testing.T, s *mcp.ClientSession, nome string, args map[string]any) (string, bool) {
+	t.Helper()
+	r, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: nome, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", nome, err)
+	}
+	return r.Content[0].(*mcp.TextContent).Text, r.IsError
+}
+
+func TestRegistrarTreinoPelaConversa(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario()
+	a.exec("INSERT INTO exercises (user_id, name, per_side) VALUES ($1, 'Supino de teste com halteres', true), ($1, 'Remada de teste', false)", uid)
+	a.exec("INSERT INTO workout_plans (user_id, name, active) VALUES ($1, 'Plano de teste', true)", uid)
+	a.exec("INSERT INTO plan_workouts (user_id, plan_id, name, sequence) SELECT $1, id, 'Treino A', 1 FROM workout_plans", uid)
+	a.exec(`INSERT INTO plan_exercises (user_id, plan_workout_id, exercise_id, position, sets, reps_min, reps_max)
+	        SELECT $1, pw.id, e.id, 1, 3, 8, 12 FROM plan_workouts pw, exercises e WHERE e.name LIKE 'Supino%'`, uid)
+
+	token, _ := a.criarToken(uid, EscopoRegistrar)
+	s := a.conectar(token)
+
+	lista, err := s.ListTools(context.Background(), nil)
+	if err != nil || len(lista.Tools) != 4 {
+		t.Fatalf("ferramentas: %v %+v", err, lista)
+	}
+
+	if txt, erro := chamar(t, s, "registrar_serie", map[string]any{"exercicio": "supino", "reps": 10}); !erro || !strings.Contains(txt, "nenhum treino") {
+		t.Fatalf("registrar sem treino aberto: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "comecar_treino", map[string]any{}); erro || !strings.Contains(txt, "Treino A") {
+		t.Fatalf("começar: %s", txt)
+	}
+	// Nome sem acento e parcial; carga por lado vira o total.
+	if txt, erro := chamar(t, s, "registrar_serie", map[string]any{"exercicio": "SUPINO", "carga_por_lado_kg": 20, "reps": 10}); erro || !strings.Contains(txt, "Supino de teste com halteres") {
+		t.Fatalf("registrar: %s", txt)
+	}
+	var carga float64
+	a.pool.QueryRow(context.Background(), "SELECT load_kg FROM set_logs").Scan(&carga)
+	if carga != 40 {
+		t.Fatalf("carga gravada: %v", carga)
+	}
+	// Exercício fora do treino entra no fim.
+	if txt, erro := chamar(t, s, "registrar_serie", map[string]any{"exercicio": "remada", "carga_kg": 50, "reps": 12}); erro {
+		t.Fatalf("exercício fora do treino: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "registrar_serie", map[string]any{"exercicio": "agachamento", "reps": 10}); !erro || !strings.Contains(txt, "nenhum exercício") {
+		t.Fatalf("exercício inexistente: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "registrar_serie", map[string]any{"exercicio": "remada", "carga_kg": 50, "carga_por_lado_kg": 25, "reps": 12}); !erro {
+		t.Fatalf("duas cargas aceitas: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "ultima_vez", map[string]any{"exercicio": "remada"}); erro || !strings.Contains(txt, `"treinos_feitos":0`) {
+		t.Fatalf("última vez (treino aberto não conta): %s", txt)
+	}
+
+	// Toda chamada fica registrada, com sucesso ou erro.
+	var total, comErro int
+	a.pool.QueryRow(context.Background(), "SELECT count(*), count(*) FILTER (WHERE NOT ok) FROM mcp_actions").Scan(&total, &comErro)
+	if total != 7 || comErro != 3 {
+		t.Fatalf("registro de ações: %d, %d com erro", total, comErro)
+	}
+}
+
+func TestTokenEscopoERevogacao(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario()
+	outro := a.usuario()
+	leitura, id := a.criarToken(uid, EscopoLer)
+
+	// Sem token, ou com token inventado: 401.
+	for _, auth := range []string{"", "Bearer nxs_inventado"} {
+		req, _ := http.NewRequest("POST", a.url, strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		if auth != "" {
+			req.Header.Set("Authorization", auth)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 401 {
+			t.Fatalf("token %q: %d", auth, resp.StatusCode)
+		}
+	}
+
+	s := a.conectar(leitura)
+	if _, erro := chamar(t, s, "treino_do_dia", nil); erro {
+		t.Fatal("leitura com token de leitura falhou")
+	}
+	if txt, erro := chamar(t, s, "comecar_treino", map[string]any{}); !erro || !strings.Contains(txt, "escopo") {
+		t.Fatalf("token só de leitura começou treino: %s", txt)
+	}
+
+	// Outra pessoa não revoga; o dono revoga e o token para de valer.
+	if st := a.pedirTokens(outro, "DELETE", "/tokens/"+itoa(id), nil, nil); st != 404 {
+		t.Fatalf("outra pessoa revogou: %d", st)
+	}
+	if st := a.pedirTokens(uid, "DELETE", "/tokens/"+itoa(id), nil, nil); st != 204 {
+		t.Fatalf("revogar: %d", st)
+	}
+	cliente := mcp.NewClient(&mcp.Implementation{Name: "teste", Version: "0"}, nil)
+	if _, err := cliente.Connect(context.Background(), &mcp.StreamableClientTransport{
+		Endpoint: a.url, HTTPClient: &http.Client{Transport: comToken{leitura}}, MaxRetries: -1,
+	}, nil); err == nil {
+		t.Fatal("token revogado ainda conecta")
+	}
+
+	var lista struct{ Tokens []TokenInfo }
+	a.pedirTokens(uid, "GET", "/", nil, &lista)
+	if len(lista.Tokens) != 0 {
+		t.Fatalf("revogado ainda listado: %+v", lista)
+	}
+	if st := a.pedirTokens(uid, "POST", "/tokens", pedidoToken{Nome: "x", Escopos: []string{"admin"}}, nil); st != 400 {
+		t.Fatalf("escopo inventado: %d", st)
+	}
+}
+
+func itoa(v int64) string { return strconv.FormatInt(v, 10) }

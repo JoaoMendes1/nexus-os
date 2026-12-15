@@ -1,14 +1,10 @@
 package academia
 
 import (
-	"errors"
 	"net/http"
 	"sort"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
-	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/jsonhttp"
 )
 
@@ -90,43 +86,12 @@ func (s *Servico) progressoDoExercicio(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ex, err := s.q.BuscarExercicio(r.Context(), db.BuscarExercicioParams{ID: id, UserID: uid})
-	if errors.Is(err, pgx.ErrNoRows) {
-		// Exercício de outra pessoa responde igual a exercício que não existe.
-		jsonhttp.Erro(w, http.StatusNotFound, "exercício não encontrado")
-		return
-	}
+	p, err := s.HistoricoDoExercicio(r.Context(), uid, id)
 	if err != nil {
-		jsonhttp.ErroInterno(w, "buscar exercício", err)
+		responderErro(w, err, "histórico do exercício")
 		return
 	}
-	linhas, err := s.q.HistoricoDoExercicio(r.Context(), db.HistoricoDoExercicioParams{UserID: uid, ExerciseID: id})
-	if err != nil {
-		jsonhttp.ErroInterno(w, "histórico do exercício", err)
-		return
-	}
-	series := make([]serieDoHistorico, 0, len(linhas))
-	for _, l := range linhas {
-		series = append(series, serieDoHistorico{
-			sessao: l.SessaoID, data: l.StartedAt.Time, importado: l.Imported, treino: texto(l.Treino),
-			SerieFeita: SerieFeita{CargaKg: decimal(l.LoadKg), Reps: l.Reps.Int32, RIR: inteiro(l.Rir)},
-		})
-	}
-	treinos, quadro := montarHistorico(series)
-	for i := range treinos {
-		if treinos[i].Recorde != nil {
-			treinos[i].Recorde.ExercicioID = ex.ID
-			treinos[i].Recorde.Exercicio = ex.Name
-		}
-	}
-	jsonhttp.Escrever(w, http.StatusOK, ProgressoDoExercicio{
-		Exercicio: Exercicio{
-			ID: ex.ID, Nome: ex.Name, Grupo: texto(ex.MuscleGroup), Equipamento: texto(ex.Equipment),
-			UnidadeCarga: ex.LoadUnit, UnidadeReps: ex.RepsUnit, IncrementoKg: decimal(ex.LoadStepKg), PorLado: ex.PerSide,
-		},
-		Treinos:  treinos,
-		Recordes: quadro,
-	})
+	jsonhttp.Escrever(w, http.StatusOK, p)
 }
 
 type serieDoHistorico struct {

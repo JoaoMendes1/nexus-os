@@ -67,7 +67,8 @@ Gamificação e IA:
 
 - [x] Motor de eventos e XP, níveis geral e por atributo, recorde pessoal (#7)
 - [ ] Conquistas da academia e sequência semanal
-- [ ] Servidor MCP: registrar série, consultar última vez, consultar treino do dia
+- [x] Servidor MCP: registrar série, consultar última vez, consultar treino do dia, pelo Claude Code no computador (#12)
+- [ ] MCP no celular: login OAuth no NexusOS e `/mcp` aberto só para os IPs da Anthropic
 
 Publicação:
 

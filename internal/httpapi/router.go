@@ -39,6 +39,10 @@ type Deps struct {
 	Auth     Auth
 	Academia Modulo
 	XP       Modulo
+	// TokensMCP são as rotas de Ajustes que criam e revogam tokens do MCP (atrás do login).
+	TokensMCP Modulo
+	// MCP é o servidor MCP, em /mcp. Autentica pelo próprio token, não pela sessão do app.
+	MCP http.Handler
 	// DirEstatico, preenchido, faz o servidor servir o build do frontend; vazio, só a API
 	// (desenvolvimento com o Vite).
 	DirEstatico string
@@ -67,6 +71,9 @@ func NewRouter(d Deps) http.Handler {
 				if d.XP != nil {
 					r.Mount("/xp", d.XP.Rotas())
 				}
+				if d.TokensMCP != nil {
+					r.Mount("/mcp", d.TokensMCP.Rotas())
+				}
 			})
 		}
 		// Rota de API que não existe é 404 em JSON, nunca a página do app.
@@ -74,6 +81,10 @@ func NewRouter(d Deps) http.Handler {
 			escreverJSON(w, http.StatusNotFound, map[string]string{"erro": "rota não encontrada"})
 		})
 	})
+
+	if d.MCP != nil {
+		r.Handle("/mcp", d.MCP)
+	}
 
 	if d.DirEstatico != "" {
 		r.Handle("/*", estaticos(d.DirEstatico))

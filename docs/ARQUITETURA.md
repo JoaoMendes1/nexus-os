@@ -221,11 +221,34 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | DELETE | `/api/academia/series/{id}` | Sessão | Apaga a última série do exercício; outra: `409` |
 | POST | `/api/academia/sessoes/{id}/concluir` | Sessão | Conclui, com notas opcionais; a resposta traz `concluido` com o XP e os recordes |
 | DELETE | `/api/academia/sessoes/{id}` | Sessão | Descarta treino sem série; com série: `409` |
+| GET | `/api/mcp` | Sessão | Tokens válidos do MCP e as últimas 20 ações |
+| POST | `/api/mcp/tokens` | Sessão | `{nome, escopos}`: `201` com o token, mostrado só nessa resposta |
+| DELETE | `/api/mcp/tokens/{id}` | Sessão | Revoga: `204`; de outra pessoa ou já revogado: `404` |
+| POST | `/mcp` | Token do MCP (`Authorization: Bearer`) | Servidor MCP; sem token válido: `401` |
 | GET | `/api/xp` | Sessão | Nível geral, os 5 atributos e os últimos 20 créditos |
 | GET | `/api/*` inexistente | — | `404` em JSON, nunca a página do app |
 | GET | `/*` | Nenhuma | Build do frontend (só com `STATIC_DIR`); a tela pede login antes de qualquer dado |
 | POST/PUT/PATCH | `/api/*` sem `Content-Type: application/json` | — | `415`: barra formulário de outro site (CSRF) |
 | GET | `/health` | Nenhuma | `200` com o banco no ar; `503` (dependência fora), com o motivo, quando ele não responde em 2 s |
+
+## Servidor MCP
+
+- `internal/servidormcp`, com o SDK oficial em Go. Rota `/mcp` (fora de `/api`: o cliente é
+  o Claude, não o navegador), Streamable HTTP sem estado.
+- **Mesmas regras do app:** as ferramentas chamam as funções do pacote `academia`
+  (`dominio.go`), as mesmas que a API usa. Nenhuma regra de treino mora no MCP.
+- **Ferramentas:** `treino_do_dia` e `ultima_vez` (escopo `ler`); `comecar_treino` e
+  `registrar_serie` (escopo `registrar`). Concluir o treino fica no app, onde o XP aparece.
+- **Nome em vez de id:** o Claude diz "supino"; o servidor acha o exercício sem ligar para
+  maiúsculas e acentos, e nome parcial vale quando só um combina. Ambíguo volta como erro com
+  a lista, para o Claude perguntar. Exercício fora do treino entra no fim, como no app.
+- **Token:** criado em Ajustes, mostrado uma vez, com o comando do Claude Code pronto. O banco
+  guarda o SHA-256 (`mcp_tokens`). Revogado ou desconhecido: `401`. O `user_id` sai do token,
+  nunca dos argumentos.
+- **Registro:** toda chamada vai para `mcp_actions` (ferramenta, argumentos, ok ou erro), e
+  Ajustes mostra as últimas.
+- **Alcance:** hoje só pelo Tailscale (Claude Code no computador). Para o app do Claude no
+  celular, ver o roadmap (OAuth e rota pública restrita).
 
 ## Integrações externas
 

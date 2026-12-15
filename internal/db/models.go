@@ -40,6 +40,28 @@ type Exercise struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type McpAction struct {
+	ID        int64
+	UserID    pgtype.UUID
+	TokenID   int64
+	Tool      string
+	Arguments []byte
+	Ok        bool
+	Error     pgtype.Text
+	CreatedAt pgtype.Timestamptz
+}
+
+type McpToken struct {
+	ID         int64
+	UserID     pgtype.UUID
+	Name       string
+	TokenHash  []byte
+	Scopes     []string
+	CreatedAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
 type PlanExercise struct {
 	ID                 int64
 	UserID             pgtype.UUID

@@ -17,6 +17,7 @@ import (
 	"github.com/JoaoMendes1/nexus-os/internal/auth"
 	"github.com/JoaoMendes1/nexus-os/internal/config"
 	"github.com/JoaoMendes1/nexus-os/internal/httpapi"
+	"github.com/JoaoMendes1/nexus-os/internal/servidormcp"
 	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
@@ -61,14 +62,18 @@ func executar() error {
 	if err != nil {
 		return err
 	}
+	// O mesmo serviço atende o app e o MCP: as regras do treino são uma só.
+	servicoAcademia := academia.NovoServico(pool, auth.UsuarioDoContexto, motorXP)
 
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Banco:       pool,
 			Auth:        servicoAuth,
-			Academia:    academia.NovoServico(pool, auth.UsuarioDoContexto, motorXP),
+			Academia:    servicoAcademia,
 			XP:          xp.NovoServico(pool, motorXP, auth.UsuarioDoContexto),
+			TokensMCP:   servidormcp.NovosTokens(pool, auth.UsuarioDoContexto),
+			MCP:         servidormcp.Novo(pool, servicoAcademia),
 			DirEstatico: cfg.StaticDir,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

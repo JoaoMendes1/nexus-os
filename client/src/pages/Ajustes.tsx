@@ -8,6 +8,7 @@ import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
 import type { PreferenciaTema } from '../tema/tema'
 import { useTema } from '../tema/useTema'
+import { TokensMCP } from '../mcp/TokensMCP'
 
 const OPCOES: { valor: PreferenciaTema; rotulo: string; Icone: LucideIcon }[] = [
   { valor: 'sistema', rotulo: 'Sistema', Icone: Monitor },
@@ -86,6 +87,11 @@ export function Ajustes() {
       <div className="mt-4">
         <Cartao titulo="Importar plano e histórico">
           <ImportarDados />
+        </Cartao>
+      </div>
+      <div className="mt-4">
+        <Cartao titulo="Claude (MCP)">
+          <TokensMCP />
         </Cartao>
       </div>
     </>
