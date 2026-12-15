@@ -14,11 +14,13 @@ tarefas, finanças, viagens) num lugar só. O MVP é o módulo de academia.
   como PWA, servido pelo Go · servidor MCP com o SDK oficial em Go.
 - **Documentação em `docs/`.** Na raiz ficam só este `AGENTS.md`, que as ferramentas de IA
   procuram ali, e o `README.md`, a porta de entrada do repositório.
-- **Repositório privado, escrito como se fosse público:** se um dia abrir, nada aqui precisa
-  ser apagado. Nada de IP, nome de usuário do servidor, conteúdo de `.env`, regra de firewall
-  ou porta aberta para a internet, nem em documentação, nem em comentário. Os dados piloto
-  (perfil e treinos) são o motivo de ser privado hoje. Portas internas dos containers podem
-  aparecer: só existem na rede do compose.
+- **Repositório público.** Nada de IP, nome de usuário do servidor, conteúdo de `.env`, regra
+  de firewall ou porta aberta para a internet entra aqui, nem em documentação, nem em
+  comentário. Portas internas dos containers podem aparecer: só existem na rede do compose.
+- **Dado pessoal nunca entra no Git:** perfil, peso, treinos, plano real, histórico e
+  extratos. O app é de uso pessoal, mas o código é público. Os dados do piloto ficam em
+  `dados-piloto/`, que o `.gitignore` exclui, ou fora do repositório; testes e exemplos usam
+  dados inventados, marcados como tal.
 - **A infraestrutura do servidor é mantida no repositório privado `infra`:** compose de
   produção e proxy. DNS, backup e variáveis do servidor também ficam fora daqui. Não proponha
   criar nada disso neste repositório; quando uma mudança exigir algo no servidor (serviço no
@@ -191,5 +193,7 @@ explicado, linha por linha, por quem o mantém.
 
 ## Este projeto no portfólio
 
-Por enquanto, não aparece no portfólio **JVM Systems**: é de uso privado. Se um dia entrar,
-o site não afirma nada que o código não sustente.
+Este projeto aparece no portfólio **JVM Systems** (`joaomendes.dev.br`, repositório
+`jvm-systems`), por um arquivo em `src/content/projetos/`. O site não afirma nada que o
+código não sustente: entrega que muda o estado, a fase, a stack ou a capa muda também o
+estudo de caso.

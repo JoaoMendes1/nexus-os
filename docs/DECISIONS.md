@@ -6,6 +6,7 @@
 
 | Data | Decisão | Por quê | Custo aceito |
 |---|---|---|---|
+| 15/12/2026 | Repositório público, com dado pessoal fora do Git (`dados-piloto/` no `.gitignore`) | Entrar no portfólio. O app continua de uso pessoal | A importação do piloto lê um arquivo que não vem com o clone |
 | 15/12/2026 | Tons claros de XP e atributos escurecidos para 4,5:1 sobre todos os fundos, conferido por teste | Os tons da documentação inicial ficavam entre 3:1 e 4,5:1: serviam a ícone e barra, não a texto pequeno | Cores um pouco menos vivas no tema claro |
 | 15/12/2026 | `user_id` também nas tabelas filhas, com chave estrangeira composta `(id, user_id)` | Toda consulta filtra direto por `user_id`, e o banco recusa ligar um registro ao pai de outro usuário mesmo que o código erre | Uma coluna repetida por tabela e um `UNIQUE (id, user_id)` em cada pai |
 | 15/12/2026 | PostgreSQL 18 (não o 19) e Go 1.27 | Go: versão atual. Postgres: o 19 saiu há pouco e ainda está no 19.0; o 18 tem um ano de correções. Subir de versão maior depois é um dump e restore | Uma atualização de versão maior do banco mais à frente |

@@ -18,3 +18,5 @@ Thumbs.db
 # Configuração pessoal do editor (as recomendações do projeto podem entrar)
 .vscode/*
 !.vscode/extensions.json
+# Dados pessoais do piloto (perfil, plano real, histórico): nunca no Git.
+dados-piloto/

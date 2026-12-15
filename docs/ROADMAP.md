@@ -34,7 +34,7 @@ pelo app, sem anotar em outro lugar.**
 - [x] Protótipo navegável das telas principais
 - [x] Documentação-base criada a partir do `modelo-projeto`
 - [x] Decisões de stack registradas no `DECISIONS.md`
-- [ ] Perguntas em aberto dos dados piloto respondidas (abaixo)
+- [ ] Perguntas em aberto dos dados piloto respondidas (fora do repositório)
 - [ ] Domínio definitivo decidido (as passkeys ficam presas a ele)
 
 ## 🏗️ Fase 1: MVP, academia + XP + MCP (🚀 Em andamento)
@@ -57,7 +57,8 @@ Academia:
 - [ ] Histórico e gráfico por exercício, com recordes
 - [ ] Sugestão de carga por progressão dupla, desligável por exercício
 - [ ] Próximo treino pela sequência, não pelo dia da semana
-- [ ] Seed com o plano PPL e importação do histórico piloto
+- [ ] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
+      repositório
 
 Gamificação e IA:
 
@@ -90,14 +91,6 @@ Publicação:
       exato: as tarifas vêm de cache e o alerta vai errar às vezes
 
 ---
-
-## ❓ Perguntas em aberto dos dados piloto
-
-
-
-
-
-
 
 ## 🧹 Dívida técnica conhecida
 
