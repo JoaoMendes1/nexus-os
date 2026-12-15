@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { formatarNumero, lerNumero } from '../academia/formato'
+import { ehHalter, formatarNumero, lerNumero } from '../academia/formato'
 import type { Exercicio } from '../academia/tipos'
 import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import type { ValoresItem } from './tipos'
@@ -39,7 +39,7 @@ export function FormItemDoPlano({
     const rmin = inteiro(repsMin)
     const rmax = inteiro(repsMax)
     if (s === null || s < 1 || s > 20) return setErro('Séries: um número de 1 a 20.')
-    if (rmin === null || rmax === null || rmin < 1 || rmax < rmin) return setErro('Reps: o mínimo precisa ser 1 ou mais, e o máximo, pelo menos o mínimo.')
+    if (rmin === null || rmax === null || rmin < 1 || rmax < rmin) return setErro('Repetições: o mínimo precisa ser 1 ou mais, e o máximo, pelo menos o mínimo.')
     const c = lerNumero(carga)
     if (carga.trim() && c === null) return setErro('A carga precisa ser um número, como 37,5.')
     const d = descanso.trim() ? inteiro(descanso) : null
@@ -65,23 +65,23 @@ export function FormItemDoPlano({
           <input className={numero} inputMode="numeric" value={series} onChange={(e) => setSeries(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
-          Reps mín.
+          Repetições (mín.)
           <input className={numero} inputMode="numeric" value={repsMin} onChange={(e) => setRepsMin(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium">
-          Reps máx.
+          Repetições (máx.)
           <input className={numero} inputMode="numeric" value={repsMax} onChange={(e) => setRepsMax(e.target.value)} />
         </label>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {!semCarga && (
           <label className="flex flex-col gap-1 text-sm font-medium">
-            {exercicio.por_lado ? 'Carga por lado (kg)' : 'Carga (kg)'}
+            {!exercicio.por_lado ? 'Peso (kg)' : ehHalter(exercicio) ? 'Peso em cada halter (kg)' : 'Peso de cada lado (kg)'}
             <input className={numero} inputMode="decimal" placeholder="opcional" value={carga} onChange={(e) => setCarga(e.target.value)} />
           </label>
         )}
         <label className="flex flex-col gap-1 text-sm font-medium">
-          Descanso (s)
+          Descanso (segundos)
           <input className={numero} inputMode="numeric" placeholder="90" value={descanso} onChange={(e) => setDescanso(e.target.value)} />
         </label>
       </div>
@@ -93,7 +93,7 @@ export function FormItemDoPlano({
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1 size-4" checked={sugerir} onChange={(e) => setSugerir(e.target.checked)} />
           <span>
-            Sugerir aumento de carga (progressão dupla)
+            Avisar quando for hora de subir o peso
             <span className="block text-text-muted">Desligue quando o foco for a execução.</span>
           </span>
         </label>

@@ -98,7 +98,8 @@ func TestProgressoPelaAPI(t *testing.T) {
 
 	a.pedir(uid, "POST", "/sessoes/"+itoa(sessao)+"/concluir", map[string]any{}, nil)
 	a.pedir(uid, "GET", "/progresso", nil, &lista)
-	if len(lista.Exercicios) != 1 || lista.Exercicios[0].Treinos != 1 || *lista.Exercicios[0].Melhor.CargaKg != 55 {
+	if len(lista.Exercicios) != 1 || lista.Exercicios[0].Treinos != 1 || *lista.Exercicios[0].Melhor.CargaKg != 55 ||
+		*lista.Exercicios[0].PrimeiraCargaKg != 55 {
 		t.Fatalf("lista: %+v", lista)
 	}
 

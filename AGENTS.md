@@ -41,7 +41,7 @@ Valem só aqui. Cada uma com o motivo, para não ser quebrada sem saber o custo.
   carga ou reps; na dúvida, perguntar. `set_logs` é a fonte da verdade, e resumos ("4 x 8")
   são calculados, nunca gravados no lugar dele.
 - **Carga sempre em kg, no total.** Aparelho com carga por lado é marcado em `per_side`; a
-  tela mostra "30 kg por lado (60 kg)".
+  tela mostra "26 kg em cada halter" (halter) ou "30 kg de cada lado (60 kg no total)".
 - **Plano separado do registro.** Mudar o plano nunca altera o histórico.
 - **Módulos emitem eventos e não sabem de XP.** Só o motor de gamificação transforma evento
   em XP, para um módulo novo ganhar gamificação sem mudar o motor.

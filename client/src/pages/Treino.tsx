@@ -1,15 +1,15 @@
-import { ChevronLeft, ChevronRight, Dumbbell, Flag, Play, Plus } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { academia } from '../academia/api'
 import { useDescanso, DESCANSO_PADRAO_S } from '../academia/descanso'
-import { ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
-import { formatarHora, formatarNumero } from '../academia/formato'
+import { Dica, ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
+import { formatarHora, formatarNumero, gruposDe, listarGrupos } from '../academia/formato'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import { TimerDescanso } from '../academia/TimerDescanso'
+import { TreinoDoDia } from '../academia/TreinoDoDia'
 import type { Estado, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
-import { Cartao } from '../components/ui/Cartao'
 import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
 import { nomeDoMotivo } from '../xp/tipos'
@@ -64,49 +64,12 @@ export function Treino() {
 type Executar = (acao: () => Promise<Estado>) => Promise<boolean>
 
 function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boolean; executar: Executar }) {
-  const { proximo, treinos } = estado
-  const outros = treinos.filter((t) => t.id !== proximo?.id)
   return (
     <>
-      <CabecalhoPagina titulo="Treino" subtitulo={proximo ? `Plano: ${proximo.plano}` : undefined} />
-      <div className="flex max-w-md flex-col gap-4">
+      <CabecalhoPagina titulo="Treino" subtitulo={estado.proximo ? `Plano: ${estado.proximo.plano}` : undefined} />
+      <div className="flex max-w-5xl flex-col gap-4">
         {estado.concluido && <ResumoConcluido concluido={estado.concluido} />}
-        {proximo ? (
-          <Cartao titulo="Próximo da sequência">
-            <p className="mb-4 font-display text-3xl font-bold">{proximo.nome}</p>
-            <button type="button" className={botao} disabled={ocupado} onClick={() => void executar(() => academia.comecar(proximo.id))}>
-              <Play aria-hidden="true" className="size-5" />
-              Começar {proximo.nome}
-            </button>
-          </Cartao>
-        ) : (
-          <EstadoVazio
-            Icone={Dumbbell}
-            titulo="Nenhum plano de treino ainda"
-            texto="Comece um treino livre e escolha os exercícios na hora. O plano entra com a importação do PPL."
-          />
-        )}
-        {outros.length > 0 && (
-          <Cartao titulo="Outro treino do plano">
-            <div className="flex flex-wrap gap-2">
-              {outros.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={botaoSecundario}
-                  disabled={ocupado}
-                  onClick={() => void executar(() => academia.comecar(t.id))}
-                >
-                  {t.nome}
-                </button>
-              ))}
-            </div>
-          </Cartao>
-        )}
-        <button type="button" className={botaoSecundario} disabled={ocupado} onClick={() => void executar(() => academia.comecar(null))}>
-          <Plus aria-hidden="true" className="size-5" />
-          Treino livre
-        </button>
+        <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void executar(() => academia.comecar(id))} />
       </div>
     </>
   )
@@ -136,11 +99,25 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
     return ok
   }
 
+  const grupos = gruposDe(sessao.exercicios.map((e) => e.exercicio))
+  const titulo = grupos.length > 0 ? capitalizar(listarGrupos(grupos)) : (sessao.treino ?? 'Treino livre')
+  const feitos = sessao.exercicios.filter((e) => e.series.length >= (e.alvo?.series ?? 1)).length
+  const agora = useAgora(30_000)
+  const minutos = Math.max(0, Math.round((agora - new Date(sessao.iniciada_em).getTime()) / 60_000))
+
   return (
     <>
       <CabecalhoPagina
-        titulo={sessao.treino ?? 'Treino livre'}
-        subtitulo={`Começou às ${formatarHora(sessao.iniciada_em)}`}
+        titulo={titulo}
+        subtitulo={`${sessao.treino && grupos.length > 0 ? `${sessao.treino} · ` : ''}começou às ${formatarHora(sessao.iniciada_em)} · ${minutos} min`}
+        acao={
+          !concluindo && (
+            <button type="button" className={`${botaoSecundario} hidden lg:flex`} onClick={() => setConcluindo(true)}>
+              <Flag aria-hidden="true" className="size-5" />
+              Terminar treino
+            </button>
+          )
+        }
       />
 
       {/* Sem série não há nada a perder: cancelar é um toque, sem confirmação. */}
@@ -161,40 +138,63 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)_17rem]">
-        {/* Lista do treino: coluna no desktop, setas no celular. */}
-        <nav aria-label="Exercícios do treino" className="hidden lg:block">
+      {concluindo && (
+        <div className="mb-4">
+          <Concluir
+            temSerie={temSerie}
+            ocupado={ocupado}
+            aoConcluir={(notas) => {
+              descanso.parar()
+              void executar(() => academia.concluir(sessao.id, notas))
+            }}
+            aoDescartar={() => {
+              descanso.parar()
+              void executar(() => academia.descartar(sessao.id))
+            }}
+            aoVoltar={() => setConcluindo(false)}
+          />
+        </div>
+      )}
+
+      <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_20rem]">
+        <nav aria-label="Exercícios do treino" className="hidden rounded-2xl border border-border bg-surface p-2 lg:block">
+          <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-wider text-text-muted uppercase">
+            Exercícios · {feitos} de {total} {feitos === 1 ? 'feito' : 'feitos'}
+          </p>
           <ListaDoTreino sessao={sessao} focoId={item?.id ?? null} aoEscolher={setFocoId} />
-          <button type="button" className={`${botaoSecundario} mt-3 w-full`} onClick={() => setSeletor('adicionar')}>
-            <Plus aria-hidden="true" className="size-5" />
+          <button
+            type="button"
+            className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-text-muted hover:bg-surface-2"
+            onClick={() => setSeletor('adicionar')}
+          >
+            <Plus aria-hidden="true" className="size-4" />
             Adicionar exercício
           </button>
         </nav>
 
         <div className="flex min-w-0 flex-col gap-4">
           {total > 0 && (
-            <div className="flex items-center justify-between lg:hidden">
-              <button
-                type="button"
-                className="rounded-xl p-2 disabled:opacity-30"
-                disabled={indice === 0}
-                onClick={() => setFocoId(sessao.exercicios[indice - 1].id)}
-                aria-label="Exercício anterior"
-              >
-                <ChevronLeft aria-hidden="true" className="size-6" />
-              </button>
-              <span className="numero text-sm text-text-muted">
-                {indice + 1} de {total}
-              </span>
-              <button
-                type="button"
-                className="rounded-xl p-2 disabled:opacity-30"
-                disabled={indice === total - 1}
-                onClick={() => setFocoId(sessao.exercicios[indice + 1].id)}
-                aria-label="Próximo exercício"
-              >
-                <ChevronRight aria-hidden="true" className="size-6" />
-              </button>
+            <div className="lg:hidden">
+              <p className="mb-2 text-sm text-text-muted">
+                Exercício{' '}
+                <strong className="text-text">
+                  {indice + 1} de {total}
+                </strong>
+              </p>
+              <div aria-hidden="true" className="flex gap-1.5">
+                {sessao.exercicios.map((e, i) => (
+                  <span
+                    key={e.id}
+                    className={`h-1.5 flex-1 rounded-full ${
+                      e.series.length >= (e.alvo?.series ?? 1)
+                        ? 'bg-xp'
+                        : i === indice
+                          ? 'bg-[color-mix(in_srgb,var(--color-xp)_50%,var(--color-surface-2))]'
+                          : 'bg-surface-2'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
           )}
 
@@ -212,37 +212,58 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
             <EstadoVazio Icone={Dumbbell} titulo="Treino sem exercícios" texto="Adicione o primeiro exercício para começar." />
           )}
 
+          {total > 0 && (
+            <div className="flex gap-2 lg:hidden">
+              <button
+                type="button"
+                className={`${botaoSecundario} flex-1`}
+                disabled={indice === 0}
+                onClick={() => setFocoId(sessao.exercicios[indice - 1].id)}
+              >
+                <ChevronLeft aria-hidden="true" className="size-5" />
+                Anterior
+              </button>
+              <button
+                type="button"
+                className={`${botaoSecundario} flex-1`}
+                disabled={indice === total - 1}
+                onClick={() => setFocoId(sessao.exercicios[indice + 1].id)}
+              >
+                Próximo
+                <ChevronRight aria-hidden="true" className="size-5" />
+              </button>
+            </div>
+          )}
+
           <button type="button" className={`${botaoSecundario} lg:hidden`} onClick={() => setSeletor('adicionar')}>
             <Plus aria-hidden="true" className="size-5" />
             Adicionar exercício
           </button>
 
-          <TimerDescanso descanso={descanso} />
+          <div className="xl:hidden">
+            <TimerDescanso descanso={descanso} />
+          </div>
 
-          {concluindo ? (
-            <Concluir
-              temSerie={temSerie}
-              ocupado={ocupado}
-              aoConcluir={(notas) => {
-                descanso.parar()
-                void executar(() => academia.concluir(sessao.id, notas))
-              }}
-              aoDescartar={() => {
-                descanso.parar()
-                void executar(() => academia.descartar(sessao.id))
-              }}
-              aoVoltar={() => setConcluindo(false)}
-            />
-          ) : (
-            <button type="button" className={`${botaoSecundario} mt-4`} onClick={() => setConcluindo(true)}>
+          {!concluindo && (
+            <button type="button" className={`${botaoSecundario} lg:hidden`} onClick={() => setConcluindo(true)}>
               <Flag aria-hidden="true" className="size-5" />
               Terminar treino
             </button>
           )}
+
+          {/* Entre 1024 e 1280 px não há terceira coluna: dica e última vez vão abaixo. */}
+          {item && (
+            <div className="hidden flex-col gap-4 lg:flex xl:hidden">
+              <Dica item={item} />
+              <UltimaVez item={item} />
+            </div>
+          )}
         </div>
 
         {item && (
-          <aside className="hidden lg:block">
+          <aside className="hidden flex-col gap-4 xl:flex">
+            <TimerDescanso descanso={descanso} variante="cartao" padraoS={item.alvo?.descanso_s ?? DESCANSO_PADRAO_S} />
+            <Dica item={item} />
             <UltimaVez item={item} />
           </aside>
         )}
@@ -272,6 +293,20 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
   )
 }
 
+// O relógio da tela, atualizado de tempos em tempos (para "começou há N min").
+function useAgora(intervaloMs: number): number {
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setAgora(Date.now()), intervaloMs)
+    return () => clearInterval(id)
+  }, [intervaloMs])
+  return agora
+}
+
+function capitalizar(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
 function ListaDoTreino({
   sessao,
   focoId,
@@ -282,24 +317,32 @@ function ListaDoTreino({
   aoEscolher: (id: number) => void
 }) {
   return (
-    <ol className="flex flex-col gap-1">
-      {sessao.exercicios.map((e) => {
-        const meta = e.alvo?.series
-        const feito = meta !== undefined && e.series.length >= meta
+    <ol className="flex flex-col gap-0.5">
+      {sessao.exercicios.map((e, i) => {
+        const meta = e.alvo?.series ?? 1
+        const feito = e.series.length >= meta
+        const atual = e.id === focoId
         return (
           <li key={e.id}>
             <button
               type="button"
-              aria-current={e.id === focoId ? 'step' : undefined}
+              aria-current={atual ? 'step' : undefined}
               onClick={() => aoEscolher(e.id)}
-              className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left ${
-                e.id === focoId ? 'bg-surface-2 font-semibold' : 'text-text-muted hover:bg-surface-2'
+              className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm ${
+                atual ? 'bg-[color-mix(in_srgb,var(--color-xp)_12%,transparent)] font-semibold' : 'hover:bg-surface-2'
               }`}
             >
-              <span className="min-w-0 flex-1 truncate">{e.exercicio.nome}</span>
-              <span className={`numero text-sm ${feito ? 'text-forca' : ''}`}>
-                {e.series.length}
-                {meta !== undefined && `/${meta}`}
+              <span
+                aria-hidden="true"
+                className={`numero flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
+                  feito ? 'bg-riqueza text-bg' : atual ? 'bg-xp text-bg' : 'bg-surface-2 text-text-muted'
+                }`}
+              >
+                {feito ? <Check className="size-4" /> : i + 1}
+              </span>
+              <span className="min-w-0 flex-1">{e.exercicio.nome}</span>
+              <span className="sr-only">
+                {e.series.length} de {meta} séries
               </span>
             </button>
           </li>
@@ -324,7 +367,7 @@ function Concluir({
 }) {
   const [notas, setNotas] = useState('')
   return (
-    <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+    <div className="flex flex-col gap-3 rounded-2xl border border-xp bg-surface p-4">
       {temSerie ? (
         <>
           <p className="font-display font-semibold">Concluir o treino?</p>

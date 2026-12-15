@@ -7,6 +7,8 @@ export type ItemDoProgresso = {
   treinos: number
   ultima_vez: string
   melhor: SerieFeita
+  // A maior carga do primeiro treino: a diferença para a melhor é o quanto subiu.
+  primeira_carga_kg: number | null
 }
 
 export type TreinoDoExercicio = {

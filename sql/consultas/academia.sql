@@ -65,7 +65,7 @@ SELECT EXISTS (SELECT 1 FROM workout_sessions
 -- hora não tem alvo; um trocado por substituto mantém séries e reps do original.
 -- name: ListarExerciciosDaSessao :many
 SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id,
-       e.name, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side,
+       e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side,
        orig.name AS substituted_from_name,
        pe.sets AS target_sets, pe.reps_min AS target_reps_min, pe.reps_max AS target_reps_max,
        pe.target_load_kg AS target_load_kg, pe.rest_seconds AS target_rest_seconds,

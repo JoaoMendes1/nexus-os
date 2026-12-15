@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { formatarCarga, formatarTempo, lerNumero, resumirSerie } from './formato'
+import { dataRelativa, duracaoEstimada, formatarCarga, formatarDescanso, formatarMeta, formatarTempo, lerNumero, listarGrupos, resumirSerie } from './formato'
 import { sugerir } from './sugestao'
 import type { Exercicio, ExercicioDaSessao } from './tipos'
 
@@ -17,17 +17,41 @@ const barra: Exercicio = {
 const polia: Exercicio = { ...barra, id: 2, por_lado: false }
 const prancha: Exercicio = { ...barra, id: 3, por_lado: false, unidade_carga: 'peso_corporal', unidade_reps: 'segundos' }
 
-it('carga por lado mostra o lado e o total', () => {
-  expect(formatarCarga(60, barra)).toBe('30 kg por lado (60 kg)')
+const halter: Exercicio = { ...barra, id: 4, nome: 'Supino inclinado com halteres' }
+
+it('carga por lado: halter mostra a de cada mão; barra, o lado e o total', () => {
+  expect(formatarCarga(52, halter)).toBe('26 kg em cada halter')
+  expect(formatarCarga(60, barra)).toBe('30 kg de cada lado (60 kg no total)')
   expect(formatarCarga(34.5, polia)).toBe('34,5 kg')
   expect(formatarCarga(null, polia)).toBeNull()
   expect(formatarCarga(null, prancha)).toBe('peso do corpo')
 })
 
 it('resumo da série não inventa o que não foi informado', () => {
-  expect(resumirSerie({ carga_kg: 60, reps: 10 }, barra)).toBe('30/lado × 10')
+  expect(resumirSerie({ carga_kg: 60, reps: 10 }, barra)).toBe('30 kg × 10')
   expect(resumirSerie({ carga_kg: 37.5, reps: null }, polia)).toBe('37,5 kg')
-  expect(resumirSerie({ carga_kg: null, reps: 45 }, prancha)).toBe('× 45 s')
+  expect(resumirSerie({ carga_kg: null, reps: 45 }, prancha)).toBe('45 s')
+  expect(resumirSerie({ carga_kg: null, reps: 8 }, polia)).toBe('8 repetições')
+})
+
+it('meta do plano por extenso, sem abreviação', () => {
+  expect(formatarMeta({ series: 3, reps_min: 8, reps_max: 10 }, polia)).toBe('3 séries de 8 a 10')
+  expect(formatarMeta({ series: 3, reps_min: 8, reps_max: 10 }, polia, true)).toBe('3 séries de 8 a 10 repetições')
+  expect(formatarMeta({ series: 3, reps_min: 10, reps_max: 10 }, polia)).toBe('3 séries de 10')
+  expect(formatarMeta({ series: 2, reps_min: 30, reps_max: 45 }, prancha)).toBe('2 vezes de 30 a 45 segundos')
+  expect(formatarDescanso(150)).toBe('2 min e meio')
+  expect(formatarDescanso(75)).toBe('1 min e 15 s')
+  expect(formatarDescanso(60)).toBe('1 min')
+  expect(listarGrupos(['Peito', 'Ombros', 'Tríceps'])).toBe('peito, ombros e tríceps')
+  expect(duracaoEstimada([{ series: 4, descanso_s: 150 }, { series: 3, descanso_s: 75 }])).toBe('uns 20 min')
+})
+
+it('data relativa até uma semana', () => {
+  const agora = new Date(2026, 2, 17, 15)
+  expect(dataRelativa('2026-03-17', agora)).toBe('hoje')
+  expect(dataRelativa('2026-03-16', agora)).toBe('ontem')
+  expect(dataRelativa('2026-03-14', agora)).toBe('há 3 dias')
+  expect(dataRelativa('2026-03-01', agora)).toBe('01/03')
 })
 
 it('lê número com vírgula ou ponto; vazio é não informado', () => {

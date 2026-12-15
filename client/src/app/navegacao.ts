@@ -1,4 +1,4 @@
-import { ChartLine, ClipboardList, Dumbbell, House, Settings, type LucideIcon } from 'lucide-react'
+import { TrendingUp, ClipboardList, Dumbbell, House, Settings, type LucideIcon } from 'lucide-react'
 
 export type ItemNavegacao = {
   para: string
@@ -10,7 +10,7 @@ export type ItemNavegacao = {
 export const NAVEGACAO: ItemNavegacao[] = [
   { para: '/', rotulo: 'Início', Icone: House },
   { para: '/treino', rotulo: 'Treino', Icone: Dumbbell },
-  { para: '/progresso', rotulo: 'Progresso', Icone: ChartLine },
-  { para: '/planos', rotulo: 'Planos', Icone: ClipboardList },
+  { para: '/progresso', rotulo: 'Progresso', Icone: TrendingUp },
+  { para: '/planos', rotulo: 'Plano', Icone: ClipboardList },
   { para: '/ajustes', rotulo: 'Ajustes', Icone: Settings },
 ]

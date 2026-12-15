@@ -17,7 +17,19 @@ const exercicio = {
 }
 
 const treinoA = { id: 1, nome: 'Treino A', plano: 'Plano de teste' }
-const semTreino: Estado = { sessao: null, proximo: treinoA, treinos: [treinoA] }
+const alvoA = { series: 3, reps_min: 10, reps_max: 12, carga_kg: 120, descanso_s: 120, notas: null }
+const semTreino: Estado = {
+  sessao: null,
+  proximo: treinoA,
+  recomendacao: {
+    treino: treinoA,
+    motivo: 'Faz 5 dias que você não treina pernas.',
+    grupos: ['Pernas'],
+    exercicios: [{ exercicio, alvo: alvoA, ultima_vez: null, progressao: null }],
+  },
+  semana: [],
+  treinos: [treinoA],
+}
 
 const comTreino = (series: Serie[]): Estado => ({
   ...semTreino,
@@ -31,7 +43,7 @@ const comTreino = (series: Serie[]): Estado => ({
         posicao: 1,
         exercicio,
         substituiu: null,
-        alvo: { series: 3, reps_min: 10, reps_max: 12, carga_kg: 120, descanso_s: 120, notas: null },
+        alvo: alvoA,
         series,
         ultima_vez: { data: '2026-12-08T18:00:00Z', series: [{ numero: 1, carga_kg: 110, reps: 12, rir: null }] },
         progressao: null,
@@ -53,16 +65,18 @@ beforeEach(() => {
   })
 })
 
-it('sem treino aberto, oferece o próximo da sequência e começa por ele', async () => {
+it('sem treino aberto, mostra o recomendado com o porquê e começa por ele', async () => {
   respostas = [semTreino, comTreino([])]
   render(<Treino />)
-  fireEvent.click(await screen.findByRole('button', { name: /Começar Treino A/ }))
+  expect(await screen.findByText('Faz 5 dias que você não treina pernas.')).toBeInTheDocument()
+  expect(screen.getByText(/3 séries de 10 a 12 · 60 kg de cada lado \(120 kg no total\)/)).toBeInTheDocument()
+  fireEvent.click((await screen.findAllByRole('button', { name: /Começar treino de pernas/ }))[0])
 
   await screen.findByRole('heading', { name: 'Leg press de teste' })
   expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 1 } })
   // Alvo com carga por lado, e a última vez.
-  expect(screen.getAllByText(/60 kg por lado \(120 kg\)/).length).toBeGreaterThan(0)
-  expect(screen.getAllByText('55/lado × 12').length).toBeGreaterThan(0)
+  expect(screen.getAllByText(/60 kg de cada lado \(120 kg no total\)/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText('55 kg × 12').length).toBeGreaterThan(0)
 })
 
 it('registrar série manda o total em kg e liga o descanso do plano', async () => {
@@ -71,12 +85,13 @@ it('registrar série manda o total em kg e liga o descanso do plano', async () =
   await screen.findByRole('heading', { name: 'Leg press de teste' })
 
   // Sugestão: carga do plano, por lado (60). Sobe um passo (5) e informa as reps.
-  const carga = screen.getByLabelText('Carga por lado, em kg') as HTMLInputElement
+  const carga = screen.getByLabelText('Peso de cada lado (kg)') as HTMLInputElement
   expect(carga.value).toBe('60')
   fireEvent.change(carga, { target: { value: '62,5' } })
-  fireEvent.change(screen.getByLabelText('Reps'), { target: { value: '11' } })
+  fireEvent.change(screen.getByLabelText('Repetições'), { target: { value: '11' } })
+  fireEvent.click(screen.getByRole('button', { name: /quantas repetições ainda sobravam/ }))
   fireEvent.click(screen.getByRole('button', { name: '2' }))
-  fireEvent.click(screen.getByRole('button', { name: /Registrar série/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar série 1' }))
 
   await waitFor(() => expect(chamadas).toHaveLength(2))
   expect(chamadas[1]).toEqual({
@@ -84,10 +99,10 @@ it('registrar série manda o total em kg e liga o descanso do plano', async () =
     metodo: 'POST',
     corpo: { sessao_exercicio_id: 11, carga_kg: 125, reps: 11, rir: 2 },
   })
-  expect(await screen.findByRole('timer', { name: 'Descanso' })).toHaveTextContent('2:00')
+  expect((await screen.findAllByRole('timer', { name: 'Descanso' }))[0]).toHaveTextContent('2:00')
   // O formulário recomeça na série 2, repetindo a última.
-  expect(screen.getByText('Série 2')).toBeInTheDocument()
-  expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('11')
+  expect(screen.getByRole('button', { name: 'Salvar série 2' })).toBeInTheDocument()
+  expect((screen.getByLabelText('Repetições') as HTMLInputElement).value).toBe('11')
 })
 
 it('treino sem série se cancela num toque', async () => {
@@ -95,7 +110,7 @@ it('treino sem série se cancela num toque', async () => {
   render(<Treino />)
   fireEvent.click(await screen.findByRole('button', { name: 'Cancelar treino' }))
   await waitFor(() => expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3', metodo: 'DELETE', corpo: undefined }))
-  expect(await screen.findByRole('button', { name: /Começar Treino A/ })).toBeInTheDocument()
+  expect((await screen.findAllByRole('button', { name: /Começar treino de pernas/ })).length).toBeGreaterThan(0)
 })
 
 it('com série, o atalho de cancelar some', async () => {
@@ -111,8 +126,9 @@ it('progressão dupla sugere a carga nova e diz por quê', async () => {
   respostas = [estado]
   render(<Treino />)
   await screen.findByRole('heading', { name: 'Leg press de teste' })
-  expect((screen.getByLabelText('Carga por lado, em kg') as HTMLInputElement).value).toBe('62,5')
-  expect(screen.getByText(/Subir para 62,5 kg por lado \(125 kg\) e voltar a 10 reps/)).toBeInTheDocument()
+  expect((screen.getByLabelText('Peso de cada lado (kg)') as HTMLInputElement).value).toBe('62,5')
+  expect(screen.getAllByText(/você fez o máximo em todas as séries/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText('62,5 kg de cada lado (125 kg no total)').length).toBeGreaterThan(0)
 })
 
 it('depois de concluir, mostra o XP e os recordes do treino', async () => {
@@ -128,7 +144,7 @@ it('depois de concluir, mostra o XP e os recordes do treino', async () => {
   }
   respostas = [comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }]), concluido]
   render(<Treino />)
-  fireEvent.click(await screen.findByRole('button', { name: /Terminar treino/ }))
+  fireEvent.click((await screen.findAllByRole('button', { name: /Terminar treino/ }))[0])
   fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
   const resumo = await screen.findByRole('status', { name: 'Treino concluído' })
   expect(resumo).toHaveTextContent('+150 XP')
@@ -139,7 +155,7 @@ it('depois de concluir, mostra o XP e os recordes do treino', async () => {
 it('segundo treino do dia: diz que não rende XP', async () => {
   respostas = [comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }]), { ...semTreino, concluido: { creditos: [], recordes: [] } }]
   render(<Treino />)
-  fireEvent.click(await screen.findByRole('button', { name: /Terminar treino/ }))
+  fireEvent.click((await screen.findAllByRole('button', { name: /Terminar treino/ }))[0])
   fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
   expect(await screen.findByRole('status', { name: 'Treino concluído' })).toHaveTextContent('sem XP')
 })

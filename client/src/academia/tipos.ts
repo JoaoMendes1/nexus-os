@@ -51,9 +51,30 @@ export type TreinoDoPlano = { id: number; nome: string; plano: string }
 
 export type Recorde = { exercicio_id: number; exercicio: string; carga_kg: number | null; reps: number; tipo: 'carga' | 'reps' }
 
+// Um exercício do treino recomendado, com a meta, antes de o treino começar.
+export type ItemDoDia = {
+  exercicio: Exercicio
+  alvo: Alvo
+  ultima_vez: { data: string; series: SerieAnterior[] } | null
+  progressao: Progressao | null
+}
+
+// O treino do dia: qual, por quê (frase pronta) e o que fazer em cada exercício.
+export type Recomendacao = {
+  treino: TreinoDoPlano
+  motivo: string
+  grupos: string[]
+  exercicios: ItemDoDia[]
+}
+
 export type Estado = {
   sessao: SessaoAtual | null
+  // O treino recomendado para hoje (o mesmo de recomendacao.treino).
   proximo: TreinoDoPlano | null
+  // Só sem treino aberto.
+  recomendacao: Recomendacao | null
+  // Treinos concluídos desde segunda-feira, com a data (AAAA-MM-DD).
+  semana: { data: string; treino: string | null }[]
   treinos: TreinoDoPlano[]
   // Só na resposta de concluir: o que o treino rendeu.
   concluido?: { creditos: Credito[]; recordes: Recorde[] }

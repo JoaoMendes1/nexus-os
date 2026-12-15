@@ -24,6 +24,8 @@ type ItemDoProgresso struct {
 	Treinos   int32      `json:"treinos"`
 	UltimaVez time.Time  `json:"ultima_vez"`
 	Melhor    SerieFeita `json:"melhor"`
+	// PrimeiraCargaKg é a maior carga do primeiro treino do exercício (null se sem carga).
+	PrimeiraCargaKg *float64 `json:"primeira_carga_kg"`
 }
 
 type TreinoDoExercicio struct {
@@ -68,10 +70,14 @@ func (s *Servico) listarProgresso(w http.ResponseWriter, r *http.Request) {
 			reps = l.MelhorReps.Int32
 		}
 		lista = append(lista, ItemDoProgresso{
-			Exercicio: Exercicio{ID: l.ID, Nome: l.Name, UnidadeCarga: l.LoadUnit, UnidadeReps: l.RepsUnit, PorLado: l.PerSide},
-			Treinos:   l.Treinos,
-			UltimaVez: l.UltimaVez.Time,
-			Melhor:    SerieFeita{CargaKg: decimal(l.MelhorCarga), Reps: reps},
+			Exercicio: Exercicio{
+				ID: l.ID, Nome: l.Name, Grupo: texto(l.MuscleGroup), Equipamento: texto(l.Equipment),
+				UnidadeCarga: l.LoadUnit, UnidadeReps: l.RepsUnit, PorLado: l.PerSide,
+			},
+			Treinos:         l.Treinos,
+			UltimaVez:       l.UltimaVez.Time,
+			Melhor:          SerieFeita{CargaKg: decimal(l.MelhorCarga), Reps: reps},
+			PrimeiraCargaKg: decimal(l.PrimeiraCarga),
 		})
 	}
 	jsonhttp.Escrever(w, http.StatusOK, map[string]any{"exercicios": lista})

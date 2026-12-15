@@ -1,7 +1,7 @@
-import { ChartLine, ChevronLeft, ChevronRight, Trophy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowUpRight, ChartLine, ChevronLeft, ChevronRight, Trophy } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { formatarCarga, formatarData, formatarReps, resumirSerie } from '../academia/formato'
+import { cargaNaMao, dataRelativa, descreverSerie, formatarNumero, formatarReps, ondeVaiACarga, resumirSerie } from '../academia/formato'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
@@ -9,13 +9,23 @@ import { progresso } from '../progresso/api'
 import { GraficoProgresso, type Ponto } from '../progresso/GraficoProgresso'
 import type { ItemDoProgresso, ProgressoDoExercicio } from '../progresso/tipos'
 
-// Lista dos exercícios já feitos e, ao escolher um, o gráfico, os recordes e o histórico.
-// No celular é uma coisa de cada vez; no desktop, lista e detalhe lado a lado.
+const TODOS = 'Todos'
+const SEM_GRUPO = 'Outros'
+
+// Quanto subiu desde o primeiro treino, no peso que se segura (de cada lado quando é por lado).
+function subida(item: ItemDoProgresso): number | null {
+  if (item.treinos < 2 || item.melhor.carga_kg === null || item.primeira_carga_kg === null) return null
+  return cargaNaMao(item.melhor.carga_kg - item.primeira_carga_kg, item.exercicio)
+}
+
+// Resumo no topo, exercícios por grupo muscular e, ao escolher um, o gráfico, as melhores
+// marcas e os últimos treinos. No celular é uma coisa de cada vez; no notebook, lado a lado.
 export function Progresso() {
   const { exercicio } = useParams()
   const escolhido = exercicio ? Number(exercicio) : null
   const [lista, setLista] = useState<ItemDoProgresso[] | null>(null)
   const [erro, setErro] = useState(false)
+  const [grupo, setGrupo] = useState(TODOS)
 
   useEffect(() => {
     progresso
@@ -23,6 +33,15 @@ export function Progresso() {
       .then(setLista)
       .catch(() => setErro(true))
   }, [])
+
+  const grupos = useMemo(() => {
+    const conta = new Map<string, number>()
+    for (const i of lista ?? []) {
+      const g = i.exercicio.grupo ?? SEM_GRUPO
+      conta.set(g, (conta.get(g) ?? 0) + 1)
+    }
+    return [TODOS, ...[...conta.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g]) => g)]
+  }, [lista])
 
   if (erro) return <Pagina><p role="alert">Não foi possível carregar o progresso.</p></Pagina>
   if (lista === null) return <Pagina><p className="text-text-muted">Carregando…</p></Pagina>
@@ -38,36 +57,85 @@ export function Progresso() {
     )
   }
 
+  const visiveis = grupo === TODOS ? lista : lista.filter((i) => (i.exercicio.grupo ?? SEM_GRUPO) === grupo)
+  // No notebook, sem escolha, o detalhe mostra o primeiro da lista: a tela nunca fica vazia.
+  const detalhe = escolhido ?? visiveis[0]?.exercicio.id ?? null
+  const subidas = lista.map((i) => ({ item: i, kg: subida(i) })).filter((s): s is { item: ItemDoProgresso; kg: number } => s.kg !== null)
+  const maior = subidas.reduce<(typeof subidas)[number] | null>((m, s) => (m === null || s.kg > m.kg ? s : m), null)
+
   return (
     <Pagina>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <nav aria-label="Exercícios" className={escolhido ? 'hidden lg:block' : ''}>
-          <ul className="flex flex-col gap-2">
-            {lista.map((item) => (
-              <li key={item.exercicio.id}>
-                <ItemDaLista item={item} ativo={item.exercicio.id === escolhido} />
+      <div className={`mb-4 grid grid-cols-3 gap-2 md:gap-4 ${escolhido ? 'hidden lg:grid' : ''}`}>
+        <Numero valor={String(lista.length)} rotulo={lista.length === 1 ? 'exercício feito' : 'exercícios feitos'} />
+        <Numero valor={String(subidas.filter((s) => s.kg > 0).length)} rotulo="subiram de peso" cor="text-xp" />
+        <Numero
+          valor={maior && maior.kg > 0 ? `+${formatarNumero(maior.kg)} kg` : '—'}
+          rotulo={maior && maior.kg > 0 ? `maior subida (${maior.item.exercicio.nome.toLowerCase()})` : 'maior subida'}
+          cor="text-riqueza"
+        />
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <nav aria-label="Exercícios" className={`rounded-2xl border border-border bg-surface p-3 ${escolhido ? 'hidden lg:block' : ''}`}>
+          <div role="group" aria-label="Grupo muscular" className="mb-2 flex flex-wrap gap-1.5">
+            {grupos.map((g) => (
+              <button
+                key={g}
+                type="button"
+                aria-pressed={g === grupo}
+                onClick={() => setGrupo(g)}
+                className={`rounded-full border px-3 py-1.5 text-sm ${
+                  g === grupo ? 'border-xp bg-xp font-semibold text-bg' : 'border-border bg-surface-2'
+                }`}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
+          <ul className="flex flex-col">
+            {visiveis.map((item) => (
+              <li key={item.exercicio.id} className="border-t border-border first:border-t-0">
+                <ItemDaLista item={item} ativo={item.exercicio.id === detalhe} />
               </li>
             ))}
           </ul>
         </nav>
-        {escolhido ? (
-          <Detalhe key={escolhido} id={escolhido} />
-        ) : (
-          <p className="hidden self-start rounded-2xl border border-dashed border-border p-6 text-text-muted lg:block">
-            Escolha um exercício para ver a evolução.
-          </p>
+        {detalhe !== null && (
+          <div className={escolhido ? '' : 'hidden lg:block'}>
+            <Detalhe key={detalhe} id={detalhe} />
+          </div>
         )}
       </div>
     </Pagina>
   )
 }
 
-function Pagina({ children }: { children: React.ReactNode }) {
+function Pagina({ children }: { children: ReactNode }) {
   return (
     <>
-      <CabecalhoPagina titulo="Progresso" />
+      <CabecalhoPagina titulo="Progresso" subtitulo="Seus melhores pesos e quanto subiram" />
       {children}
     </>
+  )
+}
+
+function Numero({ valor, rotulo, cor = '' }: { valor: string; rotulo: string; cor?: string }) {
+  return (
+    <div className="rounded-2xl border border-border bg-surface p-3 md:p-4">
+      <span className={`numero block font-display text-2xl font-bold md:text-3xl ${cor}`}>{valor}</span>
+      <span className="text-xs text-text-muted md:text-sm">{rotulo}</span>
+    </div>
+  )
+}
+
+function Subida({ item }: { item: ItemDoProgresso }) {
+  const kg = subida(item)
+  if (kg === null) return <span className="text-sm text-text-muted">{item.treinos === 1 ? 'só 1 treino' : '—'}</span>
+  if (kg <= 0) return <span className="text-sm text-text-muted">igual</span>
+  return (
+    <span className="flex items-center gap-0.5 text-sm font-semibold whitespace-nowrap text-riqueza">
+      <ArrowUpRight aria-hidden="true" className="size-4" />+{formatarNumero(kg)} kg
+    </span>
   )
 }
 
@@ -77,19 +145,17 @@ function ItemDaLista({ item, ativo }: { item: ItemDoProgresso; ativo: boolean })
     <Link
       to={`/progresso/${ex.id}`}
       aria-current={ativo ? 'page' : undefined}
-      className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
-        ativo ? 'border-text bg-surface-2' : 'border-border bg-surface'
-      }`}
+      className={`flex items-center gap-3 rounded-xl px-3 py-3 ${ativo ? 'lg:bg-[color-mix(in_srgb,var(--color-xp)_12%,transparent)]' : ''}`}
     >
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-semibold">{ex.nome}</span>
-        <span className="text-sm text-text-muted">
-          <span className="numero">{item.treinos}</span> {item.treinos === 1 ? 'treino' : 'treinos'} · última vez{' '}
-          <span className="numero">{formatarData(item.ultima_vez)}</span>
+        <span className="font-semibold">{ex.nome}</span>
+        <span className="text-sm text-text-muted">Melhor: {descreverSerie(item.melhor, ex)}</span>
+        <span className="text-xs text-text-muted">
+          {item.treinos === 1 ? '1 treino' : `${item.treinos} treinos`} · último {dataRelativa(item.ultima_vez)}
         </span>
       </span>
-      <span className="numero shrink-0 text-sm font-semibold">{resumirSerie(item.melhor, ex)}</span>
-      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+      <Subida item={item} />
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted lg:hidden" />
     </Link>
   )
 }
@@ -107,34 +173,56 @@ function Detalhe({ id }: { id: number }) {
 
   const voltar = (
     <Link to="/progresso" className="flex items-center gap-1 text-sm text-text-muted lg:hidden">
-      <ChevronLeft aria-hidden="true" className="size-4" /> Exercícios
+      <ChevronLeft aria-hidden="true" className="size-4" /> Todos os exercícios
     </Link>
   )
   if (erro) return <div className="flex flex-col gap-3">{voltar}<p role="alert">Exercício não encontrado.</p></div>
   if (!dados) return <div className="flex flex-col gap-3">{voltar}<p className="text-text-muted">Carregando…</p></div>
 
   const ex = dados.exercicio
+  const onde = ondeVaiACarga(ex)
   const pesoDoCorpo = ex.unidade_carga === 'peso_corporal' || dados.treinos.every((t) => t.melhor.carga_kg === null)
+  const primeiro = dados.treinos[0]?.melhor.carga_kg
+  const ultimoMelhor = dados.treinos.reduce<number | null>((m, t) => (t.melhor.carga_kg !== null && (m === null || t.melhor.carga_kg > m) ? t.melhor.carga_kg : m), null)
+  const subiu = !pesoDoCorpo && primeiro != null && ultimoMelhor !== null ? cargaNaMao(ultimoMelhor - primeiro, ex) : 0
 
   return (
-    <section aria-labelledby="titulo-exercicio" className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
+    <section aria-labelledby="titulo-exercicio" className="flex min-w-0 flex-col gap-4">
       {voltar}
-      <h2 id="titulo-exercicio" className="font-display text-2xl font-bold">
-        {ex.nome}
-      </h2>
       {dados.treinos.length === 0 ? (
-        <p className="text-text-muted">Este exercício ainda não tem treino concluído.</p>
+        <>
+          <h2 id="titulo-exercicio" className="font-display text-2xl font-bold">{ex.nome}</h2>
+          <p className="text-text-muted">Este exercício ainda não tem treino concluído.</p>
+        </>
       ) : (
         <>
-          <Cartao titulo={pesoDoCorpo ? 'Mais reps por treino' : ex.por_lado ? 'Maior carga por treino (por lado)' : 'Maior carga por treino'}>
+          <Cartao>
+            <div className="mb-3 flex flex-wrap items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <h2 id="titulo-exercicio" className="font-display text-2xl font-bold">
+                  {ex.nome}
+                </h2>
+                <p className="text-sm text-text-muted">
+                  {pesoDoCorpo ? 'Mais repetições por treino' : `Maior peso por treino${onde ? `, ${onde}` : ''}`}
+                </p>
+              </div>
+              {subiu > 0 && (
+                <span className="flex items-center gap-1 font-semibold text-riqueza">
+                  <ArrowUpRight aria-hidden="true" className="size-4" />
+                  subiu {formatarNumero(subiu)} kg
+                </span>
+              )}
+            </div>
             {dados.treinos.length < 2 ? (
               <p className="text-sm text-text-muted">O gráfico aparece a partir do segundo treino.</p>
             ) : (
-              <GraficoProgresso pontos={pontosDoGrafico(dados, pesoDoCorpo)} unidade={pesoDoCorpo ? 'reps' : ex.por_lado ? 'kg por lado' : 'kg'} />
+              <GraficoProgresso pontos={pontosDoGrafico(dados, pesoDoCorpo)} unidade={pesoDoCorpo ? 'repetições' : onde ? `kg ${onde}` : 'kg'} />
             )}
           </Cartao>
-          <Recordes dados={dados} />
-          <Historico dados={dados} />
+          <div className="grid gap-4 xl:grid-cols-2">
+            <Recordes dados={dados} />
+            <Historico dados={dados} />
+          </div>
         </>
       )}
     </section>
@@ -145,7 +233,7 @@ function pontosDoGrafico(dados: ProgressoDoExercicio, pesoDoCorpo: boolean): Pon
   const ex = dados.exercicio
   return dados.treinos.map((t) => ({
     data: t.data,
-    valor: pesoDoCorpo ? t.melhor.reps : ex.por_lado ? (t.melhor.carga_kg ?? 0) / 2 : (t.melhor.carga_kg ?? 0),
+    valor: pesoDoCorpo ? t.melhor.reps : cargaNaMao(t.melhor.carga_kg ?? 0, ex),
     detalhe: resumirSerie(t.melhor, ex),
     recorde: t.recorde !== null,
   }))
@@ -153,23 +241,24 @@ function pontosDoGrafico(dados: ProgressoDoExercicio, pesoDoCorpo: boolean): Pon
 
 function Recordes({ dados }: { dados: ProgressoDoExercicio }) {
   const ex = dados.exercicio
+  const onde = ondeVaiACarga(ex)
   return (
-    <Cartao titulo="Recordes">
-      <p className="mb-3 text-sm text-text-muted">A maior carga para cada número de reps, quando nenhuma outra marca supera.</p>
-      <table className="w-full text-left">
-        <thead className="text-sm text-text-muted">
+    <Cartao titulo="Suas melhores marcas">
+      <p className="mb-2 text-sm text-text-muted">O maior peso que você já levantou para cada número de repetições.</p>
+      <table className="w-full text-left text-sm">
+        <thead className="text-text-muted">
           <tr>
-            <th className="pb-2 font-normal">Reps</th>
-            <th className="pb-2 font-normal">Carga</th>
-            <th className="pb-2 text-right font-normal">Desde</th>
+            <th className="pb-2 font-normal">Repetições</th>
+            <th className="pb-2 font-normal">Peso{onde ? ` ${onde}` : ''}</th>
+            <th className="pb-2 text-right font-normal">Quando</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
           {dados.recordes.map((m) => (
             <tr key={m.reps}>
-              <td className="numero py-2">{formatarReps(m.reps, ex)}</td>
-              <td className="numero py-2 font-semibold">{formatarCarga(m.carga_kg, ex) ?? '—'}</td>
-              <td className="numero py-2 text-right text-text-muted">{formatarData(m.data)}</td>
+              <td className="py-2">{formatarReps(m.reps, ex)}</td>
+              <td className="numero py-2 font-semibold">{m.carga_kg === null ? 'peso do corpo' : `${formatarNumero(cargaNaMao(m.carga_kg, ex))} kg`}</td>
+              <td className="py-2 text-right text-text-muted">{dataRelativa(m.data)}</td>
             </tr>
           ))}
         </tbody>
@@ -180,29 +269,32 @@ function Recordes({ dados }: { dados: ProgressoDoExercicio }) {
 
 function Historico({ dados }: { dados: ProgressoDoExercicio }) {
   const ex = dados.exercicio
+  const onde = ondeVaiACarga(ex)
   const treinos = [...dados.treinos].reverse()
   return (
-    <Cartao titulo="Histórico">
+    <Cartao titulo="Últimos treinos">
       <ul className="flex flex-col divide-y divide-border">
         {treinos.map((t) => (
-          <li key={t.sessao_id} className="flex flex-col gap-1 py-3">
+          <li key={t.sessao_id} className="flex flex-col gap-0.5 py-2.5 text-sm">
             <div className="flex items-center gap-2">
-              <span className="numero font-semibold">{formatarData(t.data)}</span>
-              <span className="text-sm text-text-muted">{t.treino ?? 'Treino livre'}</span>
-              {t.importado && (
-                <span className="rounded-full border border-border px-2 text-xs text-text-muted">importado</span>
-              )}
+              <span className="font-semibold first-letter:uppercase">{dataRelativa(t.data)}</span>
+              <span className="text-text-muted">{t.treino ?? 'Treino livre'}</span>
               {t.recorde && (
-                <span className="ml-auto flex items-center gap-1 text-sm font-semibold">
+                <span className="ml-auto flex items-center gap-1 font-semibold">
                   <Trophy aria-hidden="true" className="size-4 text-xp" /> Recorde
                 </span>
               )}
             </div>
-            <p className="numero text-sm">{t.series.map((s) => resumirSerie(s, ex)).join(' · ')}</p>
+            <p className="numero">{t.series.map((s) => resumirSerie(s, ex)).join(', ')}</p>
             {t.recorde && <p className="sr-only">Recorde: {resumirSerie(t.recorde, ex)}</p>}
           </li>
         ))}
       </ul>
+      {ex.unidade_carga === 'kg' && (
+        <p className="mt-1 text-xs text-text-muted">
+          kg{onde ? ` ${onde}` : ''} × {ex.unidade_reps === 'segundos' ? 'segundos' : 'repetições'}
+        </p>
+      )}
     </Cartao>
   )
 }

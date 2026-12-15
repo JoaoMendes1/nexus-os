@@ -1,7 +1,7 @@
 import { Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { botao, botaoPasso, botaoSecundario, campo } from '../components/ui/classes'
-import { formatarNumero, lerNumero } from './formato'
+import { ehHalter, formatarNumero, lerNumero } from './formato'
 import type { Sugestao } from './sugestao'
 import type { Exercicio, Serie, ValoresSerie } from './tipos'
 
@@ -38,9 +38,12 @@ export function FormSerie({
   const [reps, setReps] = useState(inicial.reps === null ? '' : String(inicial.reps))
   const [rir, setRir] = useState<number | null>(corrigindo?.rir ?? null)
   const [erro, setErro] = useState('')
+  // "Repetições em reserva" é para quem quer: fica fechado até alguém pedir.
+  const [detalhes, setDetalhes] = useState(corrigindo?.rir != null)
 
   const passo = exercicio.incremento_kg ?? (exercicio.por_lado ? 1.25 : 2.5)
-  const unidadeReps = exercicio.unidade_reps === 'segundos' ? 'Segundos' : 'Reps'
+  const unidadeReps = exercicio.unidade_reps === 'segundos' ? 'Segundos' : 'Repetições'
+  const rotuloCarga = !exercicio.por_lado ? 'Peso (kg)' : ehHalter(exercicio) ? 'Peso em cada halter (kg)' : 'Peso de cada lado (kg)'
 
   function somarCarga(delta: number) {
     const atual = lerNumero(carga) ?? 0
@@ -63,20 +66,20 @@ export function FormSerie({
   }
 
   return (
-    <form onSubmit={enviar} className="flex flex-col gap-3 rounded-2xl border border-border bg-surface-2 p-4">
-      <p className="font-display font-semibold">{corrigindo ? `Corrigir série ${numero}` : `Série ${numero}`}</p>
+    <form onSubmit={enviar} className="flex flex-col gap-3">
+      {corrigindo && <p className="font-display font-semibold">Corrigir série {numero}</p>}
       <div className={`grid gap-3 ${semCarga ? '' : 'sm:grid-cols-2'}`}>
         {!semCarga && (
-          <Campo rotulo={exercicio.por_lado ? 'kg por lado' : 'Carga (kg)'}>
+          <Campo rotulo={rotuloCarga}>
             <button type="button" className={botaoPasso} onClick={() => somarCarga(-passo)} aria-label="Diminuir carga">
               <Minus aria-hidden="true" className="size-5" />
             </button>
             <input
-              className={`${campo} numero min-w-0 flex-1 text-center text-xl`}
+              className={`${campo} min-w-0 flex-1 bg-bg text-center font-display text-3xl font-bold`}
               inputMode="decimal"
               value={carga}
               onChange={(e) => setCarga(e.target.value)}
-              aria-label={exercicio.por_lado ? 'Carga por lado, em kg' : 'Carga em kg'}
+              aria-label={rotuloCarga}
             />
             <button type="button" className={botaoPasso} onClick={() => somarCarga(passo)} aria-label="Aumentar carga">
               <Plus aria-hidden="true" className="size-5" />
@@ -88,7 +91,7 @@ export function FormSerie({
             <Minus aria-hidden="true" className="size-5" />
           </button>
           <input
-            className={`${campo} numero min-w-0 flex-1 text-center text-xl`}
+            className={`${campo} min-w-0 flex-1 bg-bg text-center font-display text-3xl font-bold`}
             inputMode="numeric"
             value={reps}
             onChange={(e) => setReps(e.target.value)}
@@ -99,14 +102,14 @@ export function FormSerie({
           </button>
         </Campo>
       </div>
-      {exercicio.por_lado && lerNumero(carga) !== null && (
-        <p className="-mt-1 text-sm text-text-muted">
-          Total: <span className="numero">{formatarNumero((lerNumero(carga) ?? 0) * 2)}</span> kg
-        </p>
+      {!detalhes && (
+        <button type="button" className="self-start text-sm text-text-muted underline" onClick={() => setDetalhes(true)}>
+          Anotar quantas repetições ainda sobravam
+        </button>
       )}
-
+      {detalhes && (
       <fieldset>
-        <legend className="mb-1 text-sm font-medium">Reps em reserva (opcional)</legend>
+        <legend className="mb-1 text-sm font-medium">Quantas repetições ainda sobravam? (opcional)</legend>
         <div className="flex gap-2">
           {OPCOES_RIR.map((v) => (
             <button
@@ -123,6 +126,7 @@ export function FormSerie({
           ))}
         </div>
       </fieldset>
+      )}
 
       <div className="flex gap-2">
         {corrigindo && (
@@ -132,7 +136,7 @@ export function FormSerie({
         )}
         <button type="submit" className={`${botao} flex-1`} disabled={ocupado}>
           <Check aria-hidden="true" className="size-5" />
-          {corrigindo ? 'Salvar' : 'Registrar série'}
+          {corrigindo ? 'Salvar' : `Salvar série ${numero}`}
         </button>
       </div>
       {corrigindo && podeApagar && (

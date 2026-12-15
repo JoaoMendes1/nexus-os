@@ -88,7 +88,7 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 		e := ExercicioDaSessao{
 			ID: it.ID, Posicao: it.Position,
 			Exercicio: Exercicio{
-				ID: it.ExerciseID, Nome: it.Name, UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
+				ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
 				IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide,
 			},
 			Series:    seriesPorItem[it.ID],

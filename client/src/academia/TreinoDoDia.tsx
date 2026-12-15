@@ -1,0 +1,174 @@
+import { ClipboardList, Info, Play, Plus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { botao, botaoSecundario } from '../components/ui/classes'
+import { Cartao } from '../components/ui/Cartao'
+import { EstadoVazio } from '../components/ui/EstadoVazio'
+import { duracaoEstimada, formatarCarga, formatarMeta, resumirSerie, tituloDoTreino } from './formato'
+import type { Estado, ItemDoDia } from './tipos'
+
+// "O que fazer hoje": o treino recomendado, o porquê e cada exercício com a meta. Responde
+// à pergunta da tela inicial sem precisar abrir outra.
+export function TreinoDoDia({
+  estado,
+  ocupado,
+  aoComecar,
+}: {
+  estado: Estado
+  ocupado: boolean
+  aoComecar: (treinoId: number | null) => void
+}) {
+  const [escolhendo, setEscolhendo] = useState(false)
+
+  if (estado.sessao) {
+    const feitas = estado.sessao.exercicios.reduce((t, e) => t + e.series.length, 0)
+    return (
+      <Cartao titulo="Treino em andamento" destaque>
+        <p className="font-display text-2xl font-bold">{estado.sessao.treino ?? 'Treino livre'}</p>
+        <p className="text-text-muted">
+          {feitas === 1 ? '1 série feita' : `${feitas} séries feitas`} · {estado.sessao.exercicios.length} exercícios
+        </p>
+        <Link to="/treino" className={`${botao} mt-4`}>
+          <Play aria-hidden="true" className="size-5" />
+          Continuar treino
+        </Link>
+      </Cartao>
+    )
+  }
+
+  const rec = estado.recomendacao
+  if (!rec) {
+    return (
+      <Cartao titulo="O que fazer hoje">
+        <EstadoVazio
+          Icone={ClipboardList}
+          titulo="Nenhum plano de treino ainda"
+          texto="Importe o plano em Ajustes, ou comece um treino livre."
+        />
+        <button type="button" className={`${botaoSecundario} mt-4 w-full`} disabled={ocupado} onClick={() => aoComecar(null)}>
+          <Plus aria-hidden="true" className="size-5" />
+          Treino livre
+        </button>
+      </Cartao>
+    )
+  }
+
+  const titulo = tituloDoTreino(rec.grupos, rec.treino.nome)
+  const outros = estado.treinos.filter((t) => t.id !== rec.treino.id)
+  const n = rec.exercicios.length
+  return (
+    <Cartao titulo="O que fazer hoje" destaque>
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-3xl font-bold tracking-wide">{titulo}</p>
+          <p className="text-text-muted">
+            {rec.treino.nome} · {n === 1 ? '1 exercício' : `${n} exercícios`} · {duracaoEstimada(rec.exercicios.map((e) => e.alvo))}
+          </p>
+        </div>
+        <BotoesComecar
+          className="hidden xl:flex xl:w-72"
+          titulo={titulo}
+          ocupado={ocupado}
+          aoComecar={() => aoComecar(rec.treino.id)}
+          aoEscolher={() => setEscolhendo((v) => !v)}
+        />
+      </div>
+
+      <p className="mt-4 flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
+        <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <span>{rec.motivo}</span>
+      </p>
+
+      <ol className="mt-3 gap-8 xl:columns-2">
+        {rec.exercicios.map((e, i) => (
+          <LinhaDoExercicio key={e.exercicio.id + '-' + i} numero={i + 1} item={e} />
+        ))}
+      </ol>
+
+      <BotoesComecar
+        className="mt-4 flex xl:hidden"
+        titulo={titulo}
+        ocupado={ocupado}
+        aoComecar={() => aoComecar(rec.treino.id)}
+        aoEscolher={() => setEscolhendo((v) => !v)}
+      />
+
+      {escolhendo && (
+        <div className="mt-4 border-t border-border pt-4">
+          <p className="mb-2 text-sm text-text-muted">Escolha outro treino do plano:</p>
+          <div className="flex flex-wrap gap-2">
+            {outros.map((t) => (
+              <button key={t.id} type="button" className={botaoSecundario} disabled={ocupado} onClick={() => aoComecar(t.id)}>
+                {t.nome}
+              </button>
+            ))}
+            <button type="button" className={botaoSecundario} disabled={ocupado} onClick={() => aoComecar(null)}>
+              <Plus aria-hidden="true" className="size-5" />
+              Treino livre
+            </button>
+          </div>
+        </div>
+      )}
+    </Cartao>
+  )
+}
+
+function BotoesComecar({
+  className,
+  titulo,
+  ocupado,
+  aoComecar,
+  aoEscolher,
+}: {
+  className: string
+  titulo: string
+  ocupado: boolean
+  aoComecar: () => void
+  aoEscolher: () => void
+}) {
+  return (
+    <div className={`flex-col items-stretch gap-2 ${className}`}>
+      <button type="button" className={botao} disabled={ocupado} onClick={aoComecar}>
+        <Play aria-hidden="true" className="size-5" />
+        Começar {titulo.toLowerCase()}
+      </button>
+      <button type="button" className="py-1 text-sm text-text-muted hover:text-text" onClick={aoEscolher}>
+        Prefiro outro treino
+      </button>
+    </div>
+  )
+}
+
+function LinhaDoExercicio({ numero, item }: { numero: number; item: ItemDoDia }) {
+  const { exercicio: ex, alvo, progressao: p, ultima_vez: u } = item
+  const meta = formatarMeta(alvo, ex)
+  let carga: ReactNode = formatarCarga(p?.carga_kg ?? alvo.carga_kg, ex)
+  if (p?.acao === 'subir' && p.carga_kg === null) {
+    carga = (
+      <>
+        {formatarCarga(alvo.carga_kg, ex)}
+        {alvo.carga_kg !== null && ' · '}
+        <span className="font-semibold text-riqueza">pode subir o peso</span> (chegou ao máximo da última vez)
+      </>
+    )
+  } else if (p?.acao === 'subir' && u) {
+    carga = (
+      <>
+        <span className="font-semibold text-riqueza">suba para {formatarCarga(p.carga_kg, ex)}</span>
+        {' '}(da última vez: {u.series.map((s) => resumirSerie(s, ex)).join(', ')})
+      </>
+    )
+  }
+  return (
+    <li className="flex break-inside-avoid gap-3 border-t border-border py-2.5">
+      <span className="numero w-5 shrink-0 font-display font-semibold text-text-muted">{numero}</span>
+      <span className="min-w-0">
+        <span className="block font-semibold">{ex.nome}</span>
+        <span className="block text-sm text-text-muted">
+          {meta}
+          {carga && <> · {carga}</>}
+        </span>
+      </span>
+    </li>
+  )
+}

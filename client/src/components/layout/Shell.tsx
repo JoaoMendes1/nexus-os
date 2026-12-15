@@ -1,41 +1,76 @@
-import { NavLink, Outlet } from 'react-router'
+import { Hexagon, Sparkles } from 'lucide-react'
+import { useContext } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { NAVEGACAO } from '../../app/navegacao'
 import { NOME_APP } from '../../app/nome'
+import { SessaoContext } from '../../auth/sessao'
+import { BarraXP } from '../../xp/BarraXP'
+import { useXP } from '../../xp/useXP'
 
 // Estrutura de todas as telas. A navegação muda com a largura (docs/DESIGN_TOKENS.md):
-// até 640 px, barra inferior; de 640 a 1024 px, trilho só com ícones; acima, menu com nomes.
+// até 640 px, barra inferior; de 640 a 1024 px, trilho só com ícones; acima, menu com nomes,
+// o nível sempre à vista e o atalho para falar com o Claude.
 export function Shell() {
+  const { pathname } = useLocation()
+  const xp = useXP(pathname)
+  const sessao = useContext(SessaoContext)
+  const nome = sessao.estado === 'dentro' ? sessao.usuario.nome : null
+
   return (
     <div className="min-h-dvh sm:flex">
-      <nav
-        aria-label="Navegação principal"
-        className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-1 border-r border-border bg-surface p-3 sm:flex sm:w-20 lg:w-60"
-      >
-        <span className="mb-4 px-2 py-3 text-center font-display text-lg font-bold tracking-wide lg:text-left">
-          <span className="lg:hidden" aria-hidden="true">
-            {NOME_APP.charAt(0)}
+      <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col gap-1 border-r border-border bg-surface p-3 sm:flex sm:w-20 lg:w-64 lg:p-4">
+        <div className="mb-4 flex items-center justify-center gap-3 px-1 py-2 lg:justify-start">
+          <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-xp to-forca text-bg">
+            <Hexagon className="size-5" />
           </span>
-          <span className="hidden lg:inline">{NOME_APP}</span>
-        </span>
-        {NAVEGACAO.map(({ para, rotulo, Icone }) => (
-          <NavLink
-            key={para}
-            to={para}
-            end={para === '/'}
-            title={rotulo}
-            className={({ isActive }) =>
-              `flex items-center justify-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-colors lg:justify-start ${
-                isActive ? 'bg-surface-2 text-text' : 'text-text-muted hover:text-text'
-              }`
-            }
-          >
-            <Icone aria-hidden="true" className="size-5 shrink-0" />
-            <span className="sr-only lg:not-sr-only">{rotulo}</span>
-          </NavLink>
-        ))}
-      </nav>
+          <span className="hidden font-display text-xl font-bold tracking-wide lg:inline">{NOME_APP}</span>
+        </div>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-28 sm:px-6 sm:pb-8 lg:px-10">
+        {xp && (
+          <Link to="/" className="mb-3 hidden rounded-2xl border border-border bg-surface-2 p-3 text-sm lg:block">
+            <span className="flex items-center gap-2">
+              <span className="flex-1 truncate font-semibold">{nome ?? 'Você'}</span>
+              <span className="font-semibold text-xp">Nível {xp.geral.nivel}</span>
+            </span>
+            <span className="my-2 block">
+              <BarraXP nivel={xp.geral} rotulo="Pontos para o próximo nível" />
+            </span>
+            <span className="text-text-muted">
+              <span className="numero">{xp.geral.xp_no_nivel}</span> de <span className="numero">{xp.geral.xp_do_nivel}</span> pontos
+            </span>
+          </Link>
+        )}
+
+        <nav aria-label="Navegação principal" className="flex flex-col gap-1">
+          {NAVEGACAO.map(({ para, rotulo, Icone }) => (
+            <NavLink
+              key={para}
+              to={para}
+              end={para === '/'}
+              title={rotulo}
+              className={({ isActive }) =>
+                `flex items-center justify-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-colors lg:justify-start ${
+                  isActive ? 'bg-[color-mix(in_srgb,var(--color-xp)_14%,transparent)] font-semibold text-xp' : 'text-text-muted hover:text-text'
+                }`
+              }
+            >
+              <Icone aria-hidden="true" className="size-5 shrink-0" />
+              <span className="sr-only lg:not-sr-only">{rotulo}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <Link
+          to="/ajustes#claude"
+          title="Falar com o Claude"
+          className="mt-auto flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm font-semibold"
+        >
+          <Sparkles aria-hidden="true" className="size-5 shrink-0 text-xp" />
+          <span className="sr-only lg:not-sr-only">Falar com o Claude</span>
+        </Link>
+      </aside>
+
+      <main className="w-full min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 sm:pb-8 lg:px-9 lg:pt-8 xl:max-w-[1440px]">
         <Outlet />
       </main>
 
@@ -50,7 +85,7 @@ export function Shell() {
             end={para === '/'}
             className={({ isActive }) =>
               `flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium ${
-                isActive ? 'text-text' : 'text-text-muted'
+                isActive ? 'font-semibold text-xp' : 'text-text-muted'
               }`
             }
           >

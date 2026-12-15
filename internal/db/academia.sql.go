@@ -330,7 +330,7 @@ func (q *Queries) ListarExercicios(ctx context.Context, userID pgtype.UUID) ([]L
 
 const listarExerciciosDaSessao = `-- name: ListarExerciciosDaSessao :many
 SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id,
-       e.name, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side,
+       e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side,
        orig.name AS substituted_from_name,
        pe.sets AS target_sets, pe.reps_min AS target_reps_min, pe.reps_max AS target_reps_max,
        pe.target_load_kg AS target_load_kg, pe.rest_seconds AS target_rest_seconds,
@@ -357,6 +357,7 @@ type ListarExerciciosDaSessaoRow struct {
 	ExerciseID                int64
 	SubstitutedFromExerciseID pgtype.Int8
 	Name                      string
+	MuscleGroup               pgtype.Text
 	LoadUnit                  string
 	RepsUnit                  string
 	LoadStepKg                pgtype.Float8
@@ -388,6 +389,7 @@ func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerci
 			&i.ExerciseID,
 			&i.SubstitutedFromExerciseID,
 			&i.Name,
+			&i.MuscleGroup,
 			&i.LoadUnit,
 			&i.RepsUnit,
 			&i.LoadStepKg,

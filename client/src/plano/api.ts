@@ -1,21 +1,21 @@
 import { api } from '../api/cliente'
-import type { Plano, ValoresItem } from './tipos'
+import type { RespostaPlanos, ValoresItem } from './tipos'
 
-// Toda rota devolve os planos inteiros: a tela troca o que tem pelo que chegou.
+// Toda rota devolve os planos inteiros (e os grupos): a tela troca o que tem pelo que chegou.
 const base = '/api/academia'
-const planos = (r: { planos: Plano[] }) => r.planos
 
 export const plano = {
-  listar: () => api<{ planos: Plano[] }>(`${base}/planos`).then(planos),
-  ativar: (id: number) => api<{ planos: Plano[] }>(`${base}/planos/${id}/ativar`, { metodo: 'POST', corpo: {} }).then(planos),
+  listar: () => api<RespostaPlanos>(`${base}/planos`),
+  ativar: (id: number) => api<RespostaPlanos>(`${base}/planos/${id}/ativar`, { metodo: 'POST', corpo: {} }),
+  prioridades: (id: number, grupos: string[]) =>
+    api<RespostaPlanos>(`${base}/planos/${id}/prioridades`, { metodo: 'PUT', corpo: { grupos } }),
   adicionar: (treino: number, exercicioId: number, v: ValoresItem) =>
-    api<{ planos: Plano[] }>(`${base}/plano-treinos/${treino}/exercicios`, {
+    api<RespostaPlanos>(`${base}/plano-treinos/${treino}/exercicios`, {
       metodo: 'POST',
       corpo: { exercicio_id: exercicioId, ...v },
-    }).then(planos),
-  editar: (item: number, v: ValoresItem) =>
-    api<{ planos: Plano[] }>(`${base}/plano-exercicios/${item}`, { metodo: 'PUT', corpo: v }).then(planos),
-  remover: (item: number) => api<{ planos: Plano[] }>(`${base}/plano-exercicios/${item}`, { metodo: 'DELETE' }).then(planos),
+    }),
+  editar: (item: number, v: ValoresItem) => api<RespostaPlanos>(`${base}/plano-exercicios/${item}`, { metodo: 'PUT', corpo: v }),
+  remover: (item: number) => api<RespostaPlanos>(`${base}/plano-exercicios/${item}`, { metodo: 'DELETE' }),
   mover: (item: number, direcao: 'cima' | 'baixo') =>
-    api<{ planos: Plano[] }>(`${base}/plano-exercicios/${item}/mover`, { metodo: 'POST', corpo: { direcao } }).then(planos),
+    api<RespostaPlanos>(`${base}/plano-exercicios/${item}/mover`, { metodo: 'POST', corpo: { direcao } }),
 }

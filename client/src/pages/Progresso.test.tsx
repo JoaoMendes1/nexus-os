@@ -17,7 +17,7 @@ const exercicio = {
 }
 
 const lista: ItemDoProgresso[] = [
-  { exercicio, treinos: 2, ultima_vez: '2026-12-10T12:00:00Z', melhor: { carga_kg: 45, reps: 10 } },
+  { exercicio, treinos: 2, ultima_vez: '2026-12-10T12:00:00Z', melhor: { carga_kg: 45, reps: 10 }, primeira_carga_kg: 40 },
 ]
 
 const detalhe: ProgressoDoExercicio = {
@@ -67,13 +67,14 @@ it('sem treino concluído, explica o que falta', async () => {
   expect(await screen.findByText('Sem histórico ainda')).toBeInTheDocument()
 })
 
-it('lista os exercícios com a melhor série', async () => {
+it('lista os exercícios com a melhor marca por extenso e quanto subiu', async () => {
   respostas['/api/academia/progresso'] = { exercicios: lista }
   abrir('/progresso')
   const link = await screen.findByRole('link', { name: /Remada de teste/ })
   expect(link).toHaveAttribute('href', '/progresso/5')
-  expect(link).toHaveTextContent('45 kg × 10')
+  expect(link).toHaveTextContent('Melhor: 45 kg · 10 repetições')
   expect(link).toHaveTextContent('2 treinos')
+  expect(link).toHaveTextContent('+5 kg')
 })
 
 it('detalhe mostra recordes e histórico do mais novo para o mais antigo', async () => {
@@ -82,10 +83,11 @@ it('detalhe mostra recordes e histórico do mais novo para o mais antigo', async
   abrir('/progresso/5')
   expect(await screen.findByRole('heading', { name: 'Remada de teste' })).toBeInTheDocument()
   expect(screen.getByRole('cell', { name: '45 kg' })).toBeInTheDocument()
-  const itens = screen.getByText('Histórico').parentElement!.querySelectorAll('li')
+  const itens = screen.getByRole('region', { name: 'Últimos treinos' }).querySelectorAll('li')
   expect(itens[0]).toHaveTextContent('Treino livre')
   expect(itens[0]).toHaveTextContent('Recorde')
-  expect(itens[1]).toHaveTextContent('importado')
+  expect(itens[1]).toHaveTextContent('Treino A')
+  expect(itens[1]).toHaveTextContent('40 kg × 10')
   expect(screen.getByRole('img', { name: /Gráfico de 2 treinos/ })).toBeInTheDocument()
 })
 

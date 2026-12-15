@@ -1,5 +1,5 @@
 import { KeyRound, LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ImportarDados } from '../academia/ImportarDados'
 import { CodigosRecuperacao } from '../auth/CodigosRecuperacao'
 import { cadastrarPasskey, mensagemDeErro } from '../auth/passkey'
@@ -23,6 +23,11 @@ export function Ajustes() {
   const { preferencia, escolher } = useTema()
   const { usuario, sair } = useUsuario()
   const [aviso, setAviso] = useState('')
+  // Os atalhos "Falar com o Claude" abrem esta tela já no cartão do Claude (#claude).
+  useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
+  }, [])
 
   async function novaPasskey() {
     setAviso('')
@@ -90,7 +95,7 @@ export function Ajustes() {
         </Cartao>
       </div>
       <div className="mt-4">
-        <Cartao titulo="Claude (MCP)">
+        <Cartao titulo="Claude (MCP)" id="claude">
           <TokensMCP />
         </Cartao>
       </div>
