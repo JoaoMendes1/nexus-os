@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarCodigosDeRecuperacao = `-- name: ApagarCodigosDeRecuperacao :exec
+
+DELETE FROM recovery_codes WHERE user_id = $1
+`
+
+// Códigos de recuperação
+func (q *Queries) ApagarCodigosDeRecuperacao(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, apagarCodigosDeRecuperacao, userID)
+	return err
+}
+
 const apagarSessao = `-- name: ApagarSessao :exec
 DELETE FROM sessions WHERE token_hash = $1
 `
@@ -78,6 +89,23 @@ func (q *Queries) BuscarUsuario(ctx context.Context, id pgtype.UUID) (BuscarUsua
 	return i, err
 }
 
+const contarCodigosDeRecuperacao = `-- name: ContarCodigosDeRecuperacao :one
+SELECT count(*) FILTER (WHERE used_at IS NULL) AS restantes, count(*) AS total
+FROM recovery_codes WHERE user_id = $1
+`
+
+type ContarCodigosDeRecuperacaoRow struct {
+	Restantes int64
+	Total     int64
+}
+
+func (q *Queries) ContarCodigosDeRecuperacao(ctx context.Context, userID pgtype.UUID) (ContarCodigosDeRecuperacaoRow, error) {
+	row := q.db.QueryRow(ctx, contarCodigosDeRecuperacao, userID)
+	var i ContarCodigosDeRecuperacaoRow
+	err := row.Scan(&i.Restantes, &i.Total)
+	return i, err
+}
+
 const contarUsuarios = `-- name: ContarUsuarios :one
 
 SELECT count(*) FROM users
@@ -90,6 +118,20 @@ func (q *Queries) ContarUsuarios(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const criarCodigoDeRecuperacao = `-- name: CriarCodigoDeRecuperacao :exec
+INSERT INTO recovery_codes (code_hash, user_id) VALUES ($1, $2)
+`
+
+type CriarCodigoDeRecuperacaoParams struct {
+	CodeHash []byte
+	UserID   pgtype.UUID
+}
+
+func (q *Queries) CriarCodigoDeRecuperacao(ctx context.Context, arg CriarCodigoDeRecuperacaoParams) error {
+	_, err := q.db.Exec(ctx, criarCodigoDeRecuperacao, arg.CodeHash, arg.UserID)
+	return err
 }
 
 const criarCredencial = `-- name: CriarCredencial :exec
@@ -192,4 +234,18 @@ UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1
 func (q *Queries) MarcarSessaoVista(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, marcarSessaoVista, tokenHash)
 	return err
+}
+
+const usarCodigoDeRecuperacao = `-- name: UsarCodigoDeRecuperacao :one
+UPDATE recovery_codes SET used_at = now()
+WHERE code_hash = $1 AND used_at IS NULL
+RETURNING user_id
+`
+
+// Usa o código numa operação só: dois pedidos com o mesmo código não entram os dois.
+func (q *Queries) UsarCodigoDeRecuperacao(ctx context.Context, codeHash []byte) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, usarCodigoDeRecuperacao, codeHash)
+	var user_id pgtype.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
 }

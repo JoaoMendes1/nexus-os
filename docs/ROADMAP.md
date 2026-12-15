@@ -45,7 +45,7 @@ Base:
 - [x] Frontend: tokens, temas claro e escuro, layout por tamanho de tela, manifest do PWA (#2)
 - [ ] Service worker (uso offline), quando houver dado para guardar
 - [x] Login com passkeys, sessões curtas e revogáveis (#3)
-- [ ] Reserva para quando as passkeys se perderem (códigos de recuperação)
+- [x] Reserva para quando as passkeys se perderem (códigos de recuperação) (#6)
 
 Academia:
 

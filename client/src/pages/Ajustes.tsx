@@ -1,6 +1,7 @@
 import { KeyRound, LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { ImportarDados } from '../academia/ImportarDados'
+import { CodigosRecuperacao } from '../auth/CodigosRecuperacao'
 import { cadastrarPasskey, mensagemDeErro } from '../auth/passkey'
 import { useUsuario } from '../auth/sessao'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
@@ -75,6 +76,11 @@ export function Ajustes() {
               {aviso}
             </p>
           )}
+        </Cartao>
+      </div>
+      <div className="mt-4">
+        <Cartao titulo="Códigos de recuperação">
+          <CodigosRecuperacao />
         </Cartao>
       </div>
       <div className="mt-4">

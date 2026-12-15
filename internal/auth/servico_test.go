@@ -17,10 +17,48 @@ import (
 type repoFalso struct {
 	usuarios map[pgtype.UUID]*Usuario
 	sessoes  map[string]pgtype.UUID
+	codigos  map[string]*codigoFalso
+}
+
+type codigoFalso struct {
+	dono  pgtype.UUID
+	usado bool
 }
 
 func novoRepoFalso() *repoFalso {
-	return &repoFalso{usuarios: map[pgtype.UUID]*Usuario{}, sessoes: map[string]pgtype.UUID{}}
+	return &repoFalso{usuarios: map[pgtype.UUID]*Usuario{}, sessoes: map[string]pgtype.UUID{}, codigos: map[string]*codigoFalso{}}
+}
+
+func (r *repoFalso) SubstituirCodigos(_ context.Context, id pgtype.UUID, hashes [][]byte) error {
+	for h, c := range r.codigos {
+		if c.dono == id {
+			delete(r.codigos, h)
+		}
+	}
+	for _, h := range hashes {
+		r.codigos[string(h)] = &codigoFalso{dono: id}
+	}
+	return nil
+}
+func (r *repoFalso) UsarCodigo(_ context.Context, hash []byte) (pgtype.UUID, error) {
+	c, ok := r.codigos[string(hash)]
+	if !ok || c.usado {
+		return pgtype.UUID{}, errNaoEncontrado
+	}
+	c.usado = true
+	return c.dono, nil
+}
+func (r *repoFalso) ContarCodigos(_ context.Context, id pgtype.UUID) (int64, int64, error) {
+	var restantes, total int64
+	for _, c := range r.codigos {
+		if c.dono == id {
+			total++
+			if !c.usado {
+				restantes++
+			}
+		}
+	}
+	return restantes, total, nil
 }
 
 func (r *repoFalso) ContarUsuarios(context.Context) (int64, error) {

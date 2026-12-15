@@ -6,6 +6,7 @@
 
 | Data | Decisão | Por quê | Custo aceito |
 |---|---|---|---|
+| 15/12/2026 | Reserva das passkeys por códigos de recuperação de uso único (no lugar do 2FA da doc) | Sem senha não há 2FA a fazer; o código é o que resolve "perdi o celular", funciona offline e não depende de outro app | O usuário precisa guardar os códigos fora do celular; quem os achar entra (por isso valem uma vez e podem ser trocados) |
 | 15/12/2026 | Acesso só pelo Tailscale com o domínio próprio: DNS público para o certificado, Caddy recusa IP fora do Tailscale, DNS dividido no Tailscale leva os aparelhos pelo túnel | Mantém `nexus.joaomendes.dev.br` (e as passkeys presas a ele) sem migrar o DNS dos outros sites; o certificado sai como nos outros apps | Tailscale e um container de DNS (CoreDNS) a mais na VPS, e um ajuste no painel do Tailscale |
 | 15/12/2026 | Importação de plano e histórico por arquivo JSON enviado na tela de Ajustes, não por comando no servidor | Não exige acesso ao servidor, e o `user_id` sai da sessão como em toda rota. O arquivo real (dado pessoal) nunca passa pelo Git | Uma rota a mais para proteger; arquivo limitado a 1 MB |
 | 15/12/2026 | Domínio definitivo `nexus.joaomendes.dev.br`, com RP ID das passkeys igual ao subdomínio (não `joaomendes.dev.br`) | Segue o padrão dos outros apps. RP ID no subdomínio impede que outro site do mesmo domínio (anideck, portfólio) peça a passkey do NexusOS | Trocar de subdomínio exige recadastrar as passkeys (os códigos de recuperação cobrem a troca) |

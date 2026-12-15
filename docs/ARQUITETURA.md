@@ -71,9 +71,13 @@ servidor guarda só a chave pública, em `credentials`.
   com corpo é JSON, que um formulário de outro site não consegue imitar.
 - **`user_id`** sai sempre da sessão, pelo middleware `ExigirSessao`; nunca do corpo ou da URL.
 - **Domínio:** `WEBAUTHN_RP_ID` e `WEBAUTHN_ORIGINS`. Em `localhost` já funciona; o domínio
-  definitivo ainda está pendente (`DECISIONS.md`).
-- **Reserva (2FA):** ainda não existe. Perder todas as passkeys hoje exige apagar o usuário no
-  banco e refazer o primeiro acesso.
+  definitivo é `nexus.joaomendes.dev.br`, e o RP ID é o próprio subdomínio (`DECISIONS.md`).
+- **Códigos de recuperação:** a reserva para quando as passkeys se perdem. Em Ajustes, o
+  usuário gera 10 códigos (16 caracteres de um alfabeto sem letras parecidas, cerca de 78
+  bits cada); eles aparecem uma vez só, e o banco guarda o SHA-256 em `recovery_codes`.
+  Cada código abre uma sessão uma vez (o `UPDATE ... WHERE used_at IS NULL` impede dois
+  usos ao mesmo tempo). Gerar de novo invalida os anteriores. Código inexistente e código já
+  usado têm a mesma resposta.
 
 O servidor MCP vai usar um token próprio, com escopo limitado aos módulos liberados, e
 registrar cada ação.
@@ -154,6 +158,9 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | POST | `/api/auth/cadastro/fim` | Cerimônia | Grava a passkey: `201`; no primeiro acesso, já abre a sessão; outro primeiro acesso ganhou antes: `409` |
 | POST | `/api/auth/entrada/inicio` | Nenhuma | Opções da entrada com passkey |
 | POST | `/api/auth/entrada/fim` | Cerimônia | Confere a passkey e abre a sessão: `200`; não reconhecida: `401` |
+| GET | `/api/auth/recuperacao` | Sessão | `{restantes, total}` dos códigos de recuperação |
+| POST | `/api/auth/recuperacao/gerar` | Sessão | 10 códigos novos, mostrados uma vez: `201`; os anteriores deixam de valer |
+| POST | `/api/auth/recuperacao/entrar` | Nenhuma | Gasta um código e abre a sessão: `200`; inválido ou já usado: `401` |
 | POST | `/api/auth/sair` | Opcional | Apaga a sessão e o cookie: `204` |
 | GET | `/api/eu` | Sessão | `{id, nome}` de quem está logado; sem sessão: `401` |
 | GET | `/api/academia/exercicios` | Sessão | Catálogo do usuário |

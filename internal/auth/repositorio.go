@@ -32,6 +32,10 @@ type Repositorio interface {
 	CriarSessao(ctx context.Context, hash []byte, userID pgtype.UUID, expira time.Time, userAgent string) error
 	BuscarSessao(ctx context.Context, hash []byte) (pgtype.UUID, error)
 	ApagarSessao(ctx context.Context, hash []byte) error
+	// Códigos de recuperação: só os hashes passam por aqui.
+	SubstituirCodigos(ctx context.Context, userID pgtype.UUID, hashes [][]byte) error
+	UsarCodigo(ctx context.Context, hash []byte) (pgtype.UUID, error)
+	ContarCodigos(ctx context.Context, userID pgtype.UUID) (restantes, total int64, err error)
 }
 
 type repoPostgres struct {
@@ -142,4 +146,34 @@ func (r *repoPostgres) BuscarSessao(ctx context.Context, hash []byte) (pgtype.UU
 
 func (r *repoPostgres) ApagarSessao(ctx context.Context, hash []byte) error {
 	return r.q.ApagarSessao(ctx, hash)
+}
+
+// SubstituirCodigos apaga os códigos antigos e grava os novos numa transação: nunca fica
+// um meio-termo com códigos velhos ainda valendo.
+func (r *repoPostgres) SubstituirCodigos(ctx context.Context, userID pgtype.UUID, hashes [][]byte) error {
+	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		q := r.q.WithTx(tx)
+		if err := q.ApagarCodigosDeRecuperacao(ctx, userID); err != nil {
+			return err
+		}
+		for _, h := range hashes {
+			if err := q.CriarCodigoDeRecuperacao(ctx, db.CriarCodigoDeRecuperacaoParams{CodeHash: h, UserID: userID}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (r *repoPostgres) UsarCodigo(ctx context.Context, hash []byte) (pgtype.UUID, error) {
+	id, err := r.q.UsarCodigoDeRecuperacao(ctx, hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, errNaoEncontrado
+	}
+	return id, err
+}
+
+func (r *repoPostgres) ContarCodigos(ctx context.Context, userID pgtype.UUID) (int64, int64, error) {
+	c, err := r.q.ContarCodigosDeRecuperacao(ctx, userID)
+	return c.Restantes, c.Total, err
 }

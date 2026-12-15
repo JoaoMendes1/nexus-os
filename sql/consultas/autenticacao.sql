@@ -36,3 +36,21 @@ DELETE FROM sessions WHERE token_hash = $1;
 
 -- name: ApagarSessoesVencidas :exec
 DELETE FROM sessions WHERE expires_at <= now();
+
+-- Códigos de recuperação
+
+-- name: ApagarCodigosDeRecuperacao :exec
+DELETE FROM recovery_codes WHERE user_id = $1;
+
+-- name: CriarCodigoDeRecuperacao :exec
+INSERT INTO recovery_codes (code_hash, user_id) VALUES ($1, $2);
+
+-- Usa o código numa operação só: dois pedidos com o mesmo código não entram os dois.
+-- name: UsarCodigoDeRecuperacao :one
+UPDATE recovery_codes SET used_at = now()
+WHERE code_hash = $1 AND used_at IS NULL
+RETURNING user_id;
+
+-- name: ContarCodigosDeRecuperacao :one
+SELECT count(*) FILTER (WHERE used_at IS NULL) AS restantes, count(*) AS total
+FROM recovery_codes WHERE user_id = $1;

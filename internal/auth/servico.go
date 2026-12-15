@@ -67,6 +67,9 @@ func (s *Servico) Rotas() http.Handler {
 	r.Post("/entrada/inicio", s.entradaInicio)
 	r.Post("/entrada/fim", s.entradaFim)
 	r.Post("/sair", s.sair)
+	r.Get("/recuperacao", s.estadoCodigos)
+	r.Post("/recuperacao/gerar", s.gerarCodigos)
+	r.Post("/recuperacao/entrar", s.entrarComCodigo)
 	return r
 }
 

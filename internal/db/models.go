@@ -53,6 +53,13 @@ type PlanWorkout struct {
 	Sequence int32
 }
 
+type RecoveryCode struct {
+	CodeHash  []byte
+	UserID    pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+}
+
 type Session struct {
 	TokenHash  []byte
 	UserID     pgtype.UUID
