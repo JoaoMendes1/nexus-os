@@ -126,6 +126,25 @@ nunca altera o histórico.
 - **Timer de descanso:** só no navegador. Guarda o horário de término no `localStorage`, então
   sobrevive a tela bloqueada e recarga. Usa o descanso do plano (`rest_seconds`) ou 90 s.
 
+## Importação
+
+Traz catálogo, plano e histórico de um arquivo JSON, enviado em **Ajustes** (formato em
+[`exemplos/importacao.exemplo.json`](exemplos/importacao.exemplo.json), com dados
+inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`).
+
+- **Tudo ou nada:** o arquivo é conferido inteiro antes de tocar no banco, e a resposta
+  lista cada erro com o lugar (`historico[2].exercicios[0].series[1]: ...`).
+- **Reimportar não duplica:** exercício e plano são atualizados pelo nome; sessão importada
+  com a mesma data e hora é pulada.
+- **O plano importado vira o ativo.** Os exercícios de cada treino são substituídos; treino
+  que saiu do plano é apagado, e as sessões feitas com ele ficam, só sem o vínculo.
+- **Histórico entra concluído e com `imported = true`:** conta para "última vez" e para o
+  próximo treino da sequência, mas não rende XP.
+- **Série sem carga e sem reps é recusada.** O que não se sabe (série que não foi anotada,
+  carga em unidade incerta) vai nas notas do exercício ou da sessão, não vira número.
+- Data só com o dia (`2026-12-14`) vira meio-dia UTC, para não mudar de dia no fuso do
+  Brasil.
+
 ## Rotas
 
 | Método | Rota | Autenticação | O que faz |
@@ -139,6 +158,7 @@ nunca altera o histórico.
 | GET | `/api/eu` | Sessão | `{id, nome}` de quem está logado; sem sessão: `401` |
 | GET | `/api/academia/exercicios` | Sessão | Catálogo do usuário |
 | POST | `/api/academia/exercicios` | Sessão | Cria exercício: `201`; nome repetido: `409` |
+| POST | `/api/academia/importacao` | Sessão | Importa o arquivo JSON (até 1 MB): `200` com o resumo; com erro: `400` com a lista `erros` e nada gravado |
 | GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), próximo da sequência e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |

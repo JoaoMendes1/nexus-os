@@ -1,5 +1,6 @@
 import { KeyRound, LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
+import { ImportarDados } from '../academia/ImportarDados'
 import { cadastrarPasskey, mensagemDeErro } from '../auth/passkey'
 import { useUsuario } from '../auth/sessao'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
@@ -74,6 +75,11 @@ export function Ajustes() {
               {aviso}
             </p>
           )}
+        </Cartao>
+      </div>
+      <div className="mt-4">
+        <Cartao titulo="Importar plano e histórico">
+          <ImportarDados />
         </Cartao>
       </div>
     </>

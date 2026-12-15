@@ -59,8 +59,8 @@ Academia:
 - [ ] Histórico e gráfico por exercício, com recordes
 - [ ] Sugestão de carga por progressão dupla, desligável por exercício
 - [x] Próximo treino pela sequência, não pelo dia da semana (#4)
-- [ ] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
-      repositório
+- [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
+      repositório (#5)
 
 Gamificação e IA:
 

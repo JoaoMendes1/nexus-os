@@ -2,9 +2,12 @@
 
 export class ErroApi extends Error {
   readonly status: number
-  constructor(status: number, mensagem: string) {
+  // Lista de problemas, quando o servidor manda (ex.: importação com vários erros).
+  readonly detalhes: string[]
+  constructor(status: number, mensagem: string, detalhes: string[] = []) {
     super(mensagem)
     this.status = status
+    this.detalhes = detalhes
   }
 }
 
@@ -27,7 +30,8 @@ export async function api<T>(caminho: string, opcoes: { metodo?: Metodo; corpo?:
   const dados = await resposta.json().catch(() => null)
   if (!resposta.ok) {
     const mensagem = dados && typeof dados.erro === 'string' ? dados.erro : 'O servidor não respondeu como esperado.'
-    throw new ErroApi(resposta.status, mensagem)
+    const detalhes = dados && Array.isArray(dados.erros) ? dados.erros.filter((e: unknown) => typeof e === 'string') : []
+    throw new ErroApi(resposta.status, mensagem, detalhes)
   }
   return dados as T
 }

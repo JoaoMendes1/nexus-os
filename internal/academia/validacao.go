@@ -77,3 +77,50 @@ func valoresDaSerie(p pedidoSerie) (carga pgtype.Float8, reps, rir pgtype.Int4, 
 	rir, erro = inteiroOpcional(p.RIR, rirMaximo, "reps em reserva")
 	return
 }
+
+type exercicioValidado struct {
+	nome                      string
+	grupo, equipamento        pgtype.Text
+	unidadeCarga, unidadeReps string
+	incremento                pgtype.Float8
+	porLado                   bool
+}
+
+// validarExercicio confere um exercício novo, vindo da tela ou da importação.
+func validarExercicio(p pedidoExercicio) (v exercicioValidado, msg string) {
+	nome, msg := textoOpcional(&p.Nome, nomeMaximo, "nome")
+	if msg != "" {
+		return v, msg
+	}
+	if !nome.Valid {
+		return v, "dê um nome ao exercício"
+	}
+	v.nome = nome.String
+	v.unidadeCarga, v.unidadeReps = p.UnidadeCarga, p.UnidadeReps
+	if v.unidadeCarga == "" {
+		v.unidadeCarga = "kg"
+	}
+	if v.unidadeReps == "" {
+		v.unidadeReps = "reps"
+	}
+	if v.unidadeCarga != "kg" && v.unidadeCarga != "peso_corporal" {
+		return v, "unidade de carga inválida"
+	}
+	if v.unidadeReps != "reps" && v.unidadeReps != "segundos" {
+		return v, "unidade de repetição inválida"
+	}
+	if v.grupo, msg = textoOpcional(p.Grupo, textoCurtoMax, "grupo muscular"); msg != "" {
+		return v, msg
+	}
+	if v.equipamento, msg = textoOpcional(p.Equipamento, textoCurtoMax, "equipamento"); msg != "" {
+		return v, msg
+	}
+	if v.incremento, msg = kg(p.IncrementoKg, incrementoMaxKg, "incremento"); msg != "" {
+		return v, msg
+	}
+	if v.incremento.Valid && v.incremento.Float64 == 0 {
+		return v, "o incremento precisa ser maior que zero"
+	}
+	v.porLado = p.PorLado
+	return v, ""
+}

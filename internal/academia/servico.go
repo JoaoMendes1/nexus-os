@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -38,6 +37,7 @@ func (s *Servico) Rotas() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/exercicios", s.listarExercicios)
 	r.Post("/exercicios", s.criarExercicio)
+	r.Post("/importacao", s.importar)
 
 	r.Get("/treino-atual", s.treinoAtual)
 	r.Post("/sessoes", s.comecar)
@@ -93,45 +93,15 @@ func (s *Servico) criarExercicio(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	p.Nome = strings.TrimSpace(p.Nome)
-	nome, msg := textoOpcional(&p.Nome, nomeMaximo, "nome")
-	if msg == "" && !nome.Valid {
-		msg = "dê um nome ao exercício"
-	}
-	if p.UnidadeCarga == "" {
-		p.UnidadeCarga = "kg"
-	}
-	if p.UnidadeReps == "" {
-		p.UnidadeReps = "reps"
-	}
-	if msg == "" && p.UnidadeCarga != "kg" && p.UnidadeCarga != "peso_corporal" {
-		msg = "unidade de carga inválida"
-	}
-	if msg == "" && p.UnidadeReps != "reps" && p.UnidadeReps != "segundos" {
-		msg = "unidade de repetição inválida"
-	}
-	var grupo, equip pgtype.Text
-	var incremento pgtype.Float8
-	if msg == "" {
-		grupo, msg = textoOpcional(p.Grupo, textoCurtoMax, "grupo muscular")
-	}
-	if msg == "" {
-		equip, msg = textoOpcional(p.Equipamento, textoCurtoMax, "equipamento")
-	}
-	if msg == "" {
-		incremento, msg = kg(p.IncrementoKg, incrementoMaxKg, "incremento")
-		if msg == "" && incremento.Valid && incremento.Float64 == 0 {
-			msg = "o incremento precisa ser maior que zero"
-		}
-	}
+	v, msg := validarExercicio(p)
 	if msg != "" {
 		jsonhttp.Erro(w, http.StatusBadRequest, msg)
 		return
 	}
 
 	id, err := s.q.CriarExercicio(r.Context(), db.CriarExercicioParams{
-		UserID: uid, Name: nome.String, MuscleGroup: grupo, Equipment: equip,
-		LoadUnit: p.UnidadeCarga, RepsUnit: p.UnidadeReps, LoadStepKg: incremento, PerSide: p.PorLado,
+		UserID: uid, Name: v.nome, MuscleGroup: v.grupo, Equipment: v.equipamento,
+		LoadUnit: v.unidadeCarga, RepsUnit: v.unidadeReps, LoadStepKg: v.incremento, PerSide: v.porLado,
 	})
 	if violouUnico(err) {
 		jsonhttp.Erro(w, http.StatusConflict, "já existe um exercício com esse nome")
@@ -142,9 +112,9 @@ func (s *Servico) criarExercicio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonhttp.Escrever(w, http.StatusCreated, map[string]any{"exercicio": Exercicio{
-		ID: id, Nome: nome.String, Grupo: texto(grupo), Equipamento: texto(equip),
-		UnidadeCarga: p.UnidadeCarga, UnidadeReps: p.UnidadeReps, IncrementoKg: decimal(incremento),
-		PorLado: p.PorLado,
+		ID: id, Nome: v.nome, Grupo: texto(v.grupo), Equipamento: texto(v.equipamento),
+		UnidadeCarga: v.unidadeCarga, UnidadeReps: v.unidadeReps, IncrementoKg: decimal(v.incremento),
+		PorLado: v.porLado,
 	}})
 }
 

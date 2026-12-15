@@ -6,6 +6,7 @@
 
 | Data | Decisão | Por quê | Custo aceito |
 |---|---|---|---|
+| 15/12/2026 | Importação de plano e histórico por arquivo JSON enviado na tela de Ajustes, não por comando no servidor | Não exige acesso ao servidor, e o `user_id` sai da sessão como em toda rota. O arquivo real (dado pessoal) nunca passa pelo Git | Uma rota a mais para proteger; arquivo limitado a 1 MB |
 | 15/12/2026 | Domínio definitivo `nexus.joaomendes.dev.br`, com RP ID das passkeys igual ao subdomínio (não `joaomendes.dev.br`) | Segue o padrão dos outros apps. RP ID no subdomínio impede que outro site do mesmo domínio (anideck, portfólio) peça a passkey do NexusOS | Trocar de subdomínio exige recadastrar as passkeys (os códigos de recuperação cobrem a troca) |
 | 15/12/2026 | Treino ao vivo: um treino aberto por usuário (índice único no banco), toda rota devolve o estado inteiro do treino | "O treino atual" nunca é ambíguo e dois toques em "Começar" não abrem duas sessões. Estado inteiro: a tela nunca fica com meia informação | Respostas um pouco maiores; treinar duas sessões em paralelo é impossível (não é caso real) |
 | 15/12/2026 | POST, PUT e PATCH da API só aceitam `Content-Type: application/json` | O cookie `SameSite=Lax` barra outros sites, mas não outro subdomínio do mesmo domínio; JSON exige permissão de CORS, que o servidor não dá | O cliente sempre manda o cabeçalho, mesmo sem corpo |

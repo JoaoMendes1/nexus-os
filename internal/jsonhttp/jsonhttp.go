@@ -40,12 +40,24 @@ func ErroInterno(w http.ResponseWriter, onde string, err error) {
 // cliente ("carga" em vez de "carga_kg") vira 400, em vez de gravar "não informado" calado.
 // Em caso de erro, já respondeu 400 e devolve false.
 func Ler(w http.ResponseWriter, r *http.Request, destino any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, LimitePadrao))
+	return LerAte(w, r, destino, LimitePadrao)
+}
+
+// LerAte é o Ler com outro limite de tamanho, para a rota que recebe arquivo (importação).
+func LerAte(w http.ResponseWriter, r *http.Request, destino any, limite int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limite))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(destino); err != nil {
 		msg := "pedido mal preenchido"
-		if errors.Is(err, io.EOF) {
+		var grande *http.MaxBytesError
+		switch {
+		case errors.Is(err, io.EOF):
 			msg = "pedido vazio"
+		case errors.As(err, &grande):
+			msg = "pedido grande demais"
+		default:
+			// Diz onde está o erro (campo desconhecido, tipo errado): ajuda a consertar o arquivo.
+			msg += ": " + err.Error()
 		}
 		Erro(w, http.StatusBadRequest, msg)
 		return false
