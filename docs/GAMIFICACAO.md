@@ -1,4 +1,4 @@
-# 🎮 GAMIFICACAO.md — Overworld
+# 🎮 GAMIFICACAO.md — NexusOS
 
 > Como evento vira XP. Os valores abaixo são o ponto de partida e ficam em configuração, não
 > no código.

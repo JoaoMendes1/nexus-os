@@ -1,4 +1,4 @@
-# 🗺️ Roadmap do Overworld
+# 🗺️ Roadmap do NexusOS
 
 Este documento mapeia a evolução do projeto: o que já está de pé, o que está em andamento
 e o que vem depois.

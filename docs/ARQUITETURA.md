@@ -1,4 +1,4 @@
-# 🏗️ ARQUITETURA.md — como o Overworld funciona
+# 🏗️ ARQUITETURA.md — como o NexusOS funciona
 
 > Como o sistema funciona **hoje**, por dentro. Mudou o funcionamento, muda este arquivo no
 > mesmo commit. O porquê de cada escolha está no [`DECISIONS.md`](DECISIONS.md).

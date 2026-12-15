@@ -1,8 +1,8 @@
-# Overworld
+# NexusOS
 
 App pessoal gamificado que reúne a vida inteira num lugar só: treino, tarefas, finanças,
 estudos e viagens. Cada área é um atributo de RPG e tudo rende XP, níveis e conquistas. O
-primeiro módulo é a academia. "Overworld" é um nome provisório.
+primeiro módulo é a academia.
 
 🌐 **No ar:** ainda não. Uso privado, só pela rede do dono, até estar pronto.
 

@@ -1,4 +1,4 @@
-# 🖥️ PAGES.md — telas do Overworld
+# 🖥️ PAGES.md — telas do NexusOS
 
 > Complementa o [`ROADMAP.md`](ROADMAP.md): o roadmap acompanha por fase, este arquivo
 > acompanha por tela. Atualizar sempre que uma tela ganhar protótipo novo ou for

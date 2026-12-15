@@ -1,4 +1,4 @@
-# 🧭 DECISIONS.md — decisões do Overworld
+# 🧭 DECISIONS.md — decisões do NexusOS
 
 > Escolhas estruturais (arquitetura, framework, banco, autenticação, hospedagem, deploy),
 > com o porquê e o custo aceito. O escopo fica no [`ROADMAP.md`](ROADMAP.md). Uma linha por
@@ -11,7 +11,7 @@
 | 15/12/2026 | PostgreSQL 18 (não o 19) e Go 1.27 | Go: versão atual. Postgres: o 19 saiu há pouco e ainda está no 19.0; o 18 tem um ano de correções. Subir de versão maior depois é um dump e restore | Uma atualização de versão maior do banco mais à frente |
 | 15/12/2026 | Migrations aplicadas automaticamente no deploy por um `cmd/migrate`, com checksum SHA-256 de cada arquivo | Aplicação à mão é esquecida; o AniDeck passou de manual para automática pelo mesmo motivo. O checksum impede editar arquivo já aplicado | Um comando a mais para manter e testar; migration com erro barra o deploy |
 | 15/12/2026 | Acesso ao banco com `pgx` + `sqlc` | O SQL continua escrito à mão, e o `sqlc` gera as funções Go tipadas: coluna renomeada vira erro antes de rodar, não em produção | Um passo de geração (`sqlc generate`) e uma pasta de código gerado que não se edita |
-| 15/12/2026 | Nome de exibição ("Overworld") num lugar só, separado do nome técnico (`nexus-os`: repositório, pasta no servidor e container) | O nome de exibição é provisório e deve mudar; o técnico não precisa acompanhar | Dois nomes convivendo; uma constante e o manifest a lembrar |
+| 15/12/2026 | Nome do app: **NexusOS** (antes, "Overworld" provisório), escrito num lugar só (`client/src/app/nome.ts`); nome técnico `nexus-os` (repositório, pasta no servidor e container) | O nome já mudou uma vez; trocar não pode exigir busca no código | Uma constante e o manifest a lembrar |
 | 15/12/2026 | Paleta quente (papel e tinta), cada área da vida é um atributo com cor própria, XP sempre dourado | Diferencia de app de treino genérico e ensina, pela cor, de onde veio cada ponto. O protótipo inicial em azul-marinho frio foi descartado por isso | Dois conjuntos de valores (claro e escuro) para manter com contraste mínimo de 4,5:1 |
 | 15/12/2026 | Motor de gamificação único, alimentado por eventos dos módulos | Módulo novo ganha XP sem mudar o motor; regras de XP num lugar só | Uma camada de eventos a mais desde o MVP |
 | 15/12/2026 | Acesso só pelo Tailscale até o lançamento | Dados pessoais; nenhuma porta do app aberta para a internet | Só os aparelhos do dono acessam; domínio e certificado exigem cuidado com as passkeys |

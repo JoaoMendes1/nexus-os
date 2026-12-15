@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* Tokens do Overworld: ver docs/DESIGN_TOKENS.md.
+/* Tokens do NexusOS: ver docs/DESIGN_TOKENS.md.
    Regra: nenhum hex fora deste arquivo. Componente usa a classe (bg-surface, text-forca...)
    ou var(--color-...). Opacidade: color-mix(in srgb, var(--color-x) N%, transparent). */
 

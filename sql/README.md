@@ -1,4 +1,4 @@
-# 🗄️ sql/ — schema versionado do Overworld
+# 🗄️ sql/ — schema versionado do NexusOS
 
 > Todo DDL do projeto vive aqui, num arquivo numerado por ordem de aplicação. O servidor
 > **não cria tabela no boot**: quem aplica os arquivos é o `cmd/migrate`, que roda antes do

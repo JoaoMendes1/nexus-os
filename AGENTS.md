@@ -5,7 +5,7 @@
 
 ## Este repositório
 
-**Overworld** (nome provisório) é um app pessoal gamificado que centraliza a vida (treino,
+**NexusOS** é um app pessoal gamificado que centraliza a vida (treino,
 tarefas, finanças, viagens) num lugar só. O MVP é o módulo de academia.
 
 - **Endereço:** ainda não está no ar. Até o lançamento, acesso só pela rede privada
@@ -31,8 +31,8 @@ tarefas, finanças, viagens) num lugar só. O MVP é o módulo de academia.
 
 Valem só aqui. Cada uma com o motivo, para não ser quebrada sem saber o custo.
 
-- **O nome do app vive num lugar só** (constante do frontend e manifest do PWA). "Overworld"
-  é provisório; trocar o nome não pode exigir busca no código.
+- **O nome do app vive num lugar só** (`client/src/app/nome.ts`, que também gera o manifest
+  do PWA). Trocar o nome não pode exigir busca no código.
 - **Toda tabela de dado de usuário tem `user_id`,** mesmo com um usuário só. Abrir o app a
   outras pessoas não pode exigir refazer o banco.
 - **O registro guarda o que foi feito, exatamente como informado.** Nunca supor nem completar

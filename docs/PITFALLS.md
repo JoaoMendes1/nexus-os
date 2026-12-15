@@ -1,4 +1,4 @@
-# ⚠️ PITFALLS.md — armadilhas do Overworld
+# ⚠️ PITFALLS.md — armadilhas do NexusOS
 
 > Falhas silenciosas que já aconteceram neste projeto: o que não quebrou, só entregou errado
 > ou passou despercebido. Erro que quebra com mensagem clara não entra, nem falha de processo

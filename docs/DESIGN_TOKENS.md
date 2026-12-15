@@ -1,4 +1,4 @@
-# 🎨 DESIGN_TOKENS.md — Overworld
+# 🎨 DESIGN_TOKENS.md — NexusOS
 
 > Fonte única de verdade para cores, tipografia, temas e layout por tamanho de tela.
 
