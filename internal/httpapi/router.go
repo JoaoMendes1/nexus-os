@@ -38,6 +38,7 @@ type Deps struct {
 	Banco    Pinger
 	Auth     Auth
 	Academia Modulo
+	XP       Modulo
 	// DirEstatico, preenchido, faz o servidor servir o build do frontend; vazio, só a API
 	// (desenvolvimento com o Vite).
 	DirEstatico string
@@ -62,6 +63,9 @@ func NewRouter(d Deps) http.Handler {
 				r.Get("/eu", d.Auth.Eu)
 				if d.Academia != nil {
 					r.Mount("/academia", d.Academia.Rotas())
+				}
+				if d.XP != nil {
+					r.Mount("/xp", d.XP.Rotas())
 				}
 			})
 		}

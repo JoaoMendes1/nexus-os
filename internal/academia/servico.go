@@ -5,8 +5,10 @@ package academia
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -16,20 +18,28 @@ import (
 
 	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/jsonhttp"
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 // Usuario diz quem está logado. Vem do login (auth.UsuarioDoContexto); nos testes, de um
 // valor fixo. O id nunca vem do corpo, da URL ou da query.
 type Usuario func(context.Context) (pgtype.UUID, bool)
 
+// Emissor recebe os eventos da academia (o motor de XP). A academia só conta o que
+// aconteceu; quanto XP isso vale não é assunto dela.
+type Emissor interface {
+	Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo, chave string, quando time.Time, payload any) ([]xp.Credito, error)
+}
+
 type Servico struct {
 	pool    *pgxpool.Pool
 	q       *db.Queries
 	usuario Usuario
+	emissor Emissor
 }
 
-func NovoServico(pool *pgxpool.Pool, usuario Usuario) *Servico {
-	return &Servico{pool: pool, q: db.New(pool), usuario: usuario}
+func NovoServico(pool *pgxpool.Pool, usuario Usuario, emissor Emissor) *Servico {
+	return &Servico{pool: pool, q: db.New(pool), usuario: usuario, emissor: emissor}
 }
 
 // Rotas da academia, montadas em /api/academia atrás do login.
@@ -360,16 +370,90 @@ func (s *Servico) concluir(w http.ResponseWriter, r *http.Request) {
 		jsonhttp.Erro(w, http.StatusBadRequest, msg)
 		return
 	}
-	n, err := s.q.ConcluirSessaoDeTreino(r.Context(), db.ConcluirSessaoDeTreinoParams{Notes: notas, ID: sessao, UserID: uid})
+	var conclusao Conclusao
+	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
+		var err error
+		conclusao, err = s.fecharTreino(r.Context(), s.q.WithTx(tx), uid, sessao, notas)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		jsonhttp.Erro(w, http.StatusNotFound, "treino em andamento não encontrado")
+		return
+	}
 	if err != nil {
 		jsonhttp.ErroInterno(w, "concluir treino", err)
 		return
 	}
-	if n == 0 {
-		jsonhttp.Erro(w, http.StatusNotFound, "treino em andamento não encontrado")
+	estado, err := s.montarEstado(r.Context(), uid)
+	if err != nil {
+		jsonhttp.ErroInterno(w, "montar estado do treino", err)
 		return
 	}
-	s.responderEstado(w, r, uid, http.StatusOK)
+	estado.Concluido = &conclusao
+	jsonhttp.Escrever(w, http.StatusOK, estado)
+}
+
+// fecharTreino conclui o treino, procura recordes e conta o fato ao motor de XP, tudo na
+// mesma transação: ou o treino fecha com o XP dele, ou nada muda.
+func (s *Servico) fecharTreino(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessao int64, notas pgtype.Text) (Conclusao, error) {
+	c := Conclusao{Creditos: []xp.Credito{}, Recordes: []Recorde{}}
+	n, err := q.ConcluirSessaoDeTreino(ctx, db.ConcluirSessaoDeTreinoParams{Notes: notas, ID: sessao, UserID: uid})
+	if err != nil {
+		return c, err
+	}
+	if n == 0 {
+		return c, pgx.ErrNoRows
+	}
+	itens, err := q.ListarExerciciosDaSessao(ctx, db.ListarExerciciosDaSessaoParams{SessionID: sessao, UserID: uid})
+	if err != nil {
+		return c, err
+	}
+	series, err := q.ListarSeriesDaSessao(ctx, db.ListarSeriesDaSessaoParams{SessionID: sessao, UserID: uid})
+	if err != nil {
+		return c, err
+	}
+	anteriores, err := q.SeriesAnterioresDosExerciciosDaSessao(ctx, db.SeriesAnterioresDosExerciciosDaSessaoParams{UserID: uid, SessionID: sessao})
+	if err != nil {
+		return c, err
+	}
+
+	exercicioDoItem := map[int64]db.ListarExerciciosDaSessaoRow{}
+	for _, it := range itens {
+		exercicioDoItem[it.ID] = it
+	}
+	// Registro exato: toda série com as reps, e com a carga quando o exercício é em kg.
+	exato := len(series) > 0
+	atuais := make([]serieComparavel, 0, len(series))
+	for _, l := range series {
+		it := exercicioDoItem[l.SessionExerciseID]
+		if !l.Reps.Valid || (it.LoadUnit == "kg" && !l.LoadKg.Valid) {
+			exato = false
+		}
+		atuais = append(atuais, serieComparavel{exercicio: it.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
+	}
+	base := make([]serieComparavel, 0, len(anteriores))
+	for _, l := range anteriores {
+		base = append(base, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
+	}
+	c.Recordes = recordes(atuais, base)
+	nomes := map[int64]string{}
+	for _, it := range itens {
+		nomes[it.ExerciseID] = it.Name
+	}
+	for i := range c.Recordes {
+		c.Recordes[i].Exercicio = nomes[c.Recordes[i].ExercicioID]
+	}
+
+	creditos, err := s.emissor.Emitir(ctx, q, uid, xp.TreinoConcluido, fmt.Sprintf("sessao:%d", sessao), time.Now(), xp.TreinoConcluidoPayload{
+		SessaoID: sessao, Series: len(series), RegistroExato: exato, Recordes: len(c.Recordes),
+	})
+	if err != nil {
+		return c, err
+	}
+	if creditos != nil {
+		c.Creditos = creditos
+	}
+	return c, nil
 }
 
 // descartar apaga um treino aberto por engano. Com alguma série registrada, recusa: aí o

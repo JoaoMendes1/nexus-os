@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { academia } from '../academia/api'
 import { useDescanso, DESCANSO_PADRAO_S } from '../academia/descanso'
 import { ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
-import { formatarHora } from '../academia/formato'
+import { formatarHora, formatarNumero } from '../academia/formato'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import { TimerDescanso } from '../academia/TimerDescanso'
 import type { Estado, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
@@ -12,6 +12,7 @@ import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
 import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
+import { nomeDoMotivo } from '../xp/tipos'
 
 export function Treino() {
   const [estado, setEstado] = useState<Estado | null>(null)
@@ -69,6 +70,7 @@ function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boo
     <>
       <CabecalhoPagina titulo="Treino" subtitulo={proximo ? `Plano: ${proximo.plano}` : undefined} />
       <div className="flex max-w-md flex-col gap-4">
+        {estado.concluido && <ResumoConcluido concluido={estado.concluido} />}
         {proximo ? (
           <Cartao titulo="Próximo da sequência">
             <p className="mb-4 font-display text-3xl font-bold">{proximo.nome}</p>
@@ -343,5 +345,43 @@ function Concluir({
         </>
       )}
     </div>
+  )
+}
+
+// O que o treino que acabou de terminar rendeu. Segundo treino do dia: sem XP, e a tela diz.
+function ResumoConcluido({ concluido }: { concluido: NonNullable<Estado['concluido']> }) {
+  const total = concluido.creditos.reduce((s, c) => s + c.xp, 0)
+  return (
+    <section role="status" aria-label="Treino concluído" className="rounded-2xl border border-xp bg-surface p-5">
+      <p className="font-display text-lg font-semibold">Treino concluído</p>
+      {total > 0 ? (
+        <>
+          <p className="numero mt-1 text-3xl font-bold text-xp">+{total} XP</p>
+          <ul className="mt-2 text-sm text-text-muted">
+            {concluido.creditos.map((c, i) => (
+              <li key={i}>
+                {nomeDoMotivo(c.motivo)}: <span className="numero">+{c.xp}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-text-muted">
+          Já houve um treino hoje: este fica registrado, sem XP. O XP premia constância, não volume.
+        </p>
+      )}
+      {concluido.recordes.length > 0 && (
+        <div className="mt-3">
+          <p className="text-sm font-semibold">Recordes pessoais</p>
+          <ul className="text-sm">
+            {concluido.recordes.map((r) => (
+              <li key={r.exercicio_id}>
+                {r.exercicio}: <span className="numero">{r.carga_kg !== null ? `${formatarNumero(r.carga_kg)} kg × ${r.reps}` : `${r.reps} reps`}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   )
 }

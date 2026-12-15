@@ -130,6 +130,16 @@ nunca altera o histórico.
 - **Timer de descanso:** só no navegador. Guarda o horário de término no `localStorage`, então
   sobrevive a tela bloqueada e recarga. Usa o descanso do plano (`rest_seconds`) ou 90 s.
 
+## XP
+
+- `internal/xp` é o motor. As regras vêm de `regras.json`, embutido no binário.
+- Concluir um treino roda, numa transação só: fechar a sessão, calcular recordes, gravar o
+  evento em `events` e os créditos em `xp_ledger`. Se algo falha, nada fica pela metade.
+- O motor recebe o evento e decide o XP; o módulo da academia não sabe valores. Assim, os
+  próximos módulos (tarefas, finanças) só precisam emitir eventos.
+- O nível não é guardado: sai da soma do `xp_ledger`, então mudar a curva não exige migração.
+- Detalhes das regras: `docs/GAMIFICACAO.md`.
+
 ## Importação
 
 Traz catálogo, plano e histórico de um arquivo JSON, enviado em **Ajustes** (formato em
@@ -173,8 +183,9 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | POST | `/api/academia/sessoes/{id}/series` | Sessão | Registra série: `201` |
 | PUT | `/api/academia/series/{id}` | Sessão | Corrige série do treino aberto |
 | DELETE | `/api/academia/series/{id}` | Sessão | Apaga a última série do exercício; outra: `409` |
-| POST | `/api/academia/sessoes/{id}/concluir` | Sessão | Conclui, com notas opcionais |
+| POST | `/api/academia/sessoes/{id}/concluir` | Sessão | Conclui, com notas opcionais; a resposta traz `concluido` com o XP e os recordes |
 | DELETE | `/api/academia/sessoes/{id}` | Sessão | Descarta treino sem série; com série: `409` |
+| GET | `/api/xp` | Sessão | Nível geral, os 5 atributos e os últimos 20 créditos |
 | GET | `/api/*` inexistente | — | `404` em JSON, nunca a página do app |
 | GET | `/*` | Nenhuma | Build do frontend (só com `STATIC_DIR`); a tela pede login antes de qualquer dado |
 | POST/PUT/PATCH | `/api/*` sem `Content-Type: application/json` | — | `415`: barra formulário de outro site (CSRF) |

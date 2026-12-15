@@ -175,3 +175,17 @@ WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM set_logs sl
                    JOIN session_exercises se ON se.id = sl.session_exercise_id
                    WHERE se.session_id = ws.id);
+
+-- Séries anteriores (de treinos concluídos, importados ou não) dos exercícios deste treino:
+-- base para dizer se houve recorde pessoal.
+-- name: SeriesAnterioresDosExerciciosDaSessao :many
+SELECT se.exercise_id, sl.load_kg, sl.reps
+FROM set_logs sl
+JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE sl.user_id = @user_id AND ws.id <> @session_id AND ws.finished_at IS NOT NULL
+  AND se.exercise_id IN (SELECT s2.exercise_id FROM session_exercises s2
+                          WHERE s2.session_id = @session_id AND s2.user_id = @user_id);
+
+-- name: BuscarSessaoParaConcluir :one
+SELECT started_at FROM workout_sessions WHERE id = $1 AND user_id = $2 AND finished_at IS NULL;

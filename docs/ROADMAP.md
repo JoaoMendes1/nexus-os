@@ -64,7 +64,8 @@ Academia:
 
 Gamificação e IA:
 
-- [ ] Motor de eventos e XP, níveis geral e por atributo, conquistas da academia
+- [x] Motor de eventos e XP, níveis geral e por atributo, recorde pessoal (#7)
+- [ ] Conquistas da academia e sequência semanal
 - [ ] Servidor MCP: registrar série, consultar última vez, consultar treino do dia
 
 Publicação:

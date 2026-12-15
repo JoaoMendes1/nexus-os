@@ -122,6 +122,22 @@ func (q *Queries) BuscarSessaoAberta(ctx context.Context, userID pgtype.UUID) (B
 	return i, err
 }
 
+const buscarSessaoParaConcluir = `-- name: BuscarSessaoParaConcluir :one
+SELECT started_at FROM workout_sessions WHERE id = $1 AND user_id = $2 AND finished_at IS NULL
+`
+
+type BuscarSessaoParaConcluirParams struct {
+	ID     int64
+	UserID pgtype.UUID
+}
+
+func (q *Queries) BuscarSessaoParaConcluir(ctx context.Context, arg BuscarSessaoParaConcluirParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, buscarSessaoParaConcluir, arg.ID, arg.UserID)
+	var started_at pgtype.Timestamptz
+	err := row.Scan(&started_at)
+	return started_at, err
+}
+
 const concluirSessaoDeTreino = `-- name: ConcluirSessaoDeTreino :execrows
 UPDATE workout_sessions SET finished_at = now(), notes = $1
 WHERE id = $2 AND user_id = $3 AND finished_at IS NULL
@@ -548,6 +564,49 @@ func (q *Queries) RegistrarSerie(ctx context.Context, arg RegistrarSerieParams) 
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const seriesAnterioresDosExerciciosDaSessao = `-- name: SeriesAnterioresDosExerciciosDaSessao :many
+SELECT se.exercise_id, sl.load_kg, sl.reps
+FROM set_logs sl
+JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE sl.user_id = $1 AND ws.id <> $2 AND ws.finished_at IS NOT NULL
+  AND se.exercise_id IN (SELECT s2.exercise_id FROM session_exercises s2
+                          WHERE s2.session_id = $2 AND s2.user_id = $1)
+`
+
+type SeriesAnterioresDosExerciciosDaSessaoParams struct {
+	UserID    pgtype.UUID
+	SessionID int64
+}
+
+type SeriesAnterioresDosExerciciosDaSessaoRow struct {
+	ExerciseID int64
+	LoadKg     pgtype.Float8
+	Reps       pgtype.Int4
+}
+
+// Séries anteriores (de treinos concluídos, importados ou não) dos exercícios deste treino:
+// base para dizer se houve recorde pessoal.
+func (q *Queries) SeriesAnterioresDosExerciciosDaSessao(ctx context.Context, arg SeriesAnterioresDosExerciciosDaSessaoParams) ([]SeriesAnterioresDosExerciciosDaSessaoRow, error) {
+	rows, err := q.db.Query(ctx, seriesAnterioresDosExerciciosDaSessao, arg.UserID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SeriesAnterioresDosExerciciosDaSessaoRow{}
+	for rows.Next() {
+		var i SeriesAnterioresDosExerciciosDaSessaoRow
+		if err := rows.Scan(&i.ExerciseID, &i.LoadKg, &i.Reps); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sessaoEstaAberta = `-- name: SessaoEstaAberta :one

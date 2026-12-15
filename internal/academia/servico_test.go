@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/JoaoMendes1/nexus-os/internal/testebanco"
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 // Os testes rodam contra um PostgreSQL de verdade (TEST_DATABASE_URL, ver internal/testebanco):
@@ -29,10 +30,14 @@ type ambiente struct {
 func novoAmbiente(t *testing.T) *ambiente {
 	t.Helper()
 	pool := testebanco.Novo(t)
+	motor, err := xp.NovoMotor()
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := NovoServico(pool, func(ctx context.Context) (pgtype.UUID, bool) {
 		id, ok := ctx.Value(chaveTeste{}).(pgtype.UUID)
 		return id, ok
-	})
+	}, motor)
 	return &ambiente{t: t, pool: pool, rotas: s.Rotas()}
 }
 

@@ -88,3 +88,32 @@ it('registrar série manda o total em kg e liga o descanso do plano', async () =
   expect(screen.getByText('Série 2')).toBeInTheDocument()
   expect((screen.getByLabelText('Reps') as HTMLInputElement).value).toBe('11')
 })
+
+it('depois de concluir, mostra o XP e os recordes do treino', async () => {
+  const concluido: Estado = {
+    ...semTreino,
+    concluido: {
+      creditos: [
+        { atributo: 'forca', xp: 100, motivo: 'treino_concluido' },
+        { atributo: 'forca', xp: 50, motivo: 'recorde_pessoal' },
+      ],
+      recordes: [{ exercicio_id: 7, exercicio: 'Leg press de teste', carga_kg: 125, reps: 11, tipo: 'carga' }],
+    },
+  }
+  respostas = [comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }]), concluido]
+  render(<Treino />)
+  fireEvent.click(await screen.findByRole('button', { name: /Terminar treino/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+  const resumo = await screen.findByRole('status', { name: 'Treino concluído' })
+  expect(resumo).toHaveTextContent('+150 XP')
+  expect(resumo).toHaveTextContent('Recorde pessoal: +50')
+  expect(resumo).toHaveTextContent('Leg press de teste: 125 kg × 11')
+})
+
+it('segundo treino do dia: diz que não rende XP', async () => {
+  respostas = [comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }]), { ...semTreino, concluido: { creditos: [], recordes: [] } }]
+  render(<Treino />)
+  fireEvent.click(await screen.findByRole('button', { name: /Terminar treino/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+  expect(await screen.findByRole('status', { name: 'Treino concluído' })).toHaveTextContent('sem XP')
+})

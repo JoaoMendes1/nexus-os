@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 // Tipos das respostas da API. Ponteiro nil vira null no JSON: "não informado", nunca zero.
@@ -85,6 +87,15 @@ type Estado struct {
 	Proximo *TreinoDoPlano `json:"proximo"`
 	// Treinos são todos os do plano ativo, para escolher outro que não o sugerido.
 	Treinos []TreinoDoPlano `json:"treinos"`
+	// Concluido só vem na resposta de "concluir": o que o treino rendeu.
+	Concluido *Conclusao `json:"concluido,omitempty"`
+}
+
+// Conclusao resume o treino que acabou de terminar: recordes e o XP creditado (vazio no
+// segundo treino do dia, que não rende XP).
+type Conclusao struct {
+	Creditos []xp.Credito `json:"creditos"`
+	Recordes []Recorde    `json:"recordes"`
 }
 
 func texto(t pgtype.Text) *string {

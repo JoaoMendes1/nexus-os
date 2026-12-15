@@ -1,0 +1,12 @@
+{
+  "_leia": "Valores do XP. Mudar aqui muda o jogo sem mexer no código (docs/GAMIFICACAO.md). Vale para o XP que vier depois da mudança; o que já foi creditado fica.",
+  "fuso": "America/Sao_Paulo",
+  "nivel": { "base": 300, "incremento": 100 },
+  "treino": {
+    "atributo": "forca",
+    "concluido": 100,
+    "registro_exato": 20,
+    "recorde_pessoal": 50,
+    "recordes_por_treino": 3
+  }
+}

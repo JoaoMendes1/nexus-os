@@ -17,6 +17,16 @@ type Credential struct {
 	LastUsedAt pgtype.Timestamptz
 }
 
+type Event struct {
+	ID         int64
+	UserID     pgtype.UUID
+	Type       string
+	SourceKey  string
+	Payload    []byte
+	OccurredAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
 type Exercise struct {
 	ID          int64
 	UserID      pgtype.UUID
@@ -112,4 +122,14 @@ type WorkoutSession struct {
 	FinishedAt    pgtype.Timestamptz
 	Imported      bool
 	Notes         pgtype.Text
+}
+
+type XpLedger struct {
+	ID        int64
+	UserID    pgtype.UUID
+	EventID   int64
+	Attribute string
+	Amount    int32
+	Reason    string
+	CreatedAt pgtype.Timestamptz
 }

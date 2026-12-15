@@ -17,6 +17,7 @@ import (
 	"github.com/JoaoMendes1/nexus-os/internal/auth"
 	"github.com/JoaoMendes1/nexus-os/internal/config"
 	"github.com/JoaoMendes1/nexus-os/internal/httpapi"
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 func main() {
@@ -56,12 +57,18 @@ func executar() error {
 		return err
 	}
 
+	motorXP, err := xp.NovoMotor()
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Banco:       pool,
 			Auth:        servicoAuth,
-			Academia:    academia.NovoServico(pool, auth.UsuarioDoContexto),
+			Academia:    academia.NovoServico(pool, auth.UsuarioDoContexto, motorXP),
+			XP:          xp.NovoServico(pool, motorXP, auth.UsuarioDoContexto),
 			DirEstatico: cfg.StaticDir,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

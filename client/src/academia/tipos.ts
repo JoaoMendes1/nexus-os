@@ -1,3 +1,5 @@
+import type { Credito } from '../xp/tipos'
+
 // Tipos das respostas de /api/academia (ver internal/academia/tipos.go). null = não informado.
 
 export type UnidadeCarga = 'kg' | 'peso_corporal'
@@ -46,10 +48,14 @@ export type SessaoAtual = {
 
 export type TreinoDoPlano = { id: number; nome: string; plano: string }
 
+export type Recorde = { exercicio_id: number; exercicio: string; carga_kg: number | null; reps: number; tipo: 'carga' | 'reps' }
+
 export type Estado = {
   sessao: SessaoAtual | null
   proximo: TreinoDoPlano | null
   treinos: TreinoDoPlano[]
+  // Só na resposta de concluir: o que o treino rendeu.
+  concluido?: { creditos: Credito[]; recordes: Recorde[] }
 }
 
 export type NovoExercicio = {
