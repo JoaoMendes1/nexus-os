@@ -1,0 +1,35 @@
+// Espelho de internal/academia/agenda.go.
+
+export type EstadoDoDia = 'feito' | 'faltou' | 'descanso' | 'previsto' | 'vazio'
+
+export type TreinoDaAgenda = {
+  id: number
+  treino: string | null // null é treino livre
+  importado: boolean
+  minutos: number | null // null quando registrado depois
+  exercicios: string[]
+  series: number
+}
+
+export type Descanso = {
+  motivo: string | null
+  automatico: boolean
+  marcado: boolean
+}
+
+export type DiaDaAgenda = {
+  data: string // AAAA-MM-DD
+  do_mes: boolean
+  hoje: boolean
+  estado: EstadoDoDia
+  treinos: TreinoDaAgenda[]
+  previsto: string | null
+  descanso: Descanso | null
+}
+
+export type Agenda = {
+  mes: string // AAAA-MM
+  hoje: string
+  dias: DiaDaAgenda[]
+  resumo: { feitos: number; faltas: number; descansos: number; previstos: number }
+}

@@ -68,7 +68,11 @@ export function RegistrarTreino() {
   const [estado, setEstado] = useState<Estado | null>(null)
   const [treinoId, setTreinoId] = useState<number | null>(() => Number(parametros.get('treino')) || null)
   const [itens, setItens] = useState<Item[]>([])
-  const [data, setData] = useState(hojeLocal())
+  // ?data=AAAA-MM-DD vem da Agenda ("registrar treino desse dia"); data futura é ignorada.
+  const [data, setData] = useState(() => {
+    const pedida = parametros.get('data') ?? ''
+    return /^\d{4}-\d{2}-\d{2}$/.test(pedida) && pedida <= hojeLocal() ? pedida : hojeLocal()
+  })
   const [notas, setNotas] = useState('')
   const [escolhendo, setEscolhendo] = useState(false)
   // Treino cujos exercícios estão na tela; diferente do escolhido enquanto carrega.

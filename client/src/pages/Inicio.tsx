@@ -1,4 +1,4 @@
-import { CalendarCheck, ClipboardList, NotebookPen, Sparkles, TrendingUp, type LucideIcon } from 'lucide-react'
+import { CalendarCheck, CalendarDays, ClipboardList, NotebookPen, Sparkles, TrendingUp, type LucideIcon } from 'lucide-react'
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { academia } from '../academia/api'
@@ -182,6 +182,10 @@ function Semana({ semana }: { semana: Estado['semana'] }) {
               .reverse()
               .join(' · ')}
       </p>
+      <Link to="/agenda" className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-xp">
+        <CalendarDays aria-hidden="true" className="size-4" />
+        Ver a agenda do mês
+      </Link>
     </Cartao>
   )
 }
