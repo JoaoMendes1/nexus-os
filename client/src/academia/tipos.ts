@@ -98,3 +98,18 @@ export type Progressao = {
   carga_kg: number | null
   reps_alvo: number
 }
+
+// Treino contado depois de feito (POST /treinos-feitos).
+export type SerieFeita = { carga_kg: number | null; reps: number | null }
+export type PedidoTreinoFeito = {
+  treino_id: number | null
+  data: string
+  notas: string
+  exercicios: { exercicio_id: number; series: SerieFeita[] }[]
+}
+export type TreinoFeito = {
+  sessao_id: number
+  data: string
+  series: number
+  concluido: { creditos: Credito[]; recordes: Recorde[] }
+}

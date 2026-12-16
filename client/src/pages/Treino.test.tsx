@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Estado, Serie } from '../academia/tipos'
 import { Treino } from './Treino'
@@ -67,7 +68,11 @@ beforeEach(() => {
 
 it('sem treino aberto, mostra o recomendado com o porquê e começa por ele', async () => {
   respostas = [semTreino, comTreino([])]
-  render(<Treino />)
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
   expect(await screen.findByText('Faz 5 dias que você não treina pernas.')).toBeInTheDocument()
   expect(screen.getByText(/3 séries de 10 a 12 · 60 kg de cada lado \(120 kg no total\)/)).toBeInTheDocument()
   fireEvent.click((await screen.findAllByRole('button', { name: /Começar treino de pernas/ }))[0])
@@ -81,7 +86,11 @@ it('sem treino aberto, mostra o recomendado com o porquê e começa por ele', as
 
 it('registrar série manda o total em kg e liga o descanso do plano', async () => {
   respostas = [comTreino([]), comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: 2 }])]
-  render(<Treino />)
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
   await screen.findByRole('heading', { name: 'Leg press de teste' })
 
   // Sugestão: carga do plano, por lado (60). Sobe um passo (5) e informa as reps.
@@ -107,7 +116,11 @@ it('registrar série manda o total em kg e liga o descanso do plano', async () =
 
 it('treino sem série se cancela num toque', async () => {
   respostas = [comTreino([]), semTreino]
-  render(<Treino />)
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
   fireEvent.click(await screen.findByRole('button', { name: 'Cancelar treino' }))
   await waitFor(() => expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3', metodo: 'DELETE', corpo: undefined }))
   expect((await screen.findAllByRole('button', { name: /Começar treino de pernas/ })).length).toBeGreaterThan(0)
@@ -115,7 +128,11 @@ it('treino sem série se cancela num toque', async () => {
 
 it('com série, o atalho de cancelar some', async () => {
   respostas = [comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }])]
-  render(<Treino />)
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
   await screen.findByRole('heading', { name: 'Leg press de teste' })
   expect(screen.queryByRole('button', { name: 'Cancelar treino' })).not.toBeInTheDocument()
 })
@@ -124,7 +141,11 @@ it('progressão dupla sugere a carga nova e diz por quê', async () => {
   const estado = comTreino([])
   estado.sessao!.exercicios[0].progressao = { acao: 'subir', carga_anterior_kg: 120, carga_kg: 125, reps_alvo: 10 }
   respostas = [estado]
-  render(<Treino />)
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
   await screen.findByRole('heading', { name: 'Leg press de teste' })
   expect((screen.getByLabelText('Peso de cada lado (kg)') as HTMLInputElement).value).toBe('62,5')
   expect(screen.getAllByText(/você fez o máximo em todas as séries/).length).toBeGreaterThan(0)
@@ -143,7 +164,11 @@ it('depois de concluir, mostra o XP e os recordes do treino', async () => {
     },
   }
   respostas = [comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }]), concluido]
-  render(<Treino />)
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
   fireEvent.click((await screen.findAllByRole('button', { name: /Terminar treino/ }))[0])
   fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
   const resumo = await screen.findByRole('status', { name: 'Treino concluído' })
@@ -154,7 +179,11 @@ it('depois de concluir, mostra o XP e os recordes do treino', async () => {
 
 it('segundo treino do dia: diz que não rende XP', async () => {
   respostas = [comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }]), { ...semTreino, concluido: { creditos: [], recordes: [] } }]
-  render(<Treino />)
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
   fireEvent.click((await screen.findAllByRole('button', { name: /Terminar treino/ }))[0])
   fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
   expect(await screen.findByRole('status', { name: 'Treino concluído' })).toHaveTextContent('sem XP')

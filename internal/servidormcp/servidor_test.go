@@ -132,7 +132,7 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	s := a.conectar(token)
 
 	lista, err := s.ListTools(context.Background(), nil)
-	if err != nil || len(lista.Tools) != 4 {
+	if err != nil || len(lista.Tools) != 6 {
 		t.Fatalf("ferramentas: %v %+v", err, lista)
 	}
 
@@ -170,10 +170,27 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 		t.Fatalf("última vez (treino aberto não conta): %s", txt)
 	}
 
+	// Treino inteiro contado depois: entra concluído, mesmo com o treino ao vivo aberto.
+	if txt, erro := chamar(t, s, "listar_exercicios", nil); erro || !strings.Contains(txt, "Remada de teste") {
+		t.Fatalf("listar exercícios: %s", txt)
+	}
+	feito := map[string]any{"treino": "treino a", "exercicios": []map[string]any{
+		{"exercicio": "supino", "series": []map[string]any{{"carga_por_lado_kg": 20, "reps": 10}, {"carga_por_lado_kg": 20, "reps": 9}}},
+		{"exercicio": "remada", "series": []map[string]any{{"reps": 8}}},
+	}}
+	if txt, erro := chamar(t, s, "registrar_treino_feito", feito); erro || !strings.Contains(txt, `"series":3`) {
+		t.Fatalf("registrar treino feito: %s", txt)
+	}
+	var concluidos int
+	a.pool.QueryRow(context.Background(), "SELECT count(*) FROM workout_sessions WHERE finished_at IS NOT NULL AND plan_workout_id IS NOT NULL").Scan(&concluidos)
+	if concluidos != 1 {
+		t.Fatalf("treinos concluídos: %d", concluidos)
+	}
+
 	// Toda chamada fica registrada, com sucesso ou erro.
 	var total, comErro int
 	a.pool.QueryRow(context.Background(), "SELECT count(*), count(*) FILTER (WHERE NOT ok) FROM mcp_actions").Scan(&total, &comErro)
-	if total != 8 || comErro != 3 {
+	if total != 10 || comErro != 3 {
 		t.Fatalf("registro de ações: %d, %d com erro", total, comErro)
 	}
 }

@@ -178,3 +178,9 @@ WHERE sl.user_id = @user_id AND ws.id <> @session_id AND ws.finished_at IS NOT N
 
 -- name: BuscarSessaoParaConcluir :one
 SELECT started_at FROM workout_sessions WHERE id = $1 AND user_id = $2 AND finished_at IS NULL;
+
+-- Treino registrado depois de feito (#15): já nasce concluído, na hora informada.
+-- name: CriarSessaoConcluida :one
+INSERT INTO workout_sessions (user_id, plan_workout_id, started_at, finished_at, notes)
+VALUES (@user_id, sqlc.narg(plan_workout_id), @quando, @quando, sqlc.narg(notes))
+RETURNING id;

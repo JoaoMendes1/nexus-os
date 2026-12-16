@@ -1,4 +1,4 @@
-import { CalendarCheck, ClipboardList, Sparkles, TrendingUp, type LucideIcon } from 'lucide-react'
+import { CalendarCheck, ClipboardList, NotebookPen, Sparkles, TrendingUp, type LucideIcon } from 'lucide-react'
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { academia } from '../academia/api'
@@ -55,9 +55,10 @@ export function Inicio() {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         {estado ? <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void comecar(id)} /> : <Cartao>Carregando…</Cartao>}
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-3 gap-2 lg:grid-cols-1 lg:gap-3">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-3">
             <Atalho para="/progresso" Icone={TrendingUp} titulo="Meu progresso" texto="Recordes e evolução" />
             <Atalho para="/planos" Icone={ClipboardList} titulo="Meu plano" texto="Treinos e prioridades" />
+            <Atalho para="/treino/registrar" Icone={NotebookPen} titulo="Registrar treino feito" texto="Tudo de uma vez" />
             <Atalho para="/ajustes#claude" Icone={Sparkles} titulo="Falar com o Claude" texto="Registrar por conversa" />
           </div>
           {estado && <Semana semana={estado.semana} />}

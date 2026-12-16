@@ -61,6 +61,8 @@ func (s *Servico) Rotas() http.Handler {
 	r.Post("/plano-exercicios/{item}/mover", s.moverNoPlano)
 
 	r.Get("/treino-atual", s.treinoAtual)
+	r.Get("/treinos-feitos/modelo", s.modeloDoTreino)
+	r.Post("/treinos-feitos", s.registrarTreinoFeito)
 	r.Post("/sessoes", s.comecar)
 	r.Post("/sessoes/{sessao}/exercicios", s.adicionarExercicio)
 	r.Post("/sessoes/{sessao}/exercicios/{exercicio}/trocar", s.trocarExercicio)
@@ -79,10 +81,19 @@ func (s *Servico) listarExercicios(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	linhas, err := s.q.ListarExercicios(r.Context(), uid)
+	lista, err := s.Exercicios(r.Context(), uid)
 	if err != nil {
 		jsonhttp.ErroInterno(w, "listar exercícios", err)
 		return
+	}
+	jsonhttp.Escrever(w, http.StatusOK, map[string]any{"exercicios": lista})
+}
+
+// Exercicios é o catálogo do usuário, em ordem de nome.
+func (s *Servico) Exercicios(ctx context.Context, uid pgtype.UUID) ([]Exercicio, error) {
+	linhas, err := s.q.ListarExercicios(ctx, uid)
+	if err != nil {
+		return nil, err
 	}
 	lista := make([]Exercicio, 0, len(linhas))
 	for _, l := range linhas {
@@ -92,7 +103,7 @@ func (s *Servico) listarExercicios(w http.ResponseWriter, r *http.Request) {
 			PorLado: l.PerSide,
 		})
 	}
-	jsonhttp.Escrever(w, http.StatusOK, map[string]any{"exercicios": lista})
+	return lista, nil
 }
 
 type pedidoExercicio struct {
@@ -351,6 +362,13 @@ func (s *Servico) fecharTreino(ctx context.Context, q *db.Queries, uid pgtype.UU
 	if n == 0 {
 		return c, pgx.ErrNoRows
 	}
+	return s.contabilizar(ctx, q, uid, sessao, time.Now())
+}
+
+// contabilizar procura os recordes de um treino já concluído e conta o fato ao motor de XP,
+// com a hora do treino (quando): um treino registrado depois rende no dia em que foi feito.
+func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessao int64, quando time.Time) (Conclusao, error) {
+	c := Conclusao{Creditos: []xp.Credito{}, Recordes: []Recorde{}}
 	itens, err := q.ListarExerciciosDaSessao(ctx, db.ListarExerciciosDaSessaoParams{SessionID: sessao, UserID: uid})
 	if err != nil {
 		return c, err
@@ -391,7 +409,7 @@ func (s *Servico) fecharTreino(ctx context.Context, q *db.Queries, uid pgtype.UU
 		c.Recordes[i].Exercicio = nomes[c.Recordes[i].ExercicioID]
 	}
 
-	creditos, err := s.emissor.Emitir(ctx, q, uid, xp.TreinoConcluido, fmt.Sprintf("sessao:%d", sessao), time.Now(), xp.TreinoConcluidoPayload{
+	creditos, err := s.emissor.Emitir(ctx, q, uid, xp.TreinoConcluido, fmt.Sprintf("sessao:%d", sessao), quando, xp.TreinoConcluidoPayload{
 		SessaoID: sessao, Series: len(series), RegistroExato: exato, Recordes: len(c.Recordes),
 	})
 	if err != nil {

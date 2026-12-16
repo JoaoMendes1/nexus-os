@@ -69,6 +69,7 @@ export function TreinoDoDia({
           className="hidden xl:flex xl:w-72"
           titulo={titulo}
           ocupado={ocupado}
+          treinoId={rec.treino.id}
           aoComecar={() => aoComecar(rec.treino.id)}
           aoEscolher={() => setEscolhendo((v) => !v)}
         />
@@ -88,6 +89,7 @@ export function TreinoDoDia({
       <BotoesComecar
         className="mt-4 flex xl:hidden"
         titulo={titulo}
+        treinoId={rec.treino.id}
         ocupado={ocupado}
         aoComecar={() => aoComecar(rec.treino.id)}
         aoEscolher={() => setEscolhendo((v) => !v)}
@@ -116,12 +118,14 @@ export function TreinoDoDia({
 function BotoesComecar({
   className,
   titulo,
+  treinoId,
   ocupado,
   aoComecar,
   aoEscolher,
 }: {
   className: string
   titulo: string
+  treinoId: number
   ocupado: boolean
   aoComecar: () => void
   aoEscolher: () => void
@@ -132,9 +136,14 @@ function BotoesComecar({
         <Play aria-hidden="true" className="size-5" />
         Começar {titulo.toLowerCase()}
       </button>
-      <button type="button" className="py-1 text-sm text-text-muted hover:text-text" onClick={aoEscolher}>
-        Prefiro outro treino
-      </button>
+      <div className="flex justify-center gap-4 text-sm text-text-muted">
+        <button type="button" className="py-1 hover:text-text" onClick={aoEscolher}>
+          Prefiro outro treino
+        </button>
+        <Link to={`/treino/registrar?treino=${treinoId}`} className="py-1 hover:text-text">
+          Já treinei, só anotar
+        </Link>
+      </div>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { api } from '../api/cliente'
-import type { Estado, Exercicio, NovoExercicio, ValoresSerie } from './tipos'
+import type { Estado, Exercicio, ItemDoDia, NovoExercicio, PedidoTreinoFeito, TreinoFeito, ValoresSerie } from './tipos'
 
 // Toda rota do treino devolve o Estado inteiro: a tela só troca o que tem pelo que chegou.
 const base = '/api/academia'
@@ -30,4 +30,9 @@ export const academia = {
   concluir: (sessao: number, notas: string) =>
     api<Estado>(`${base}/sessoes/${sessao}/concluir`, { metodo: 'POST', corpo: { notas } }),
   descartar: (sessao: number) => api<Estado>(`${base}/sessoes/${sessao}`, { metodo: 'DELETE' }),
+
+  modeloDoTreino: (treino: number) =>
+    api<{ exercicios: ItemDoDia[] }>(`${base}/treinos-feitos/modelo?treino=${treino}`).then((r) => r.exercicios),
+  registrarFeito: (pedido: PedidoTreinoFeito) =>
+    api<TreinoFeito>(`${base}/treinos-feitos`, { metodo: 'POST', corpo: pedido }),
 }

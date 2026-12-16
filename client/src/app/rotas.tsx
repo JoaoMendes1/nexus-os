@@ -4,6 +4,7 @@ import { Ajustes } from '../pages/Ajustes'
 import { Inicio } from '../pages/Inicio'
 import { Planos } from '../pages/Planos'
 import { Progresso } from '../pages/Progresso'
+import { RegistrarTreino } from '../pages/RegistrarTreino'
 import { Treino } from '../pages/Treino'
 
 // Rotas do app. Toda rota nova também entra no NAVEGACAO (app/navegacao.ts) se tiver lugar no menu.
@@ -13,6 +14,7 @@ export const ROTAS: RouteObject[] = [
     children: [
       { path: '/', element: <Inicio /> },
       { path: '/treino', element: <Treino /> },
+      { path: '/treino/registrar', element: <RegistrarTreino /> },
       { path: '/progresso', element: <Progresso /> },
       { path: '/progresso/:exercicio', element: <Progresso /> },
       { path: '/planos', element: <Planos /> },

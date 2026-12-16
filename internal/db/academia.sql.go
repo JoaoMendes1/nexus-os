@@ -216,6 +216,32 @@ func (q *Queries) CriarExercicio(ctx context.Context, arg CriarExercicioParams) 
 	return id, err
 }
 
+const criarSessaoConcluida = `-- name: CriarSessaoConcluida :one
+INSERT INTO workout_sessions (user_id, plan_workout_id, started_at, finished_at, notes)
+VALUES ($1, $2, $3, $3, $4)
+RETURNING id
+`
+
+type CriarSessaoConcluidaParams struct {
+	UserID        pgtype.UUID
+	PlanWorkoutID pgtype.Int8
+	Quando        pgtype.Timestamptz
+	Notes         pgtype.Text
+}
+
+// Treino registrado depois de feito (#15): já nasce concluído, na hora informada.
+func (q *Queries) CriarSessaoConcluida(ctx context.Context, arg CriarSessaoConcluidaParams) (int64, error) {
+	row := q.db.QueryRow(ctx, criarSessaoConcluida,
+		arg.UserID,
+		arg.PlanWorkoutID,
+		arg.Quando,
+		arg.Notes,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const criarSessaoDeTreino = `-- name: CriarSessaoDeTreino :one
 
 INSERT INTO workout_sessions (user_id, plan_workout_id, started_at)

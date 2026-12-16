@@ -234,6 +234,8 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | DELETE | `/api/academia/series/{id}` | Sessão | Apaga a última série do exercício; outra: `409` |
 | POST | `/api/academia/sessoes/{id}/concluir` | Sessão | Conclui, com notas opcionais; a resposta traz `concluido` com o XP e os recordes |
 | DELETE | `/api/academia/sessoes/{id}` | Sessão | Descarta treino sem série; com série: `409` |
+| GET | `/api/academia/treinos-feitos/modelo?treino={id}` | Sessão | Exercícios do treino do plano com a meta, a última vez e a progressão, para preencher a tela de registro |
+| POST | `/api/academia/treinos-feitos` | Sessão | Treino já feito, contado depois: `{treino_id, data, notas, exercicios: [{exercicio_id, series}]}`. Nasce concluído (hoje: agora; outro dia: meio-dia dele, no fuso do usuário), numa transação só, com recordes e XP no dia do treino: `201`. Data futura: `400`. Pode coexistir com um treino aberto |
 | GET | `/api/mcp` | Sessão | Tokens válidos do MCP e as últimas 20 ações |
 | POST | `/api/mcp/tokens` | Sessão | `{nome, escopos}`: `201` com o token, mostrado só nessa resposta |
 | DELETE | `/api/mcp/tokens/{id}` | Sessão | Revoga: `204`; de outra pessoa ou já revogado: `404` |
@@ -250,8 +252,12 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
   o Claude, não o navegador), Streamable HTTP sem estado.
 - **Mesmas regras do app:** as ferramentas chamam as funções do pacote `academia`
   (`dominio.go`), as mesmas que a API usa. Nenhuma regra de treino mora no MCP.
-- **Ferramentas:** `treino_do_dia` e `ultima_vez` (escopo `ler`); `comecar_treino` e
-  `registrar_serie` (escopo `registrar`). Concluir o treino fica no app, onde o XP aparece.
+- **Ferramentas:** `treino_do_dia`, `ultima_vez` e `listar_exercicios` (escopo `ler`);
+  `comecar_treino`, `registrar_serie` e `registrar_treino_feito` (escopo `registrar`).
+  `registrar_treino_feito` grava o treino inteiro contado depois, pela mesma regra da rota
+  `POST /api/academia/treinos-feitos`; a descrição manda o Claude mostrar as séries e pedir
+  confirmação antes, e nunca inventar carga ou reps. Concluir o treino ao vivo fica no app,
+  onde o XP aparece.
 - **Nome em vez de id:** o Claude diz "supino"; o servidor acha o exercício sem ligar para
   maiúsculas e acentos, e nome parcial vale quando só um combina. Ambíguo volta como erro com
   a lista, para o Claude perguntar. Exercício fora do treino entra no fim, como no app.
