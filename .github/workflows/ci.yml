@@ -38,7 +38,11 @@ jobs:
       - name: Formatação
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: Código do sqlc em dia com o sql/
-        run: docker run --rm -v "$PWD:/src" -w /src sqlc/sqlc:1.31.1 diff
+        # Binário oficial da release no GitHub (o Docker Hub dá 429 nos runners). Mesma versão
+        # da imagem sqlc/sqlc:1.31.1 que se usa localmente.
+        run: |
+          curl -fsSL https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_amd64.tar.gz | tar xz -C /tmp sqlc
+          /tmp/sqlc diff
       - run: go vet ./...
       # -p 1: os pacotes que usam o banco de teste rodam um de cada vez (internal/testebanco).
       - run: go test -p 1 ./...
