@@ -8,8 +8,7 @@
 **NexusOS** é um app pessoal gamificado que centraliza a vida (treino,
 tarefas, finanças, viagens) num lugar só. O MVP é o módulo de academia.
 
-- **Endereço:** ainda não está no ar. Até o lançamento, acesso só pela rede privada
-  (Tailscale), sem bloco no proxy público.
+- **Endereço:** `nexus.joaomendes.dev.br`, no ar desde 16/12/2026. Push na `main` publica.
 - **Stack:** Go com chi · PostgreSQL em container · React 19, TypeScript, Vite e Tailwind 4
   como PWA, servido pelo Go · servidor MCP com o SDK oficial em Go.
 - **Documentação em `docs/`.** Na raiz ficam só este `AGENTS.md`, que as ferramentas de IA
@@ -25,9 +24,10 @@ tarefas, finanças, viagens) num lugar só. O MVP é o módulo de academia.
   produção e proxy. DNS, backup e variáveis do servidor também ficam fora daqui. Não proponha
   criar nada disso neste repositório; quando uma mudança exigir algo no servidor (serviço no
   compose, subdomínio, variável nova), indique o que precisa mudar lá.
-- **Duas formas de rodar, com a mesma imagem.** O `docker-compose.yml` deste repositório roda
-  o projeto localmente; no servidor, ele roda pelo compose do `infra`. Mudança no
-  `Dockerfile` vale para os dois lados. Detalhes no `docs/ARQUITETURA.md`.
+- **O mesmo compose roda nos dois lados.** O `docker-compose.yml` deste repositório roda o
+  projeto localmente e no servidor; lá, um `docker-compose.override.yml` (fora do Git) põe
+  domínio e rede do proxy. Mudança no compose ou no `Dockerfile` vale para os dois lados.
+  Detalhes no `docs/ARQUITETURA.md`.
 
 ## Regras deste projeto
 
