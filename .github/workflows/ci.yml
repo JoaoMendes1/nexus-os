@@ -78,8 +78,17 @@ jobs:
           persist-credentials: false
       # Construir não basta: a imagem precisa subir. Testes rodam na máquina do CI, que tem
       # coisas (como a base de fusos) que a imagem final pode não ter.
+      # O Docker Hub dá 429 nos runners do GitHub. As mesmas imagens oficiais vêm do espelho
+      # público da AWS e ganham o nome do Docker Hub; o build usa a cópia local. A VPS segue
+      # baixando do Docker Hub, sem mudança no Dockerfile nem no compose.
+      - name: Imagens base pelo espelho da AWS
+        run: |
+          for img in postgres:18-alpine node:24-alpine golang:1.27-alpine alpine:3.25; do
+            docker pull -q "public.ecr.aws/docker/library/$img"
+            docker tag "public.ecr.aws/docker/library/$img" "$img"
+          done
       - name: Sobe banco, migrate e app pelo compose local
-        run: docker compose up -d --build
+        run: docker compose up -d --build --pull never
       - name: App responde /health
         run: |
           for i in $(seq 1 30); do
