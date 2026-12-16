@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -32,7 +33,10 @@ type ambiente struct {
 	t      *testing.T
 	pool   *pgxpool.Pool
 	tokens http.Handler
-	url    string
+	oauth  *OAuth
+	// base é o servidor de teste; url, o /mcp dele.
+	base string
+	url  string
 }
 
 func novoAmbiente(t *testing.T) *ambiente {
@@ -42,9 +46,14 @@ func novoAmbiente(t *testing.T) *ambiente {
 		t.Fatal(err)
 	}
 	ac := academia.NovoServico(pool, usuarioDoTeste, motor)
-	srv := httptest.NewServer(Novo(pool, ac))
+	oauth := NovoOAuth(pool, usuarioDoTeste, "https://nexus.teste")
+	r := chi.NewRouter()
+	r.Handle("/mcp", Novo(pool, ac, oauth))
+	r.Mount("/.well-known", oauth.Descoberta())
+	r.Mount("/oauth", oauth.Fluxo())
+	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
-	return &ambiente{t: t, pool: pool, tokens: NovosTokens(pool, usuarioDoTeste).Rotas(), url: srv.URL}
+	return &ambiente{t: t, pool: pool, tokens: NovosTokens(pool, usuarioDoTeste).Rotas(), oauth: oauth, base: srv.URL, url: srv.URL + "/mcp"}
 }
 
 func (a *ambiente) exec(sql string, args ...any) {

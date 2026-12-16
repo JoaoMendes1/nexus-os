@@ -8,6 +8,7 @@ import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
 import type { PreferenciaTema } from '../tema/tema'
 import { useTema } from '../tema/useTema'
+import { ConectarApp } from '../mcp/ConectarApp'
 import { TokensMCP } from '../mcp/TokensMCP'
 
 const OPCOES: { valor: PreferenciaTema; rotulo: string; Icone: LucideIcon }[] = [
@@ -96,7 +97,10 @@ export function Ajustes() {
       </div>
       <div className="mt-4">
         <Cartao titulo="Claude (MCP)" id="claude">
-          <TokensMCP />
+          <ConectarApp />
+          <div className="mt-6 border-t border-border pt-4">
+            <TokensMCP />
+          </div>
         </Cartao>
       </div>
     </>

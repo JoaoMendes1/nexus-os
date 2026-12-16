@@ -65,3 +65,14 @@ func TestLoadSemWebAuthnFalhaComOsNomes(t *testing.T) {
 		t.Fatalf("esperado erro citando as duas variáveis, veio %v", err)
 	}
 }
+
+func TestURLPublicaVemDaPrimeiraOrigem(t *testing.T) {
+	cfg, err := Load(ambiente(completo(nil)))
+	if err != nil || cfg.URLPublica != "http://localhost:8080" {
+		t.Fatalf("sem URL_PUBLICA: %q %v", cfg.URLPublica, err)
+	}
+	cfg, _ = Load(ambiente(completo(map[string]string{"URL_PUBLICA": " https://app.exemplo.com/ "})))
+	if cfg.URLPublica != "https://app.exemplo.com" {
+		t.Fatalf("com URL_PUBLICA: %q", cfg.URLPublica)
+	}
+}

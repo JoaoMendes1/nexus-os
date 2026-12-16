@@ -16,6 +16,7 @@
 | Registrar treino que já fiz | ✅ | 1 | Escolhe o treino e o dia (hoje, ontem ou outro); cada exercício com a meta, a última vez e o peso da última vez preenchido; "séries × repetições × peso" ou uma linha por série; "Não fiz" tira o exercício. Entra pelo Início ("Já treinei, só anotar") | Igual, numa coluna central |
 | Progresso | ✅ | 1 | Resumo (exercícios, quantos subiram, maior subida), lista por grupo muscular com a melhor marca por extenso; detalhe com gráfico, melhores marcas e últimos treinos | Lista e detalhe lado a lado, o primeiro já aberto |
 | Plano | ✅ | 1 | Só leitura por padrão, treinos por extenso e prioridades; "Editar plano" mostra setas, editar e remover | Treinos e prioridades à esquerda, exercícios à direita (arrastar e soltar ainda não) |
+| Conectar o Claude | ✅ | 1 | Tela de consentimento do OAuth, sem menu: quem pede, o que poderá fazer, para onde volta; Permitir ou Recusar. Aviso extra quando o retorno é do próprio computador | Igual, centralizada |
 | Ajustes | 🧱 | 1 | Tema (pronto); sugestão de carga e passkeys depois | Igual |
 
 ## Regras de texto (revisão de UX, 15/12/2026)

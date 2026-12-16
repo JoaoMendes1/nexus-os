@@ -70,6 +70,7 @@ func executar() error {
 		importarDadosIniciais(ctx, pool, servicoAcademia, servicoAuth, cfg.DadosIniciais)
 	}
 
+	oauth := servidormcp.NovoOAuth(pool, auth.UsuarioDoContexto, cfg.URLPublica)
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.NewRouter(httpapi.Deps{
@@ -78,7 +79,8 @@ func executar() error {
 			Academia:    servicoAcademia,
 			XP:          xp.NovoServico(pool, motorXP, auth.UsuarioDoContexto),
 			TokensMCP:   servidormcp.NovosTokens(pool, auth.UsuarioDoContexto),
-			MCP:         servidormcp.Novo(pool, servicoAcademia),
+			MCP:         servidormcp.Novo(pool, servicoAcademia, oauth),
+			OAuth:       oauth,
 			DirEstatico: cfg.StaticDir,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,

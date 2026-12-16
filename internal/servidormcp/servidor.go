@@ -31,9 +31,11 @@ type Servidor struct {
 	mcp      *mcp.Server
 }
 
-// Novo monta o servidor MCP. O handler devolvido vai em /mcp e exige o token no cabeçalho
-// Authorization (Bearer). Fica fora de /api: o cliente é o Claude, não o navegador.
-func Novo(pool *pgxpool.Pool, ac *academia.Servico) http.Handler {
+// Novo monta o servidor MCP. O handler devolvido vai em /mcp e exige no cabeçalho
+// Authorization (Bearer) um token de Ajustes ou um token de acesso do OAuth. Fica fora de
+// /api: o cliente é o Claude, não o navegador. Sem token, o 401 aponta os metadados do
+// OAuth, que é por onde o app do Claude começa a conexão.
+func Novo(pool *pgxpool.Pool, ac *academia.Servico, oauth *OAuth) http.Handler {
 	s := &Servidor{q: db.New(pool), academia: ac}
 	s.mcp = mcp.NewServer(&mcp.Implementation{Name: "nexus-os", Version: Versao}, &mcp.ServerOptions{
 		Instructions: "NexusOS é o app de treino do usuário. Cargas em kg. Em aparelho com carga por " +
@@ -43,8 +45,11 @@ func Novo(pool *pgxpool.Pool, ac *academia.Servico) http.Handler {
 
 	// Stateless: cada pedido vale por si, sem sessão do MCP para guardar ou sequestrar.
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s.mcp }, &mcp.StreamableHTTPOptions{Stateless: true})
-	// O token não expira sozinho: vale até ser revogado em Ajustes.
-	return auth.RequireBearerToken(s.verificar, &auth.RequireBearerTokenOptions{AllowMissingExpiration: true})(h)
+	// O token de Ajustes não expira sozinho: vale até ser revogado. O do OAuth traz a validade.
+	return auth.RequireBearerToken(s.verificar, &auth.RequireBearerTokenOptions{
+		AllowMissingExpiration: true,
+		ResourceMetadataURL:    oauth.EnderecoDosMetadados(),
+	})(h)
 }
 
 // Chaves do TokenInfo.Extra.
@@ -55,6 +60,9 @@ const (
 
 // verificar confere o token no banco. Revogado ou desconhecido é 401, sem dizer qual.
 func (s *Servidor) verificar(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	if strings.HasPrefix(token, prefixoAcesso) {
+		return verificarAcesso(ctx, s.q, token)
+	}
 	if !strings.HasPrefix(token, prefixoToken) {
 		return nil, auth.ErrInvalidToken
 	}

@@ -226,7 +226,7 @@ export function RegistrarTreino() {
                   {it.meta && it.ultima && ' · '}
                   {it.ultima && (
                     <>
-                      {dataRelativa(it.ultima.data)}: {it.ultima.series.map((s) => resumirSerie(s, it.exercicio)).join(', ')}
+                      Última vez ({dataRelativa(it.ultima.data)}): {it.ultima.series.map((s) => resumirSerie(s, it.exercicio)).join(', ')}
                     </>
                   )}
                 </p>
@@ -243,7 +243,7 @@ export function RegistrarTreino() {
                 <CampoNumero
                   rotulo={it.exercicio.unidade_reps === 'segundos' ? 'Segundos' : 'Repetições'}
                   valor={it.reps}
-                  dica={it.ultima?.series[0]?.reps != null ? `última: ${it.ultima.series[0].reps}` : undefined}
+                  dica={it.ultima?.series[0]?.reps != null ? `da última vez: ${it.ultima.series[0].reps}` : undefined}
                   aoMudar={(v) => mudar(i, { reps: v })}
                 />
                 {it.exercicio.unidade_carga === 'kg' && (
@@ -367,7 +367,6 @@ function CampoNumero({
           className={`${campo} min-w-0 text-center font-display text-xl font-bold`}
           inputMode={decimal ? 'decimal' : 'numeric'}
           value={valor}
-          placeholder={dica}
           onChange={(e) => aoMudar(e.target.value)}
           aria-label={rotulo}
         />
@@ -375,6 +374,7 @@ function CampoNumero({
           <Plus aria-hidden="true" className="size-4" />
         </button>
       </span>
+      {dica && <span className="text-xs text-text-muted">{dica}</span>}
     </div>
   )
 }

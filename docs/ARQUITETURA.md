@@ -239,7 +239,13 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/mcp` | Sessão | Tokens válidos do MCP e as últimas 20 ações |
 | POST | `/api/mcp/tokens` | Sessão | `{nome, escopos}`: `201` com o token, mostrado só nessa resposta |
 | DELETE | `/api/mcp/tokens/{id}` | Sessão | Revoga: `204`; de outra pessoa ou já revogado: `404` |
-| POST | `/mcp` | Token do MCP (`Authorization: Bearer`) | Servidor MCP; sem token válido: `401` |
+| POST | `/mcp` | Token do MCP ou do OAuth (`Authorization: Bearer`) | Servidor MCP; sem token válido: `401` com o endereço dos metadados do OAuth |
+| GET | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server` | Nenhuma | Metadados do OAuth (RFC 9728 e 8414) |
+| POST | `/oauth/registrar` | Nenhuma | Registro dinâmico do cliente (RFC 7591); só aceita o retorno do Claude |
+| GET | `/oauth/autorizar` | Nenhuma | Confere o pedido e manda para a tela `/conectar` |
+| POST | `/oauth/token` | Nenhuma (PKCE) | Troca código ou renovação por tokens; erro no formato do RFC 6749 |
+| GET | `/api/oauth/pedido` | Sessão | Quem pede e para onde volta, para a tela de consentimento |
+| POST | `/api/oauth/consentir` | Sessão | Permite (código) ou recusa (`access_denied`) e devolve o endereço de volta |
 | GET | `/api/xp` | Sessão | Nível geral, os 5 atributos e os últimos 20 créditos |
 | GET | `/api/*` inexistente | — | `404` em JSON, nunca a página do app |
 | GET | `/*` | Nenhuma | Build do frontend (só com `STATIC_DIR`); a tela pede login antes de qualquer dado |
@@ -266,8 +272,38 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
   nunca dos argumentos.
 - **Registro:** toda chamada vai para `mcp_actions` (ferramenta, argumentos, ok ou erro), e
   Ajustes mostra as últimas.
-- **Alcance:** hoje só pelo Tailscale (Claude Code no computador). Para o app do Claude no
-  celular, ver o roadmap (OAuth e rota pública restrita).
+- **Alcance:** o Claude Code usa o token de Ajustes; o app do Claude (celular, claude.ai,
+  Desktop) conecta pelo login OAuth abaixo.
+
+## Login do app do Claude (OAuth)
+
+O app do Claude não aceita colar token: ele conecta por OAuth 2.1, a partir da nuvem da
+Anthropic. O NexusOS é o próprio servidor de autorização (`internal/servidormcp/oauth.go`),
+e o login continua sendo a passkey.
+
+1. `POST /mcp` sem token responde `401` com `WWW-Authenticate: Bearer resource_metadata=...`.
+2. O Claude lê `/.well-known/oauth-protected-resource` (o recurso é `<URL_PUBLICA>/mcp`) e
+   `/.well-known/oauth-authorization-server`.
+3. Registra-se sozinho em `POST /oauth/registrar` (RFC 7591). Só são aceitos os endereços de
+   retorno do Claude: `https://claude.ai/api/mcp/auth_callback` e o loopback do Claude Code
+   (`http://localhost/callback` e `http://127.0.0.1/callback`, porta livre). Outro endereço
+   deixaria qualquer site pedir o consentimento do usuário em nome próprio. Cliente de mais
+   de um dia que nunca conectou é apagado; o teto é 100.
+4. `GET /oauth/autorizar` confere cliente, retorno, PKCE (só `S256`) e recurso, e manda o
+   navegador para a tela `/conectar` do app (pede a passkey se preciso). Cliente ou retorno
+   inválidos não redirecionam para lugar nenhum.
+5. Na tela, Permitir chama `POST /api/oauth/consentir`, que cria um código de uso único
+   (5 min, SHA-256 em `oauth_codes`) e devolve o endereço de volta ao Claude.
+6. `POST /oauth/token` (formulário): troca o código, com o `code_verifier`, por um token de
+   acesso (`nxa_`, 1 hora) e um de renovação (`nxr_`, 60 dias, trocado a cada uso). Código
+   apagado ao ler: reuso é `invalid_grant`.
+
+- **Conexão = linha de `mcp_tokens`**, com `oauth_client_id` e sem `token_hash`: aparece em
+  Ajustes, revoga-se ali, e as ações ficam no mesmo registro. Revogada, os tokens dela param
+  na hora (a conferência exige a conexão ativa).
+- **Escopos:** `ler` sempre; `registrar` quando pedido (o Claude pede os dois).
+- **Páginas do app não abrem dentro de outro site** (`X-Frame-Options: DENY`): um site que
+  embutisse a tela de consentimento poderia induzir o clique em Permitir.
 
 ## Integrações externas
 

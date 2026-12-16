@@ -69,7 +69,8 @@ export function TokensMCP() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-text-muted">
-        Deixa o Claude Code consultar o treino e registrar séries por conversa. Cada ação fica anotada abaixo.
+        Conexões e tokens: o app do Claude aparece aqui depois de conectar. Para o Claude Code no computador, crie um
+        token. Cada ação do Claude fica anotada abaixo.
       </p>
 
       {novo ? (

@@ -52,14 +52,42 @@ type McpAction struct {
 }
 
 type McpToken struct {
-	ID         int64
-	UserID     pgtype.UUID
-	Name       string
-	TokenHash  []byte
-	Scopes     []string
-	CreatedAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
+	ID            int64
+	UserID        pgtype.UUID
+	Name          string
+	TokenHash     []byte
+	Scopes        []string
+	CreatedAt     pgtype.Timestamptz
+	LastUsedAt    pgtype.Timestamptz
+	RevokedAt     pgtype.Timestamptz
+	OauthClientID pgtype.Text
+}
+
+type OauthClient struct {
+	ID           string
+	Name         string
+	RedirectUris []string
+	CreatedAt    pgtype.Timestamptz
+}
+
+type OauthCode struct {
+	CodeHash      []byte
+	UserID        pgtype.UUID
+	ClientID      string
+	RedirectUri   string
+	CodeChallenge string
+	Scopes        []string
+	ExpiresAt     pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+}
+
+type OauthToken struct {
+	TokenHash    []byte
+	UserID       pgtype.UUID
+	ConnectionID int64
+	Kind         string
+	ExpiresAt    pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
 }
 
 type PlanExercise struct {

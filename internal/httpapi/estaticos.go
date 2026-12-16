@@ -21,6 +21,10 @@ func estaticos(dir string) http.Handler {
 	servidor := http.FileServerFS(arquivos)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Nenhuma página do app abre dentro de outro site: um site que embutisse a tela
+		// "Conectar o Claude" poderia induzir o clique em "Permitir".
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		// path.Clean remove "..": o os.DirFS já recusa sair da pasta, e isto evita a tentativa.
 		nome := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 

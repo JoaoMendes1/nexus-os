@@ -33,6 +33,14 @@ type Modulo interface {
 	Rotas() http.Handler
 }
 
+// OAuth é o login do app do Claude no MCP: descoberta em /.well-known, fluxo público em
+// /oauth e a tela de consentimento em /api/oauth (atrás do login).
+type OAuth interface {
+	Descoberta() http.Handler
+	Fluxo() http.Handler
+	Consentimento() http.Handler
+}
+
 // Deps reúne as peças que o roteador liga.
 type Deps struct {
 	Banco    Pinger
@@ -42,7 +50,8 @@ type Deps struct {
 	// TokensMCP são as rotas de Ajustes que criam e revogam tokens do MCP (atrás do login).
 	TokensMCP Modulo
 	// MCP é o servidor MCP, em /mcp. Autentica pelo próprio token, não pela sessão do app.
-	MCP http.Handler
+	MCP   http.Handler
+	OAuth OAuth
 	// DirEstatico, preenchido, faz o servidor servir o build do frontend; vazio, só a API
 	// (desenvolvimento com o Vite).
 	DirEstatico string
@@ -74,6 +83,9 @@ func NewRouter(d Deps) http.Handler {
 				if d.TokensMCP != nil {
 					r.Mount("/mcp", d.TokensMCP.Rotas())
 				}
+				if d.OAuth != nil {
+					r.Mount("/oauth", d.OAuth.Consentimento())
+				}
 			})
 		}
 		// Rota de API que não existe é 404 em JSON, nunca a página do app.
@@ -84,6 +96,10 @@ func NewRouter(d Deps) http.Handler {
 
 	if d.MCP != nil {
 		r.Handle("/mcp", d.MCP)
+	}
+	if d.OAuth != nil {
+		r.Mount("/.well-known", d.OAuth.Descoberta())
+		r.Mount("/oauth", d.OAuth.Fluxo())
 	}
 
 	if d.DirEstatico != "" {

@@ -19,6 +19,9 @@ type Config struct {
 	WebAuthnOrigens []string
 	// BootstrapToken libera o cadastro da primeira passkey. Opcional: vazio, desliga.
 	BootstrapToken string
+	// URLPublica é o endereço do app na internet, sem barra no fim: emissor do OAuth e dono
+	// do /mcp. Opcional: vazia, vale a primeira origem do WebAuthn, que já é esse endereço.
+	URLPublica string
 	// DadosIniciais é um arquivo de importação (fora do Git) que entra sozinho numa conta
 	// ainda vazia. Só para o ambiente local; vazio, desliga.
 	DadosIniciais string
@@ -40,6 +43,10 @@ func Load(getenv func(string) string) (Config, error) {
 		if origem = strings.TrimSpace(origem); origem != "" {
 			cfg.WebAuthnOrigens = append(cfg.WebAuthnOrigens, origem)
 		}
+	}
+	cfg.URLPublica = strings.TrimRight(strings.TrimSpace(getenv("URL_PUBLICA")), "/")
+	if cfg.URLPublica == "" && len(cfg.WebAuthnOrigens) > 0 {
+		cfg.URLPublica = strings.TrimRight(cfg.WebAuthnOrigens[0], "/")
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
