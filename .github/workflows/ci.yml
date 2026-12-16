@@ -15,7 +15,7 @@ jobs:
     # Banco descartável para os testes que aplicam o sql/ de verdade.
     services:
       postgres:
-        image: postgres:18-alpine
+        image: public.ecr.aws/docker/library/postgres:18-alpine # espelho oficial; o Docker Hub dá 429 nos runners
         env:
           POSTGRES_PASSWORD: ci
         ports:
