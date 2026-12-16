@@ -116,8 +116,9 @@ nunca altera o histórico.
 - **Treino do dia (recomendação):** cada treino do plano ativo ganha uma nota pelos grupos
   musculares dele, pesados pelas séries do plano: dias que esses grupos estão sem treino (até
   14), bônus pelos grupos prioritários do plano (`priority_groups`) e desconto pelos grupos
-  treinados hoje ou ontem. Empate vai para o treino feito há mais tempo, depois para a ordem
-  do plano. A regra fica em `internal/academia/recomendacao.go`, testada sem banco; a
+  treinados hoje ou ontem. Quase empate (notas a até 2 pontos da melhor) vai para o treino
+  feito há mais tempo, com "nunca feito" primeiro, para o ciclo A/B se completar; depois a
+  nota, depois a ordem do plano. A regra fica em `internal/academia/recomendacao.go`, testada sem banco; a
   resposta traz o motivo em uma ou duas frases e os exercícios com meta, última vez e
   sugestão de carga, antes de o treino começar. O usuário sempre pode escolher outro.
 - **Cada série guarda a sua carga e as suas reps.** O número da série é calculado no banco.

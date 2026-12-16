@@ -21,8 +21,10 @@ import (
 //   - descanso: quantos dias, em média, esses grupos estão sem treino (até 14);
 //   - prioridade: bônus pela parte do treino que é grupo prioritário do plano;
 //   - recuperação: desconto pela parte do treino que foi treinada hoje ou ontem.
-// Empate (Legs A e Legs B têm os mesmos grupos) vai para o feito há mais tempo, e depois
-// para a ordem do plano. O usuário sempre pode escolher outro: isto é sugestão, não trava.
+// Quase empate (notas a até margemDoCiclo da melhor) vai para o treino feito há mais tempo,
+// com "nunca feito" primeiro: assim o ciclo se completa (Pull A e Pull B se alternam, em vez
+// de o A ganhar sempre por meio ponto). Depois a nota, depois a ordem do plano. O usuário
+// sempre pode escolher outro: isto é sugestão, não trava.
 
 const (
 	diasMaximos      = 14   // um grupo parado há 14 dias ou mais conta igual a "nunca"
@@ -30,6 +32,9 @@ const (
 	pesoRecuperacao  = 10.0 // dias de desconto para um treino todo de grupos de ontem
 	diasParaRetomada = 3    // a partir daqui, "você está há N dias sem treinar"
 	parteQueCansa    = 0.25 // até esta parte do treino treinada ontem, ainda "descansado"
+	// margemDoCiclo: notas a até 2 pontos (uns 2 dias de descanso) da melhor contam como
+	// quase empate. Menor que o desconto de recuperação, então nunca traz o grupo de ontem.
+	margemDoCiclo = 2.0
 )
 
 // Recomendacao é o treino do dia, o porquê e o que fazer em cada exercício.
@@ -90,19 +95,40 @@ func escolher(f fatos) int {
 	for i, c := range f.candidatos {
 		notas[i] = escolha{i, nota(f, c)}
 	}
-	sort.SliceStable(notas, func(a, b int) bool {
-		na, nb := notas[a], notas[b]
-		if math.Abs(na.nota-nb.nota) > 1e-9 {
-			return na.nota > nb.nota
+	melhor := notas[0].nota
+	for _, n := range notas[1:] {
+		melhor = max(melhor, n.nota)
+	}
+	perto := notas[:0:0]
+	for _, n := range notas {
+		if n.nota >= melhor-margemDoCiclo-1e-9 {
+			perto = append(perto, n)
 		}
+	}
+	sort.SliceStable(perto, func(a, b int) bool {
+		na, nb := perto[a], perto[b]
 		da := diasDesdeTreino(f, f.candidatos[na.indice].treino.ID)
 		db := diasDesdeTreino(f, f.candidatos[nb.indice].treino.ID)
 		if da != db {
 			return da > db
 		}
+		if math.Abs(na.nota-nb.nota) > 1e-9 {
+			return na.nota > nb.nota
+		}
 		return f.candidatos[na.indice].ordem < f.candidatos[nb.indice].ordem
 	})
-	return notas[0].indice
+	return perto[0].indice
+}
+
+// passouNaFrente diz se c foi escolhido pelo ciclo, mesmo com nota menor que a de outro.
+func passouNaFrente(f fatos, c candidato) bool {
+	minha := nota(f, c)
+	for _, o := range f.candidatos {
+		if nota(f, o) > minha+1e-9 {
+			return true
+		}
+	}
+	return false
 }
 
 func nota(f fatos, c candidato) float64 {
@@ -174,6 +200,13 @@ func motivo(f fatos, c candidato) string {
 
 	if f.sessoes[0].dia.Equal(f.hoje) {
 		frases = append(frases, "Você já treinou hoje; este é o próximo.")
+	}
+	if passouNaFrente(f, c) {
+		if feito := diasDesdeTreino(f, c.treino.ID); feito == math.MaxInt32 {
+			frases = append(frases, fmt.Sprintf("Você ainda não fez o %s.", c.treino.Nome))
+		} else {
+			frases = append(frases, fmt.Sprintf("Faz %d dias que você não faz o %s.", feito, c.treino.Nome))
+		}
 	}
 
 	dias := diasDesdeGrupo(f, principal)

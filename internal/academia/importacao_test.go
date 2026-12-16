@@ -46,10 +46,17 @@ func TestImportacaoDoExemplo(t *testing.T) {
 		t.Fatalf("resumo %+v, esperado %+v", r.Resumo, esperado)
 	}
 
-	// O plano veio ativo, com a prioridade (Abdômen), que puxa a recomendação para o B.
+	// O plano veio ativo, com a prioridade (Abdômen).
+	var planos respostaPlanos
+	a.pedir(uid, "GET", "/planos", nil, &planos)
+	if p := planos.Planos[0].Prioridades; len(p) != 1 || p[0] != "Abdômen" {
+		t.Fatalf("prioridades importadas: %v", p)
+	}
+	// A e B estão descansados e quase empatados (o bônus do Abdômen é menor que a margem do
+	// ciclo): vem o A, feito há mais tempo.
 	var e Estado
 	a.pedir(uid, "GET", "/treino-atual", nil, &e)
-	if e.Proximo == nil || e.Proximo.Nome != "Treino B" || e.Proximo.Plano != "Plano de exemplo" {
+	if e.Proximo == nil || e.Proximo.Nome != "Treino A" || e.Proximo.Plano != "Plano de exemplo" {
 		t.Fatalf("recomendado: %+v", e.Proximo)
 	}
 

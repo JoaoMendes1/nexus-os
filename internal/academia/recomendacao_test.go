@@ -134,3 +134,39 @@ func TestRecomendacaoNoEstado(t *testing.T) {
 		t.Fatalf("outra pessoa mudou prioridades: %d", st)
 	}
 }
+
+// Ciclo: Pull A tem meio ponto a mais (prioridade), mas o Pull B nunca foi feito. Sem a
+// margem, o A ganharia sempre e o B nunca apareceria. Ombros (do B) foram há 2 dias: ainda
+// descansados, então o B fica perto o bastante para fechar o ciclo.
+func TestQuaseEmpateCompletaOCiclo(t *testing.T) {
+	cs := pplDeExemplo()
+	cs[4].grupos = map[string]int32{"Costas": 10, "Ombros": 6, "Bíceps": 4}
+	f := fatos{
+		hoje:       diaDe("2026-03-17"),
+		candidatos: cs,
+		ultimoGrupo: map[string]time.Time{
+			"Costas": diaDe("2026-03-10"), "Bíceps": diaDe("2026-03-10"), "Antebraço": diaDe("2026-03-10"),
+			"Peito": diaDe("2026-03-15"), "Ombros": diaDe("2026-03-15"), "Tríceps": diaDe("2026-03-15"),
+			"Pernas": diaDe("2026-03-16"), "Panturrilha": diaDe("2026-03-16"), "Abdômen": diaDe("2026-03-16"),
+		},
+		ultimoTreino: map[int64]time.Time{2: diaDe("2026-03-10"), 1: diaDe("2026-03-15"), 3: diaDe("2026-03-16")},
+		sessoes:      []sessaoRecente{{diaDe("2026-03-16"), "Legs A"}, {diaDe("2026-03-15"), "Push A"}, {diaDe("2026-03-10"), "Pull A"}},
+		prioridades:  map[string]bool{"antebraco": true},
+	}
+	if nota(f, cs[1]) <= nota(f, cs[4]) {
+		t.Fatalf("o cenário precisa do Pull A com nota maior: A=%.2f B=%.2f", nota(f, cs[1]), nota(f, cs[4]))
+	}
+	c := f.candidatos[escolher(f)]
+	if c.treino.Nome != "Pull B" {
+		t.Fatalf("recomendou %s, esperado Pull B (nunca feito, quase empatado com o A)", c.treino.Nome)
+	}
+	if m := motivo(f, c); !strings.HasPrefix(m, "Você ainda não fez o Pull B.") {
+		t.Fatalf("motivo: %q", m)
+	}
+
+	// Longe do empate, a nota manda: com costas treinadas ontem, nem A nem B.
+	f.ultimoGrupo["Costas"] = diaDe("2026-03-16")
+	if c := f.candidatos[escolher(f)]; c.treino.Nome == "Pull B" || c.treino.Nome == "Pull A" {
+		t.Fatalf("recomendou %s com costas de ontem", c.treino.Nome)
+	}
+}
