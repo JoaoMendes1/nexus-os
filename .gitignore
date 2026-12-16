@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# Ajustes do compose que só valem no servidor (domínio, rede do proxy).
+docker-compose.override.yml
 
 # Dependências e saídas de build: são recriadas, não versionadas.
 node_modules/

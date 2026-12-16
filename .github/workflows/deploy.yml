@@ -1,7 +1,8 @@
 name: Deploy
 
 # Push na main publica (ver docs/ARQUITETURA.md, "Onde o projeto roda"). O build é feito na
-# própria VPS, como nos outros projetos; o compose de lá fica no repositório privado infra.
+# própria VPS, como no AniDeck, com o compose deste repositório; o .env e o
+# docker-compose.override.yml do servidor ficam só lá.
 on:
   push:
     branches: [main]
@@ -17,11 +18,20 @@ concurrency:
 
 jobs:
   deploy:
-    # Desligado até o servidor estar pronto: liga com a variável DEPLOY_LIGADO = true em
-    # Settings > Secrets and variables > Actions > Variables.
-    if: vars.DEPLOY_LIGADO == 'true'
     runs-on: ubuntu-latest
     steps:
+      # Sem os segredos, falha com o motivo em vez de pular calado.
+      - name: Conferir segredos
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USUARIO: ${{ secrets.VPS_USER }}
+          CHAVE: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$USUARIO" ] || [ -z "$CHAVE" ]; then
+            echo "::error::Faltam os segredos VPS_HOST, VPS_USER e VPS_SSH_KEY em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
       - name: Deploy na VPS
         uses: appleboy/ssh-action@v1
         with:
@@ -31,21 +41,19 @@ jobs:
           script: |
             set -e
             cd ~/nexus-os
-            git pull origin main
-            docker build -t nexus-os .
-            cd ~/infra
-            # O banco sobe (ou continua) antes; o --wait espera o healthcheck dele.
-            docker compose up -d --wait nexus-os-db
-            # Migrations antes do app novo: o código novo depende delas. Com erro, o set -e
-            # para aqui e o app antigo continua no ar.
-            docker compose run --rm --no-deps -T nexus-os /app/migrate
-            docker compose up -d --force-recreate nexus-os
-            # Conferência: o app responde e enxerga o banco (até 30 s).
-            for i in $(seq 1 15); do
-              if docker compose exec -T nexus-os wget -qO- http://localhost:8080/health; then
+            # A pasta segue a main, que é o que está publicado. checkout -B recusa sobrescrever
+            # arquivo versionado editado à mão no servidor, em vez de apagar a edição.
+            git fetch origin main
+            git checkout -B main origin/main
+            # O serviço migrate roda antes do app (depends_on); com erro nele, o compose para
+            # e o app antigo continua no ar.
+            docker compose up -d --build
+            # Conferência: o app responde e enxerga o banco (até 60 s).
+            for i in $(seq 1 30); do
+              if docker compose exec -T app wget -qO- http://localhost:8080/health; then
                 ok=1; break
               fi
               sleep 2
             done
-            [ "${ok:-}" = 1 ] || { echo "health não respondeu"; docker compose logs --tail 50 nexus-os; exit 1; }
+            [ "${ok:-}" = 1 ] || { echo "health não respondeu"; docker compose logs --tail 50 migrate app; exit 1; }
             docker image prune -f

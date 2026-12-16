@@ -319,13 +319,13 @@ boot, com o nome dela no log.
 | | Local | Servidor |
 |---|---|---|
 | **Para quê** | Desenvolver | Uso diário |
-| **Compose** | O `docker-compose.yml` deste repositório | O do repositório privado `infra` |
-| **Containers** | `db` (PostgreSQL 18), `migrate` (roda e sai) e `app` | Os mesmos, no compose do `infra` |
-| **Portas** | Só o app publica, em `127.0.0.1:8080` | Nenhuma: acesso pela rede privada |
-| **Variáveis** | `.env` local, ou valores de desenvolvimento no compose | O `.env` do servidor |
+| **Compose** | O `docker-compose.yml` deste repositório | O mesmo, em `~/nexus-os`, com um `docker-compose.override.yml` só do servidor |
+| **Containers** | `db` (PostgreSQL 18), `migrate` (roda e sai) e `app` | Os mesmos |
+| **Portas** | Só o app publica, em `127.0.0.1:8080` | Nenhuma para a internet: o proxy do servidor alcança o app |
+| **Variáveis** | Valores de desenvolvimento no compose | O `.env` e o override do servidor, fora do Git |
 
-**Deploy:** push na `main` roda o `.github/workflows/deploy.yml`, que entra na VPS por SSH,
-faz o build lá, aplica as migrations e só então recria o app; no fim confere o `/health`.
-Migration com erro para o deploy com o app antigo no ar. O workflow fica desligado até a
-variável `DEPLOY_LIGADO` valer `true` no GitHub; os passos do servidor estão no
-`NOVO-PROJETO.md` do repositório `infra`.
+**Deploy:** push na `main` roda o `.github/workflows/deploy.yml`, igual ao AniDeck: entra na
+VPS por SSH (segredos `VPS_HOST`, `VPS_USER` e `VPS_SSH_KEY`), põe `~/nexus-os` na `main`,
+roda `docker compose up -d --build` (o `migrate` antes do `app`) e confere o `/health`.
+Migration com erro para o deploy com o app antigo no ar. Sem os segredos, o workflow falha
+dizendo quais faltam.
