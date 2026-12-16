@@ -1,0 +1,386 @@
+package academia
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/JoaoMendes1/nexus-os/internal/db"
+	"github.com/JoaoMendes1/nexus-os/internal/jsonhttp"
+)
+
+// Agenda do mês (#21): cada dia é feito, faltou, descanso, previsto ou vazio.
+//
+//   - feito: há treino concluído no dia (vence um descanso marcado no mesmo dia);
+//   - descanso: marcado pelo usuário, com motivo opcional, ou automático depois de um ciclo
+//     inteiro seguido (tantos dias de treino em sequência quantos treinos o plano tem: no
+//     PPL de seis, seis dias e um de folga);
+//   - faltou: dia passado sem treino nem descanso, a partir do primeiro treino registrado;
+//   - previsto: de hoje em diante, o treino que a recomendação daria naquele dia se o usuário
+//     treinasse todo dia que não é descanso. É a mesma regra do treino do dia, rodada dia a
+//     dia: por isso, se ele faltar, a agenda anda junto sozinha;
+//   - vazio: antes do primeiro treino, sem plano ativo, ou longe demais para prever.
+
+const (
+	diasParaPrever  = 92 // a previsão para aqui: mais longe que isso, o dia fica vazio
+	diasAntesDoGrid = 14 // o descanso automático olha a sequência de treinos antes do mês
+	motivoMaximo    = 80
+	formatoMes      = "2006-01"
+	estadoFeito     = "feito"
+	estadoFaltou    = "faltou"
+	estadoDescanso  = "descanso"
+	estadoPrevisto  = "previsto"
+	estadoVazio     = "vazio"
+	anoMinimoAgenda = 2000
+	anoMaximoAgenda = 2100
+)
+
+// Agenda é o mês em semanas de segunda a domingo, com os dias das pontas dos meses vizinhos.
+type Agenda struct {
+	Mes    string         `json:"mes"`  // AAAA-MM
+	Hoje   string         `json:"hoje"` // AAAA-MM-DD no fuso do usuário
+	Dias   []DiaDaAgenda  `json:"dias"`
+	Resumo ResumoDaAgenda `json:"resumo"`
+}
+
+// ResumoDaAgenda conta os dias do mês (sem os dos meses vizinhos).
+type ResumoDaAgenda struct {
+	Feitos    int `json:"feitos"`
+	Faltas    int `json:"faltas"`
+	Descansos int `json:"descansos"`
+	Previstos int `json:"previstos"`
+}
+
+type DiaDaAgenda struct {
+	Data     string           `json:"data"` // AAAA-MM-DD
+	DoMes    bool             `json:"do_mes"`
+	Hoje     bool             `json:"hoje"`
+	Estado   string           `json:"estado"`
+	Treinos  []TreinoDaAgenda `json:"treinos"`
+	Previsto *string          `json:"previsto"`
+	Descanso *Descanso        `json:"descanso"`
+}
+
+// Descanso de um dia. Automatico é o descanso depois de um ciclo seguido, que o usuário não
+// marcou; Marcado diz se há marcação dele (que pode ser desfeita).
+type Descanso struct {
+	Motivo     *string `json:"motivo"`
+	Automatico bool    `json:"automatico"`
+	Marcado    bool    `json:"marcado"`
+}
+
+// TreinoDaAgenda é o resumo de um treino concluído, para tocar no dia e ver o que foi feito.
+type TreinoDaAgenda struct {
+	ID         int64    `json:"id"`
+	Treino     *string  `json:"treino"` // nil é treino livre
+	Importado  bool     `json:"importado"`
+	Minutos    *int     `json:"minutos"` // nil quando registrado depois (sem duração real)
+	Exercicios []string `json:"exercicios"`
+	Series     int      `json:"series"`
+}
+
+// entradaDaAgenda são os fatos já lidos do banco; montarAgenda é pura, testada sem banco.
+type entradaDaAgenda struct {
+	inicio, fim time.Time // dias do grid, inclusive (meia-noite local)
+	mes         time.Month
+	hoje        time.Time
+	primeiro    time.Time // dia do primeiro treino concluído; zero se nenhum
+	feitos      map[string][]TreinoDaAgenda
+	marcados    map[string]*string // dia -> motivo (nil sem motivo)
+	fatos       fatos              // fatos da recomendação vistos de hoje
+}
+
+func montarAgenda(e entradaDaAgenda) Agenda {
+	// O grid começa até seis dias antes do dia 1, então uma semana depois já é o mês.
+	a := Agenda{Mes: e.inicio.AddDate(0, 0, 7).Format(formatoMes), Hoje: e.hoje.Format(formatoData), Dias: []DiaDaAgenda{}}
+	ciclo := len(e.fatos.candidatos)
+	f := copiarFatos(e.fatos)
+	limite := e.hoje.AddDate(0, 0, diasParaPrever)
+
+	// Percorre desde antes do grid (ou de antes de hoje, se o mês é futuro) para contar a
+	// sequência de treinos que leva ao descanso automático.
+	comeco := e.inicio
+	if e.hoje.Before(comeco) {
+		comeco = e.hoje
+	}
+	comeco = comeco.AddDate(0, 0, -diasAntesDoGrid)
+
+	seguidos := 0
+	for d := comeco; !d.After(e.fim); d = d.AddDate(0, 0, 1) {
+		chave := d.Format(formatoData)
+		dia := DiaDaAgenda{Data: chave, DoMes: d.Month() == e.mes, Hoje: d.Equal(e.hoje), Treinos: []TreinoDaAgenda{}}
+		motivo, marcado := e.marcados[chave]
+		if marcado {
+			dia.Descanso = &Descanso{Motivo: motivo, Marcado: true}
+		}
+		cicloCompleto := ciclo > 0 && seguidos >= ciclo
+		futuro := !d.Before(e.hoje)
+
+		switch {
+		case len(e.feitos[chave]) > 0:
+			dia.Estado = estadoFeito
+			dia.Treinos = e.feitos[chave]
+		case marcado:
+			dia.Estado = estadoDescanso
+		case cicloCompleto && (futuro || !d.Before(e.primeiro)):
+			dia.Estado = estadoDescanso
+			dia.Descanso = &Descanso{Automatico: true}
+		case !futuro:
+			dia.Estado = estadoFaltou
+			if e.primeiro.IsZero() || d.Before(e.primeiro) {
+				dia.Estado = estadoVazio
+			}
+		case ciclo > 0 && d.Before(limite):
+			dia.Estado = estadoPrevisto
+		default:
+			dia.Estado = estadoVazio
+		}
+
+		// Hoje sem treino recebe o treino previsto mesmo em dia de descanso: é a sugestão
+		// para quem quiser treinar assim mesmo. Nos outros dias, só no estado previsto.
+		if ciclo > 0 && futuro && len(dia.Treinos) == 0 && d.Before(limite) && (dia.Estado == estadoPrevisto || dia.Hoje) {
+			c := f.candidatos[escolherNoDia(&f, d)]
+			nome := c.treino.Nome
+			dia.Previsto = &nome
+			if dia.Estado == estadoPrevisto {
+				treinarNoDia(&f, c, d)
+			}
+		}
+
+		if dia.Estado == estadoFeito || dia.Estado == estadoPrevisto {
+			seguidos++
+		} else {
+			seguidos = 0
+		}
+
+		if d.Before(e.inicio) {
+			continue
+		}
+		a.Dias = append(a.Dias, dia)
+		if !dia.DoMes {
+			continue
+		}
+		switch dia.Estado {
+		case estadoFeito:
+			a.Resumo.Feitos++
+		case estadoFaltou:
+			a.Resumo.Faltas++
+		case estadoDescanso:
+			a.Resumo.Descansos++
+		case estadoPrevisto:
+			a.Resumo.Previstos++
+		}
+	}
+	return a
+}
+
+// escolherNoDia roda a recomendação como se fosse o dia d.
+func escolherNoDia(f *fatos, d time.Time) int {
+	f.hoje = d
+	return escolher(*f)
+}
+
+// treinarNoDia registra nos fatos simulados que o treino c foi feito no dia d.
+func treinarNoDia(f *fatos, c candidato, d time.Time) {
+	for g, series := range c.grupos {
+		if series > 0 {
+			f.ultimoGrupo[g] = d
+		}
+	}
+	f.ultimoTreino[c.treino.ID] = d
+	f.sessoes = append([]sessaoRecente{{dia: d, treino: c.treino.Nome}}, f.sessoes...)
+}
+
+// copiarFatos copia os mapas, para a simulação não mexer nos fatos de quem chamou.
+func copiarFatos(f fatos) fatos {
+	c := f
+	c.ultimoGrupo = make(map[string]time.Time, len(f.ultimoGrupo))
+	for k, v := range f.ultimoGrupo {
+		c.ultimoGrupo[k] = v
+	}
+	c.ultimoTreino = make(map[int64]time.Time, len(f.ultimoTreino))
+	for k, v := range f.ultimoTreino {
+		c.ultimoTreino[k] = v
+	}
+	c.sessoes = append([]sessaoRecente(nil), f.sessoes...)
+	return c
+}
+
+// gridDoMes devolve a segunda-feira antes do dia 1 e o domingo depois do último dia.
+func gridDoMes(ano int, mes time.Month, fuso *time.Location) (time.Time, time.Time) {
+	primeiro := time.Date(ano, mes, 1, 0, 0, 0, 0, fuso)
+	ultimo := primeiro.AddDate(0, 1, -1)
+	inicio := primeiro.AddDate(0, 0, -((int(primeiro.Weekday()) + 6) % 7))
+	fim := ultimo.AddDate(0, 0, (7-int(ultimo.Weekday()))%7)
+	return inicio, fim
+}
+
+// AgendaDoMes monta a agenda de um mês ("AAAA-MM"; vazio é o mês atual).
+func (s *Servico) AgendaDoMes(ctx context.Context, uid pgtype.UUID, mes string, agora time.Time) (Agenda, error) {
+	fuso := s.emissor.Fuso()
+	hoje := diaLocal(agora, fuso)
+	ano, m := hoje.Year(), hoje.Month()
+	if mes != "" {
+		t, err := time.ParseInLocation(formatoMes, mes, fuso)
+		if err != nil || t.Year() < anoMinimoAgenda || t.Year() > anoMaximoAgenda {
+			return Agenda{}, invalido("mês inválido; use AAAA-MM")
+		}
+		ano, m = t.Year(), t.Month()
+	}
+	inicio, fim := gridDoMes(ano, m, fuso)
+
+	f, _, err := s.carregarFatos(ctx, uid, agora)
+	if err != nil {
+		return Agenda{}, err
+	}
+	e := entradaDaAgenda{inicio: inicio, fim: fim, mes: m, hoje: hoje, fatos: f,
+		feitos: map[string][]TreinoDaAgenda{}, marcados: map[string]*string{}}
+
+	comeco := inicio
+	if hoje.Before(comeco) {
+		comeco = hoje
+	}
+	comeco = comeco.AddDate(0, 0, -diasAntesDoGrid)
+	depois := fim.AddDate(0, 0, 1)
+
+	primeiro, err := s.q.PrimeiroTreinoConcluido(ctx, uid)
+	if err != nil {
+		return Agenda{}, err
+	}
+	if primeiro.Valid {
+		e.primeiro = diaLocal(primeiro.Time, fuso)
+	}
+
+	periodo := func(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+	treinos, err := s.q.TreinosDoPeriodo(ctx, db.TreinosDoPeriodoParams{UserID: uid, De: periodo(comeco), Ate: periodo(depois)})
+	if err != nil {
+		return Agenda{}, err
+	}
+	nomes, err := s.q.ExerciciosDosTreinosDoPeriodo(ctx, db.ExerciciosDosTreinosDoPeriodoParams{UserID: uid, De: periodo(comeco), Ate: periodo(depois)})
+	if err != nil {
+		return Agenda{}, err
+	}
+	exercicios := map[int64][]string{}
+	for _, n := range nomes {
+		exercicios[n.SessionID] = append(exercicios[n.SessionID], n.Name)
+	}
+	for _, t := range treinos {
+		item := TreinoDaAgenda{ID: t.ID, Treino: texto(t.Treino), Importado: t.Imported, Series: int(t.Series), Exercicios: exercicios[t.ID]}
+		if item.Exercicios == nil {
+			item.Exercicios = []string{}
+		}
+		// Treino registrado depois tem início igual ao fim: sem duração real para mostrar.
+		if t.FinishedAt.Valid && t.FinishedAt.Time.After(t.StartedAt.Time) {
+			min := int(t.FinishedAt.Time.Sub(t.StartedAt.Time).Round(time.Minute).Minutes())
+			item.Minutos = &min
+		}
+		chave := diaLocal(t.StartedAt.Time, fuso).Format(formatoData)
+		e.feitos[chave] = append(e.feitos[chave], item)
+	}
+
+	data := func(t time.Time) pgtype.Date {
+		return pgtype.Date{Time: time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
+	}
+	descansos, err := s.q.DescansosDoPeriodo(ctx, db.DescansosDoPeriodoParams{UserID: uid, De: data(comeco), Ate: data(fim)})
+	if err != nil {
+		return Agenda{}, err
+	}
+	for _, d := range descansos {
+		e.marcados[d.Day.Time.Format(formatoData)] = texto(d.Reason)
+	}
+	return montarAgenda(e), nil
+}
+
+// MarcarDescanso marca (ou troca o motivo de) um dia de descanso, passado ou futuro.
+func (s *Servico) MarcarDescanso(ctx context.Context, uid pgtype.UUID, dia string, motivo *string) error {
+	d, err := diaDaAgenda(dia)
+	if err != nil {
+		return err
+	}
+	var m pgtype.Text
+	if motivo != nil {
+		limpo := strings.TrimSpace(*motivo)
+		if len([]rune(limpo)) > motivoMaximo {
+			return invalido("motivo longo demais (até 80 letras)")
+		}
+		if limpo != "" {
+			m = pgtype.Text{String: limpo, Valid: true}
+		}
+	}
+	return s.q.MarcarDescanso(ctx, db.MarcarDescansoParams{UserID: uid, Day: d, Reason: m})
+}
+
+// DesmarcarDescanso tira a marcação de descanso de um dia. Sem marcação, 404.
+func (s *Servico) DesmarcarDescanso(ctx context.Context, uid pgtype.UUID, dia string) error {
+	d, err := diaDaAgenda(dia)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.DesmarcarDescanso(ctx, db.DesmarcarDescansoParams{UserID: uid, Day: d})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return naoEncontrado("esse dia não está marcado como descanso")
+	}
+	return nil
+}
+
+func diaDaAgenda(dia string) (pgtype.Date, error) {
+	t, err := time.Parse(formatoData, dia)
+	if err != nil || t.Year() < anoMinimoAgenda || t.Year() > anoMaximoAgenda {
+		return pgtype.Date{}, invalido("data inválida; use AAAA-MM-DD")
+	}
+	return pgtype.Date{Time: t, Valid: true}, nil
+}
+
+// HTTP
+
+func (s *Servico) agenda(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	a, err := s.AgendaDoMes(r.Context(), uid, r.URL.Query().Get("mes"), time.Now())
+	if err != nil {
+		responderErro(w, err, "agenda do mês")
+		return
+	}
+	jsonhttp.Escrever(w, http.StatusOK, a)
+}
+
+type pedidoDescanso struct {
+	Motivo *string `json:"motivo"`
+}
+
+func (s *Servico) marcarDescanso(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	var p pedidoDescanso
+	if !jsonhttp.Ler(w, r, &p) {
+		return
+	}
+	if err := s.MarcarDescanso(r.Context(), uid, chi.URLParam(r, "dia"), p.Motivo); err != nil {
+		responderErro(w, err, "marcar descanso")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Servico) desmarcarDescanso(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	if err := s.DesmarcarDescanso(r.Context(), uid, chi.URLParam(r, "dia")); err != nil {
+		responderErro(w, err, "desmarcar descanso")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
