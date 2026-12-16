@@ -167,6 +167,19 @@ nunca altera o histórico.
 - O gráfico é SVG feito à mão (`client/src/progresso/`), sem biblioteca: é uma linha só, e
   uma biblioteca de gráficos pesaria mais que a tela inteira.
 
+## Agenda
+
+- Um mês em semanas de segunda a domingo (`internal/academia/agenda.go`). Cada dia é
+  `feito`, `faltou`, `descanso`, `previsto` ou `vazio`; a regra é uma função pura
+  (`montarAgenda`), testada sem banco.
+- Faltou só conta a partir do primeiro treino registrado. Treino feito vence um descanso
+  marcado no mesmo dia.
+- Descanso marcado fica em `rest_days` (dia local + motivo). Descanso automático: depois de
+  tantos dias seguidos de treino (feitos ou previstos) quantos treinos o plano ativo tem.
+- Previsto: a partir de hoje, a recomendação do dia (`recomendacao.go`) roda dia a dia sobre
+  uma cópia dos fatos, como se o usuário treinasse todo dia que não é descanso. Para 92 dias
+  à frente; depois, `vazio`. Hoje sem treino sempre traz o previsto, mesmo em dia de descanso.
+
 ## Plano
 
 - A tela edita os exercícios de cada treino: alvo, descanso, notas e progressão; adicionar,
@@ -226,6 +239,9 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | PUT | `/api/academia/plano-exercicios/{id}` | Sessão | Edita séries, faixa, carga, descanso, notas e progressão |
 | DELETE | `/api/academia/plano-exercicios/{id}` | Sessão | Remove e fecha o buraco nas posições |
 | POST | `/api/academia/plano-exercicios/{id}/mover` | Sessão | `{"direcao": "cima"\|"baixo"}`; na ponta, não muda nada |
+| GET | `/api/academia/agenda?mes=AAAA-MM` | Sessão | Agenda do mês (sem `mes`, o atual): dias do grid com estado, treinos feitos (exercícios, séries, minutos), previsto e descanso, e o resumo do mês; mês inválido: `400` |
+| PUT | `/api/academia/descansos/{AAAA-MM-DD}` | Sessão | `{motivo}` opcional (até 80 letras): marca ou troca o motivo do descanso: `204` |
+| DELETE | `/api/academia/descansos/{AAAA-MM-DD}` | Sessão | Tira a marcação: `204`; dia sem marcação: `404` |
 | GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), recomendação do dia (sem treino aberto), treinos da semana e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |

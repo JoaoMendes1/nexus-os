@@ -120,6 +120,13 @@ type RecoveryCode struct {
 	UsedAt    pgtype.Timestamptz
 }
 
+type RestDay struct {
+	UserID    pgtype.UUID
+	Day       pgtype.Date
+	Reason    pgtype.Text
+	CreatedAt pgtype.Timestamptz
+}
+
 type Session struct {
 	TokenHash  []byte
 	UserID     pgtype.UUID

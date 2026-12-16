@@ -261,23 +261,38 @@ func normalizar(s string) string { return normalizarNome(s) }
 
 // Recomendar monta a recomendação do treino do dia para o usuário. Sem plano ativo, nil.
 func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Time) (*Recomendacao, []TreinoDaSemana, error) {
-	fuso := s.emissor.Fuso()
-	local := agora.In(fuso)
-	hoje := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, fuso)
-	dia := func(t time.Time) time.Time {
-		l := t.In(fuso)
-		return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, fuso)
-	}
-
-	sessoes, err := s.q.UltimasSessoesConcluidas(ctx, uid)
+	f, semana, err := s.carregarFatos(ctx, uid, agora)
 	if err != nil {
 		return nil, nil, err
 	}
+	if len(f.candidatos) == 0 {
+		return nil, semana, nil
+	}
+	escolhido := f.candidatos[escolher(f)]
+	rec := &Recomendacao{Treino: escolhido.treino, Motivo: motivo(f, escolhido), Grupos: gruposEmOrdem(escolhido)}
+	rec.Exercicios, err = s.exerciciosDoTreino(ctx, uid, escolhido.treino.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rec, semana, nil
+}
+
+// carregarFatos junta do banco os fatos que a recomendação pesa, vistos a partir de agora, e
+// os treinos da semana atual. Sem plano ativo, os fatos voltam sem candidatos. A agenda do
+// mês (agenda.go) usa os mesmos fatos para prever os próximos dias.
+func (s *Servico) carregarFatos(ctx context.Context, uid pgtype.UUID, agora time.Time) (fatos, []TreinoDaSemana, error) {
+	fuso := s.emissor.Fuso()
+	hoje := diaLocal(agora, fuso)
 	f := fatos{hoje: hoje, ultimoGrupo: map[string]time.Time{}, ultimoTreino: map[int64]time.Time{}, prioridades: map[string]bool{}}
+
+	sessoes, err := s.q.UltimasSessoesConcluidas(ctx, uid)
+	if err != nil {
+		return f, nil, err
+	}
 	semana := []TreinoDaSemana{}
 	segunda := hoje.AddDate(0, 0, -((int(hoje.Weekday()) + 6) % 7))
 	for _, l := range sessoes {
-		d := dia(l.StartedAt.Time)
+		d := diaLocal(l.StartedAt.Time, fuso)
 		f.sessoes = append(f.sessoes, sessaoRecente{dia: d, treino: l.Treino.String})
 		if !d.Before(segunda) {
 			semana = append(semana, TreinoDaSemana{Data: d.Format("2006-01-02"), Treino: texto(l.Treino)})
@@ -286,14 +301,14 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 
 	treinos, err := s.q.ListarTreinosDoPlanoAtivo(ctx, uid)
 	if err != nil {
-		return nil, nil, err
+		return f, nil, err
 	}
 	if len(treinos) == 0 {
-		return nil, semana, nil
+		return f, semana, nil
 	}
 	grupos, err := s.q.GruposDosTreinosDoPlanoAtivo(ctx, uid)
 	if err != nil {
-		return nil, nil, err
+		return f, nil, err
 	}
 	porTreino := map[int64]map[string]int32{}
 	for _, g := range grupos {
@@ -312,33 +327,32 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 
 	ultimosGrupos, err := s.q.UltimoTreinoDeCadaGrupo(ctx, uid)
 	if err != nil {
-		return nil, nil, err
+		return f, nil, err
 	}
 	for _, l := range ultimosGrupos {
-		f.ultimoGrupo[l.Grupo] = dia(l.Ultima.Time)
+		f.ultimoGrupo[l.Grupo] = diaLocal(l.Ultima.Time, fuso)
 	}
 	ultimosTreinos, err := s.q.UltimaVezDeCadaTreinoDoPlano(ctx, uid)
 	if err != nil {
-		return nil, nil, err
+		return f, nil, err
 	}
 	for _, l := range ultimosTreinos {
-		f.ultimoTreino[l.PlanWorkoutID] = dia(l.Ultima.Time)
+		f.ultimoTreino[l.PlanWorkoutID] = diaLocal(l.Ultima.Time, fuso)
 	}
 	prioridades, err := s.q.PrioridadesDoPlanoAtivo(ctx, uid)
 	if err != nil {
-		return nil, nil, err
+		return f, nil, err
 	}
 	for _, p := range prioridades {
 		f.prioridades[normalizar(p)] = true
 	}
+	return f, semana, nil
+}
 
-	escolhido := f.candidatos[escolher(f)]
-	rec := &Recomendacao{Treino: escolhido.treino, Motivo: motivo(f, escolhido), Grupos: gruposEmOrdem(escolhido)}
-	rec.Exercicios, err = s.exerciciosDoTreino(ctx, uid, escolhido.treino.ID)
-	if err != nil {
-		return nil, nil, err
-	}
-	return rec, semana, nil
+// diaLocal é a meia-noite, no fuso do usuário, do dia em que t cai.
+func diaLocal(t time.Time, fuso *time.Location) time.Time {
+	l := t.In(fuso)
+	return time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, fuso)
 }
 
 // exerciciosDoTreino lista os exercícios de um treino do plano com a meta, a última vez e
