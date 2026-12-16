@@ -1,10 +1,8 @@
 name: CI
 
-# MODELO: desligado de propósito. Sem código, um CI a cada push só ficaria vermelho.
-# Quando o projeto tiver package.json, tire o # das três linhas do push.
 on:
-  # push:
-  #   branches: [staging]
+  push:
+    branches: [staging]
   workflow_dispatch:
 
 # O CI só lê o código: o token do GitHub não recebe permissão de escrita.
@@ -12,27 +10,91 @@ permissions:
   contents: read
 
 jobs:
-  ci:
+  go:
     runs-on: ubuntu-latest
-    # MODELO: se o package.json não estiver na raiz (ex.: backend/), descomente as três
-    # linhas de defaults abaixo e o cache-dependency-path do setup-node.
-    # defaults:
-    #   run:
-    #     working-directory: backend
+    # Banco descartável para os testes que aplicam o sql/ de verdade.
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:18-alpine # espelho oficial; o Docker Hub dá 429 nos runners
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:ci@localhost:5432/postgres?sslmode=disable
     steps:
       # Nenhum passo seguinte fala com o GitHub: o token não fica gravado no runner.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Formatação
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: Código do sqlc em dia com o sql/
+        # Binário oficial da release no GitHub (o Docker Hub dá 429 nos runners). Mesma versão
+        # da imagem sqlc/sqlc:1.31.1 que se usa localmente.
+        run: |
+          curl -fsSL https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_amd64.tar.gz | tar xz -C /tmp sqlc
+          /tmp/sqlc diff
+      - run: go vet ./...
+      # -p 1: os pacotes que usam o banco de teste rodam um de cada vez (internal/testebanco).
+      - run: go test -p 1 ./...
+      - run: go build ./...
+
+  front:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          # Node na LTS ativa. Conferir em nodejs.org a cada projeto novo.
+          # Node na LTS ativa.
           node-version: 24
           cache: npm
-          # cache-dependency-path: backend/package-lock.json
-      # MODELO: comandos de um projeto Node. Para Go, troque o setup-node por
-      # actions/setup-go e os comandos por go vet ./..., go test ./... e go build ./...
-      # Sem testes ainda, apague o npm test: o script padrão do npm falha de propósito.
+          cache-dependency-path: client/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  imagem:
+    # A imagem junta o Go e o front: só vale construir com os dois verdes.
+    needs: [go, front]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Construir não basta: a imagem precisa subir. Testes rodam na máquina do CI, que tem
+      # coisas (como a base de fusos) que a imagem final pode não ter.
+      # O Docker Hub dá 429 nos runners do GitHub. As mesmas imagens oficiais vêm do espelho
+      # público da AWS e ganham o nome do Docker Hub; o build usa a cópia local. A VPS segue
+      # baixando do Docker Hub, sem mudança no Dockerfile nem no compose.
+      - name: Imagens base pelo espelho da AWS
+        run: |
+          for img in postgres:18-alpine node:24-alpine golang:1.27-alpine alpine:3.25; do
+            docker pull -q "public.ecr.aws/docker/library/$img"
+            docker tag "public.ecr.aws/docker/library/$img" "$img"
+          done
+      - name: Sobe banco, migrate e app pelo compose local
+        run: docker compose up -d --build --pull never
+      - name: App responde /health
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health; then exit 0; fi
+            sleep 2
+          done
+          docker compose ps -a
+          docker compose logs
+          exit 1

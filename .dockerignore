@@ -1,0 +1,8 @@
+.git
+.github
+.env
+.env.*
+docs
+*.md
+client/node_modules
+client/dist

@@ -1,0 +1,186 @@
+-- Consultas da academia. Toda consulta filtra por user_id: o id do usuário vem da sessão,
+-- e um registro de outro usuário simplesmente não aparece (o app responde 404).
+-- Carga: o banco guarda numeric (exato); o Go lê e escreve float8, com no máximo 2 casas.
+
+-- Catálogo
+
+-- name: ListarExercicios :many
+SELECT id, name, muscle_group, equipment, load_unit, reps_unit,
+       load_step_kg AS load_step_kg, per_side
+FROM exercises
+WHERE user_id = $1
+ORDER BY lower(name);
+
+-- name: CriarExercicio :one
+INSERT INTO exercises (user_id, name, muscle_group, equipment, load_unit, reps_unit, load_step_kg, per_side)
+VALUES (@user_id, @name, sqlc.narg(muscle_group), sqlc.narg(equipment), @load_unit, @reps_unit,
+        sqlc.narg(load_step_kg), @per_side)
+RETURNING id;
+
+-- name: ExercicioExiste :one
+SELECT EXISTS (SELECT 1 FROM exercises WHERE id = $1 AND user_id = $2);
+
+-- Plano
+
+-- name: ListarTreinosDoPlanoAtivo :many
+SELECT pw.id, pw.name, pw.sequence, wp.name AS plan_name
+FROM plan_workouts pw
+JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
+WHERE pw.user_id = $1 AND wp.active
+ORDER BY pw.sequence;
+
+-- name: TreinoDoPlanoExiste :one
+SELECT EXISTS (SELECT 1 FROM plan_workouts WHERE id = $1 AND user_id = $2);
+
+-- name: ListarExerciciosDoTreinoDoPlano :many
+SELECT exercise_id, position FROM plan_exercises
+WHERE plan_workout_id = $1 AND user_id = $2
+ORDER BY position;
+
+-- Sessão
+
+-- name: CriarSessaoDeTreino :one
+INSERT INTO workout_sessions (user_id, plan_workout_id, started_at)
+VALUES (@user_id, sqlc.narg(plan_workout_id), now())
+RETURNING id;
+
+-- name: AdicionarExercicioNaSessao :one
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position)
+VALUES (@user_id, @session_id, @exercise_id,
+        (SELECT COALESCE(max(position), 0) + 1 FROM session_exercises
+          WHERE session_id = @session_id AND user_id = @user_id))
+RETURNING id;
+
+-- name: BuscarSessaoAberta :one
+SELECT ws.id, ws.started_at, pw.name AS plan_workout_name
+FROM workout_sessions ws
+LEFT JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
+WHERE ws.user_id = $1 AND ws.finished_at IS NULL;
+
+-- name: SessaoEstaAberta :one
+SELECT EXISTS (SELECT 1 FROM workout_sessions
+                WHERE id = $1 AND user_id = $2 AND finished_at IS NULL);
+
+-- O alvo vem do plano: mesma posição e mesmo exercício original. Um exercício adicionado na
+-- hora não tem alvo; um trocado por substituto mantém séries e reps do original.
+-- name: ListarExerciciosDaSessao :many
+SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id,
+       e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side,
+       orig.name AS substituted_from_name,
+       pe.sets AS target_sets, pe.reps_min AS target_reps_min, pe.reps_max AS target_reps_max,
+       pe.target_load_kg AS target_load_kg, pe.rest_seconds AS target_rest_seconds,
+       pe.notes AS target_notes, pe.suggest_progression AS target_suggest_progression
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+LEFT JOIN exercises orig ON orig.id = se.substituted_from_exercise_id AND orig.user_id = se.user_id
+LEFT JOIN plan_exercises pe ON pe.plan_workout_id = ws.plan_workout_id AND pe.user_id = se.user_id
+      AND pe.position = se.position
+      AND pe.exercise_id = COALESCE(se.substituted_from_exercise_id, se.exercise_id)
+WHERE se.session_id = $1 AND se.user_id = $2
+ORDER BY se.position;
+
+-- name: ListarSeriesDaSessao :many
+SELECT sl.id, sl.session_exercise_id, sl.set_number, sl.load_kg AS load_kg, sl.reps, sl.rir
+FROM set_logs sl
+JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+WHERE se.session_id = $1 AND sl.user_id = $2
+ORDER BY se.position, sl.set_number;
+
+-- "Última vez": para cada exercício da sessão, as séries dele no treino concluído mais
+-- recente (importado ou não) em que ele teve alguma série.
+-- name: UltimaVezDosExerciciosDaSessao :many
+SELECT atual.exercise_id, ant.started_at, sl.set_number,
+       sl.load_kg AS load_kg, sl.reps, sl.rir
+FROM (SELECT DISTINCT se.exercise_id FROM session_exercises se
+       WHERE se.session_id = @session_id AND se.user_id = @user_id) atual
+CROSS JOIN LATERAL (
+    SELECT ws.id, ws.started_at
+    FROM workout_sessions ws
+    JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
+    WHERE ws.user_id = @user_id AND ws.id <> @session_id AND ws.finished_at IS NOT NULL
+      AND se.exercise_id = atual.exercise_id
+      AND EXISTS (SELECT 1 FROM set_logs s WHERE s.session_exercise_id = se.id)
+    ORDER BY ws.started_at DESC
+    LIMIT 1
+) ant
+JOIN session_exercises se2 ON se2.session_id = ant.id AND se2.user_id = @user_id
+     AND se2.exercise_id = atual.exercise_id
+JOIN set_logs sl ON sl.session_exercise_id = se2.id AND sl.user_id = @user_id
+ORDER BY atual.exercise_id, se2.position, sl.set_number;
+
+-- name: BuscarExercicioDaSessao :one
+SELECT se.session_id, se.exercise_id,
+       (SELECT count(*) FROM set_logs sl WHERE sl.session_exercise_id = se.id) AS total_series
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE se.id = $1 AND se.user_id = $2 AND ws.finished_at IS NULL;
+
+-- Trocar de volta para o exercício original apaga a marca de substituição.
+-- name: TrocarExercicioDaSessao :exec
+UPDATE session_exercises
+SET substituted_from_exercise_id = CASE
+        WHEN COALESCE(substituted_from_exercise_id, exercise_id) = @exercise_id THEN NULL
+        ELSE COALESCE(substituted_from_exercise_id, exercise_id)
+    END,
+    exercise_id = @exercise_id
+WHERE id = @id AND user_id = @user_id;
+
+-- name: RegistrarSerie :one
+INSERT INTO set_logs (user_id, session_exercise_id, set_number, load_kg, reps, rir)
+VALUES (@user_id, @session_exercise_id,
+        (SELECT COALESCE(max(set_number), 0) + 1 FROM set_logs
+          WHERE session_exercise_id = @session_exercise_id AND user_id = @user_id),
+        sqlc.narg(load_kg), sqlc.narg(reps), sqlc.narg(rir))
+RETURNING id;
+
+-- Só série de treino em andamento; is_last diz se é a última do exercício.
+-- name: BuscarSerieAberta :one
+SELECT sl.id, sl.session_exercise_id,
+       NOT EXISTS (SELECT 1 FROM set_logs o
+                    WHERE o.session_exercise_id = sl.session_exercise_id
+                      AND o.set_number > sl.set_number) AS is_last
+FROM set_logs sl
+JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE sl.id = $1 AND sl.user_id = $2 AND ws.finished_at IS NULL;
+
+-- name: CorrigirSerie :exec
+UPDATE set_logs
+SET load_kg = sqlc.narg(load_kg), reps = sqlc.narg(reps), rir = sqlc.narg(rir)
+WHERE id = @id AND user_id = @user_id;
+
+-- name: ApagarSerie :exec
+DELETE FROM set_logs WHERE id = $1 AND user_id = $2;
+
+-- name: ConcluirSessaoDeTreino :execrows
+UPDATE workout_sessions SET finished_at = now(), notes = sqlc.narg(notes)
+WHERE id = @id AND user_id = @user_id AND finished_at IS NULL;
+
+-- Descartar só vale para treino aberto e sem nenhuma série: nunca apaga registro feito.
+-- name: DescartarSessaoDeTreino :execrows
+DELETE FROM workout_sessions ws
+WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM set_logs sl
+                   JOIN session_exercises se ON se.id = sl.session_exercise_id
+                   WHERE se.session_id = ws.id);
+
+-- Séries anteriores (de treinos concluídos, importados ou não) dos exercícios deste treino:
+-- base para dizer se houve recorde pessoal.
+-- name: SeriesAnterioresDosExerciciosDaSessao :many
+SELECT se.exercise_id, sl.load_kg, sl.reps
+FROM set_logs sl
+JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE sl.user_id = @user_id AND ws.id <> @session_id AND ws.finished_at IS NOT NULL
+  AND se.exercise_id IN (SELECT s2.exercise_id FROM session_exercises s2
+                          WHERE s2.session_id = @session_id AND s2.user_id = @user_id);
+
+-- name: BuscarSessaoParaConcluir :one
+SELECT started_at FROM workout_sessions WHERE id = $1 AND user_id = $2 AND finished_at IS NULL;
+
+-- Treino registrado depois de feito (#15): já nasce concluído, na hora informada.
+-- name: CriarSessaoConcluida :one
+INSERT INTO workout_sessions (user_id, plan_workout_id, started_at, finished_at, notes)
+VALUES (@user_id, sqlc.narg(plan_workout_id), @quando, @quando, sqlc.narg(notes))
+RETURNING id;

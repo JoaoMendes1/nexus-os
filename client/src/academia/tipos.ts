@@ -1,0 +1,115 @@
+import type { Credito } from '../xp/tipos'
+
+// Tipos das respostas de /api/academia (ver internal/academia/tipos.go). null = não informado.
+
+export type UnidadeCarga = 'kg' | 'peso_corporal'
+export type UnidadeReps = 'reps' | 'segundos'
+
+export type Exercicio = {
+  id: number
+  nome: string
+  grupo: string | null
+  equipamento: string | null
+  unidade_carga: UnidadeCarga
+  unidade_reps: UnidadeReps
+  incremento_kg: number | null
+  por_lado: boolean
+}
+
+export type Serie = { id: number; numero: number; carga_kg: number | null; reps: number | null; rir: number | null }
+
+export type SerieAnterior = Omit<Serie, 'id'>
+
+export type Alvo = {
+  series: number
+  reps_min: number
+  reps_max: number
+  carga_kg: number | null
+  descanso_s: number | null
+  notas: string | null
+}
+
+export type ExercicioDaSessao = {
+  id: number
+  posicao: number
+  exercicio: Exercicio
+  substituiu: { id: number; nome: string } | null
+  alvo: Alvo | null
+  series: Serie[]
+  ultima_vez: { data: string; series: SerieAnterior[] } | null
+  progressao: Progressao | null
+}
+
+export type SessaoAtual = {
+  id: number
+  iniciada_em: string
+  treino: string | null
+  exercicios: ExercicioDaSessao[]
+}
+
+export type TreinoDoPlano = { id: number; nome: string; plano: string }
+
+export type Recorde = { exercicio_id: number; exercicio: string; carga_kg: number | null; reps: number; tipo: 'carga' | 'reps' }
+
+// Um exercício do treino recomendado, com a meta, antes de o treino começar.
+export type ItemDoDia = {
+  exercicio: Exercicio
+  alvo: Alvo
+  ultima_vez: { data: string; series: SerieAnterior[] } | null
+  progressao: Progressao | null
+}
+
+// O treino do dia: qual, por quê (frase pronta) e o que fazer em cada exercício.
+export type Recomendacao = {
+  treino: TreinoDoPlano
+  motivo: string
+  grupos: string[]
+  exercicios: ItemDoDia[]
+}
+
+export type Estado = {
+  sessao: SessaoAtual | null
+  // O treino recomendado para hoje (o mesmo de recomendacao.treino).
+  proximo: TreinoDoPlano | null
+  // Só sem treino aberto.
+  recomendacao: Recomendacao | null
+  // Treinos concluídos desde segunda-feira, com a data (AAAA-MM-DD).
+  semana: { data: string; treino: string | null }[]
+  treinos: TreinoDoPlano[]
+  // Só na resposta de concluir: o que o treino rendeu.
+  concluido?: { creditos: Credito[]; recordes: Recorde[] }
+}
+
+export type NovoExercicio = {
+  nome: string
+  unidade_carga: UnidadeCarga
+  unidade_reps: UnidadeReps
+  incremento_kg: number | null
+  por_lado: boolean
+}
+
+export type ValoresSerie = { carga_kg: number | null; reps: number | null; rir: number | null }
+
+// Progressão dupla, calculada no servidor a partir da última vez e da faixa do plano.
+export type Progressao = {
+  acao: 'subir' | 'manter'
+  carga_anterior_kg: number
+  // null ao subir sem incremento cadastrado: o app não adivinha o próximo peso.
+  carga_kg: number | null
+  reps_alvo: number
+}
+
+// Treino contado depois de feito (POST /treinos-feitos).
+export type SerieFeita = { carga_kg: number | null; reps: number | null }
+export type PedidoTreinoFeito = {
+  treino_id: number | null
+  data: string
+  notas: string
+  exercicios: { exercicio_id: number; series: SerieFeita[] }[]
+}
+export type TreinoFeito = {
+  sessao_id: number
+  data: string
+  series: number
+  concluido: { creditos: Credito[]; recordes: Recorde[] }
+}

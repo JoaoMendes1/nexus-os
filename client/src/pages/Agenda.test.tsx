@@ -1,0 +1,101 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { Agenda as TipoAgenda, DiaDaAgenda } from '../agenda/tipos'
+import { outroMes } from '../agenda/api'
+import { Agenda } from './Agenda'
+
+// Dados inventados: uma semana de dezembro de 2026 com cada estado.
+function dia(data: string, parcial: Partial<DiaDaAgenda>): DiaDaAgenda {
+  return { data, do_mes: true, hoje: false, estado: 'vazio', treinos: [], previsto: null, descanso: null, ...parcial }
+}
+
+const agenda: TipoAgenda = {
+  mes: '2026-12',
+  hoje: '2026-12-16',
+  resumo: { feitos: 1, faltas: 1, descansos: 1, previstos: 2 },
+  dias: [
+    dia('2026-12-14', {
+      estado: 'feito',
+      treinos: [{ id: 9, treino: 'Push A', importado: false, minutos: 62, exercicios: ['Supino de teste', 'Crucifixo de teste'], series: 8 }],
+    }),
+    dia('2026-12-15', { estado: 'faltou' }),
+    dia('2026-12-16', { estado: 'previsto', hoje: true, previsto: 'Pull B' }),
+    dia('2026-12-17', { estado: 'previsto', previsto: 'Legs B' }),
+    dia('2026-12-18', { estado: 'descanso', descanso: { motivo: 'Feriado de teste', automatico: false, marcado: true } }),
+    dia('2026-12-19', {}),
+    dia('2026-12-20', {}),
+  ],
+}
+
+const chamadas: { url: string; metodo: string; corpo?: string }[] = []
+
+beforeEach(() => {
+  chamadas.length = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body as string | undefined })
+    if (init?.method === 'PUT' || init?.method === 'DELETE') return new Response(null, { status: 204 })
+    return new Response(JSON.stringify(agenda), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+})
+
+function abrir() {
+  render(
+    <MemoryRouter>
+      <Agenda />
+    </MemoryRouter>,
+  )
+}
+
+it('mostra o mês com feito, faltou, previsto, descanso e hoje escolhido', async () => {
+  abrir()
+  expect(await screen.findByText('Dezembro de 2026')).toBeInTheDocument()
+  expect(screen.getByRole('gridcell', { name: /14 de dezembro: Feito, Push A/ })).toBeInTheDocument()
+  expect(screen.getByRole('gridcell', { name: /15 de dezembro: Faltou/ })).toBeInTheDocument()
+  expect(screen.getByRole('gridcell', { name: /18 de dezembro: Descanso, Feriado de teste/ })).toBeInTheDocument()
+  const hoje = screen.getByRole('gridcell', { name: /16 de dezembro \(hoje\): Previsto, Pull B/ })
+  expect(hoje).toHaveAttribute('aria-selected', 'true')
+  // O detalhe abre em hoje, com o atalho para o treino do dia.
+  expect(screen.getByRole('link', { name: /Ver o treino de hoje/ })).toBeInTheDocument()
+})
+
+it('tocar num dia feito mostra o resumo do treino', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /14 de dezembro/ }))
+  expect(screen.getByText('Supino de teste')).toBeInTheDocument()
+  expect(screen.getByText('2 exercícios · 8 séries · 62 min')).toBeInTheDocument()
+})
+
+it('dia que faltou leva a registrar o treino daquele dia', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro/ }))
+  expect(screen.getByRole('link', { name: /registrar/ })).toHaveAttribute('href', '/treino/registrar?data=2026-12-15')
+})
+
+it('marca e tira descanso, e recarrega o mês', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /17 de dezembro/ }))
+  fireEvent.change(screen.getByLabelText('Marcar como descanso'), { target: { value: ' Viagem de teste ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Marcar descanso' }))
+  await waitFor(() => expect(chamadas.some((c) => c.metodo === 'PUT')).toBe(true))
+  const put = chamadas.find((c) => c.metodo === 'PUT')!
+  expect(put.url).toBe('/api/academia/descansos/2026-12-17')
+  expect(JSON.parse(put.corpo!)).toEqual({ motivo: 'Viagem de teste' })
+  await waitFor(() => expect(chamadas.filter((c) => c.url.startsWith('/api/academia/agenda')).length).toBe(2))
+
+  fireEvent.click(screen.getByRole('gridcell', { name: /18 de dezembro/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Tirar o descanso/ }))
+  await waitFor(() => expect(chamadas.some((c) => c.metodo === 'DELETE' && c.url === '/api/academia/descansos/2026-12-18')).toBe(true))
+})
+
+it('as setas trocam de mês', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('button', { name: 'Próximo mês' }))
+  await waitFor(() => expect(chamadas.some((c) => c.url === '/api/academia/agenda?mes=2027-01')).toBe(true))
+})
+
+it('outroMes atravessa a virada do ano', () => {
+  expect(outroMes('2026-12', 1)).toBe('2027-01')
+  expect(outroMes('2027-01', -1)).toBe('2026-12')
+  expect(outroMes('2026-05', -14)).toBe('2025-03')
+})

@@ -1,0 +1,38 @@
+import { api } from '../api/cliente'
+import type { Estado, Exercicio, ItemDoDia, NovoExercicio, PedidoTreinoFeito, TreinoFeito, ValoresSerie } from './tipos'
+
+// Toda rota do treino devolve o Estado inteiro: a tela só troca o que tem pelo que chegou.
+const base = '/api/academia'
+
+export const academia = {
+  estado: () => api<Estado>(`${base}/treino-atual`),
+  exercicios: () => api<{ exercicios: Exercicio[] }>(`${base}/exercicios`).then((r) => r.exercicios),
+  criarExercicio: (novo: NovoExercicio) =>
+    api<{ exercicio: Exercicio }>(`${base}/exercicios`, { metodo: 'POST', corpo: novo }).then((r) => r.exercicio),
+
+  comecar: (treinoId: number | null) =>
+    api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId } }),
+  adicionar: (sessao: number, exercicioId: number) =>
+    api<Estado>(`${base}/sessoes/${sessao}/exercicios`, { metodo: 'POST', corpo: { exercicio_id: exercicioId } }),
+  trocar: (sessao: number, item: number, exercicioId: number) =>
+    api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/trocar`, {
+      metodo: 'POST',
+      corpo: { exercicio_id: exercicioId },
+    }),
+  registrar: (sessao: number, item: number, valores: ValoresSerie) =>
+    api<Estado>(`${base}/sessoes/${sessao}/series`, {
+      metodo: 'POST',
+      corpo: { sessao_exercicio_id: item, ...valores },
+    }),
+  corrigir: (serie: number, valores: ValoresSerie) =>
+    api<Estado>(`${base}/series/${serie}`, { metodo: 'PUT', corpo: valores }),
+  apagar: (serie: number) => api<Estado>(`${base}/series/${serie}`, { metodo: 'DELETE' }),
+  concluir: (sessao: number, notas: string) =>
+    api<Estado>(`${base}/sessoes/${sessao}/concluir`, { metodo: 'POST', corpo: { notas } }),
+  descartar: (sessao: number) => api<Estado>(`${base}/sessoes/${sessao}`, { metodo: 'DELETE' }),
+
+  modeloDoTreino: (treino: number) =>
+    api<{ exercicios: ItemDoDia[] }>(`${base}/treinos-feitos/modelo?treino=${treino}`).then((r) => r.exercicios),
+  registrarFeito: (pedido: PedidoTreinoFeito) =>
+    api<TreinoFeito>(`${base}/treinos-feitos`, { metodo: 'POST', corpo: pedido }),
+}

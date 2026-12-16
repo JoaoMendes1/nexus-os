@@ -1,0 +1,10 @@
+/* Fontes servidas pelo próprio app (pacotes @fontsource), sem pedido a terceiros.
+   Cada arquivo declara os subconjuntos com unicode-range: o navegador baixa só o que a
+   página usa (latin e latin-ext cobrem o português). */
+@import '@fontsource/chakra-petch/600.css';
+@import '@fontsource/chakra-petch/700.css';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';

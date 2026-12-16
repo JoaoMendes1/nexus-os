@@ -1,0 +1,46 @@
+{
+  "exercicios": [
+    { "nome": "Supino de exemplo", "grupo": "Peito", "por_lado": true, "incremento_kg": 1.25 },
+    { "nome": "Polia de exemplo", "grupo": "Tríceps", "equipamento": "Polia", "incremento_kg": 2.3 },
+    { "nome": "Barra fixa de exemplo", "grupo": "Costas", "unidade_carga": "peso_corporal" },
+    { "nome": "Prancha de exemplo", "grupo": "Abdômen", "unidade_carga": "peso_corporal", "unidade_reps": "segundos" }
+  ],
+  "plano": {
+    "nome": "Plano de exemplo",
+    "prioridades": ["Abdômen"],
+    "treinos": [
+      {
+        "nome": "Treino A",
+        "exercicios": [
+          { "exercicio": "Supino de exemplo", "series": 4, "reps_min": 6, "reps_max": 8, "carga_kg": 60, "descanso_s": 150, "sugerir_progressao": false, "notas": "Foco em execução" },
+          { "exercicio": "Polia de exemplo", "series": 3, "reps_min": 10, "reps_max": 12, "carga_kg": 21.6, "descanso_s": 75 }
+        ]
+      },
+      {
+        "nome": "Treino B",
+        "exercicios": [
+          { "exercicio": "Barra fixa de exemplo", "series": 4, "reps_min": 8, "reps_max": 10, "descanso_s": 150 },
+          { "exercicio": "Prancha de exemplo", "series": 3, "reps_min": 30, "reps_max": 45, "notas": "Segundos" }
+        ]
+      }
+    ]
+  },
+  "historico": [
+    {
+      "data": "2026-12-01",
+      "treino": "Treino A",
+      "exercicios": [
+        { "exercicio": "Supino de exemplo", "series": [ { "carga_kg": 60, "reps": 8 }, { "carga_kg": 60, "reps": 7, "rir": 1 } ] },
+        { "exercicio": "Polia de exemplo", "notas": "Carga não informada", "series": [ { "reps": 12 }, { "reps": 10 } ] }
+      ]
+    },
+    {
+      "data": "2026-12-02",
+      "treino": "Treino B",
+      "notas": "Abdômen não informado",
+      "exercicios": [
+        { "exercicio": "Barra fixa de exemplo", "series": [ { "reps": 10 }, { "reps": 8 } ] }
+      ]
+    }
+  ]
+}

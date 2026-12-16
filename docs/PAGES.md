@@ -1,7 +1,4 @@
-# 🖥️ PAGES.md — telas do __NOME__
-
-<!-- MODELO: opcional. Apague este arquivo se o projeto não tiver telas (uma API pura, um
-worker). -->
+# 🖥️ PAGES.md — telas do NexusOS
 
 > Complementa o [`ROADMAP.md`](ROADMAP.md): o roadmap acompanha por fase, este arquivo
 > acompanha por tela. Atualizar sempre que uma tela ganhar protótipo novo ou for
@@ -10,8 +7,23 @@ worker). -->
 > Antes de criar tela nova, veja se ela não cabe numa que já existe: duas telas pequenas
 > numa só costumam ser melhores que duas meio vazias.
 
-**Status:** ⏳ só planejada · 🎨 prototipada · ✅ implementada
+**Status:** ⏳ só planejada · 🎨 prototipada · 🧱 esqueleto (existe, sem dado) · ✅ implementada
 
-| Tela | Status | Fase | Arquivo |
-|---|---|---|---|
-| | ⏳ | | |
+| Tela | Status | Fase | Celular | Desktop |
+|---|---|---|---|---|
+| Início | ✅ | 1 | Personagem (nível, pontos, semana), "o que fazer hoje" com o porquê e os exercícios com a meta, atalhos, semana e acontecimentos | Personagem no topo; treino do dia ao centro, exercícios em duas colunas; atalhos, semana e acontecimentos à direita |
+| Treino ao vivo | ✅ | 1 | Sem treino: o recomendado (igual ao Início). Com treino: um exercício por vez, meta em uma frase ("Faça 3 séries de 8 a 10 repetições com 26 kg em cada halter"), séries marcadas, dica e última vez | Três colunas: lista do treino, exercício atual, descanso + dica + última vez |
+| Registrar treino que já fiz | ✅ | 1 | Escolhe o treino e o dia (hoje, ontem ou outro); cada exercício com a meta, a última vez e o peso da última vez preenchido; "séries × repetições × peso" ou uma linha por série; "Não fiz" tira o exercício. Entra pelo Início ("Já treinei, só anotar") | Igual, numa coluna central |
+| Agenda | ✅ | 1 | Mês em grade (setas e "Hoje"), resumo (feitos, faltas, descansos, previstos), legenda; tocar num dia abre o detalhe embaixo: treino feito com exercícios, previsto, "registrar" no dia que faltou, marcar ou tirar descanso com motivo. Entra pelo menu e pelo cartão "Esta semana" do Início | Mês à esquerda, detalhe do dia à direita (hoje já aberto) |
+| Progresso | ✅ | 1 | Resumo (exercícios, quantos subiram, maior subida), lista por grupo muscular com a melhor marca por extenso; detalhe com gráfico, melhores marcas e últimos treinos | Lista e detalhe lado a lado, o primeiro já aberto |
+| Plano | ✅ | 1 | Só leitura por padrão, treinos por extenso e prioridades; "Editar plano" mostra setas, editar e remover | Treinos e prioridades à esquerda, exercícios à direita (arrastar e soltar ainda não) |
+| Conectar o Claude | ✅ | 1 | Tela de consentimento do OAuth, sem menu: quem pede, o que poderá fazer, para onde volta; Permitir ou Recusar. Aviso extra quando o retorno é do próprio computador | Igual, centralizada |
+| Ajustes | 🧱 | 1 | Tema (pronto); sugestão de carga e passkeys depois | Igual |
+
+## Regras de texto (revisão de UX, 15/12/2026)
+
+- Nada de abreviação de academia na tela: "26 kg em cada halter, 8 repetições", nunca
+  "26/lado × 8". Em listas curtas, "26 kg × 8" com uma legenda que diz o que é o número.
+- Nome de exercício nunca é cortado com reticências: quebra a linha.
+- A tela inicial responde "o que eu faço hoje" sem precisar abrir outra.
+- Formulário e botões de edição ficam num modo separado ("Editar plano"), não na leitura.

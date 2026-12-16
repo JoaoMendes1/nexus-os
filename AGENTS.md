@@ -5,45 +5,53 @@
 
 ## Este repositório
 
-**__NOME__** é <!-- MODELO: o que o projeto é, em uma ou duas frases. -->
+**NexusOS** é um app pessoal gamificado que centraliza a vida (treino,
+tarefas, finanças, viagens) num lugar só. O MVP é o módulo de academia.
 
-- **Endereço:** <!-- MODELO: https://__SLUG__.joaomendes.dev.br, ou "ainda não está no ar". -->
-- **Stack:** <!-- MODELO: backend, banco, frontend. -->
+- **Endereço:** `nexus.joaomendes.dev.br`, no ar desde 16/12/2026. Push na `main` publica.
+- **Stack:** Go com chi · PostgreSQL em container · React 19, TypeScript, Vite e Tailwind 4
+  como PWA, servido pelo Go · servidor MCP com o SDK oficial em Go.
 - **Documentação em `docs/`.** Na raiz ficam só este `AGENTS.md`, que as ferramentas de IA
   procuram ali, e o `README.md`, a porta de entrada do repositório.
 - **Repositório público.** Nada de IP, nome de usuário do servidor, conteúdo de `.env`, regra
   de firewall ou porta aberta para a internet entra aqui, nem em documentação, nem em
   comentário. Portas internas dos containers podem aparecer: só existem na rede do compose.
+- **Dado pessoal nunca entra no Git:** perfil, peso, treinos, plano real, histórico e
+  extratos. O app é de uso pessoal, mas o código é público. Os dados do piloto ficam em
+  `dados-piloto/`, que o `.gitignore` exclui, ou fora do repositório; testes e exemplos usam
+  dados inventados, marcados como tal.
 - **A infraestrutura do servidor é mantida no repositório privado `infra`:** compose de
   produção e proxy. DNS, backup e variáveis do servidor também ficam fora daqui. Não proponha
   criar nada disso neste repositório; quando uma mudança exigir algo no servidor (serviço no
   compose, subdomínio, variável nova), indique o que precisa mudar lá.
-- **Duas formas de rodar, com a mesma imagem.** O `docker-compose.yml` deste repositório roda
-  o projeto localmente; no servidor, ele roda pelo compose do `infra`. Mudança no
-  `Dockerfile` vale para os dois lados. Detalhes no `docs/ARQUITETURA.md`.
-
-<!-- MODELO: apague o item "Duas formas de rodar" se o projeto só roda na VPS. Repositório
-privado: troque "Repositório público" por "Repositório privado, escrito como se fosse
-público: se um dia abrir, nada aqui precisa ser apagado." -->
+- **O mesmo compose roda nos dois lados.** O `docker-compose.yml` deste repositório roda o
+  projeto localmente e no servidor; lá, um `docker-compose.override.yml` (fora do Git) põe
+  domínio e rede do proxy. Mudança no compose ou no `Dockerfile` vale para os dois lados.
+  Detalhes no `docs/ARQUITETURA.md`.
 
 ## Regras deste projeto
 
 Valem só aqui. Cada uma com o motivo, para não ser quebrada sem saber o custo.
 
-<!-- MODELO: preencha a partir da proposta do projeto. Uma regra por linha, com o motivo.
-
-Convenções de código da stack escolhida, por exemplo:
-- "Recuo de 4 espaços; arquivos com sufixo de camada (usuarioService.js)."
-- "Cores só pelas variáveis do tema; nenhuma cor fixa em componente."
-
-Projeto entregue a terceiros (teste técnico, cliente): mantenha estas três.
-- **Teste final em clone limpo:** antes da entrega, `git clone` numa pasta nova e
-  `docker compose up` do zero. Prova que nada depende de um arquivo que só existe na máquina
-  de quem desenvolveu.
-- **`docker compose up` funciona sem `.env`:** o compose traz valores de desenvolvimento, e o
-  `.env.example` documenta o que pode ser trocado. Quem avalia não configura nada.
-- **Obrigatório antes de opcional:** a label `optional` marca o que vai além do pedido, e
-  issue com ela só começa com o obrigatório pronto. Diferencial inacabado pesa contra. -->
+- **O nome do app vive num lugar só** (`client/src/app/nome.ts`, que também gera o manifest
+  do PWA). Trocar o nome não pode exigir busca no código.
+- **Toda tabela de dado de usuário tem `user_id`,** mesmo com um usuário só. Abrir o app a
+  outras pessoas não pode exigir refazer o banco.
+- **O registro guarda o que foi feito, exatamente como informado.** Nunca supor nem completar
+  carga ou reps; na dúvida, perguntar. `set_logs` é a fonte da verdade, e resumos ("4 x 8")
+  são calculados, nunca gravados no lugar dele.
+- **Carga sempre em kg, no total.** Aparelho com carga por lado é marcado em `per_side`; a
+  tela mostra "26 kg em cada halter" (halter) ou "30 kg de cada lado (60 kg no total)".
+- **Plano separado do registro.** Mudar o plano nunca altera o histórico.
+- **Módulos emitem eventos e não sabem de XP.** Só o motor de gamificação transforma evento
+  em XP, para um módulo novo ganhar gamificação sem mudar o motor.
+- **XP premia constância e registro, nunca volume.** Treinar demais ou gastar dinheiro nunca
+  rende XP. Histórico importado não rende XP: ele conta o passado, e o XP conta o presente.
+- **Valores de XP ficam em configuração,** não no código.
+- **Componente nunca usa cor fixa,** só token semântico (`docs/DESIGN_TOKENS.md`). O hex
+  existe só no bloco onde é definido; opacidade usa `color-mix`.
+- **O servidor MCP usa as mesmas regras do app** (mesmo código de domínio), com token
+  próprio, escopo limitado e registro de cada ação.
 
 ## Lições de outros projetos que valem aqui
 
@@ -173,7 +181,8 @@ explicado, linha por linha, por quem o mantém.
    | `docs/PITFALLS.md` | Falhas silenciosas que já aconteceram. Corrigida é marcada, nunca apagada |
    | `docs/ARQUITETURA.md` | Como o sistema funciona hoje. Mudou o funcionamento, muda no mesmo commit |
    | `docs/PAGES.md` | Estado de cada tela |
-   | `docs/API.md` | O contrato com quem consome a API. Mudança que quebra o contrato exige aviso antes |
+   | `docs/DESIGN_TOKENS.md` | Cores, tipografia, temas e layout por tamanho de tela |
+   | `docs/GAMIFICACAO.md` | Eventos, regras de XP, níveis e conquistas |
    | `sql/` | Schema versionado. Arquivo aplicado nunca é editado |
 
 10. **Fase nova não vai para o fim da fila.** Dívida ou requisito descoberto no caminho vira

@@ -1,0 +1,85 @@
+-- Recomendação do treino do dia (#14). As consultas só juntam os fatos; a regra que pesa
+-- cada um fica no Go (internal/academia/recomendacao.go), onde é testada sem banco.
+
+-- Quantas séries cada treino do plano ativo dá a cada grupo muscular. Exercício sem grupo
+-- conta como "Outros", para não sumir da conta.
+-- name: GruposDosTreinosDoPlanoAtivo :many
+SELECT pw.id AS plan_workout_id, COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
+       sum(pe.sets)::int AS series
+FROM plan_exercises pe
+JOIN plan_workouts pw ON pw.id = pe.plan_workout_id AND pw.user_id = pe.user_id
+JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
+JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
+WHERE pe.user_id = $1 AND wp.active
+GROUP BY pw.id, 2
+ORDER BY pw.id, 2;
+
+-- A última vez que cada grupo muscular teve ao menos uma série feita, em treino concluído.
+-- Sessão importada conta: é treino que aconteceu.
+-- name: UltimoTreinoDeCadaGrupo :many
+SELECT COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
+       max(ws.started_at)::timestamptz AS ultima
+FROM workout_sessions ws
+JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL
+  AND EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id)
+GROUP BY 1;
+
+-- A última vez que cada treino do plano foi feito.
+-- name: UltimaVezDeCadaTreinoDoPlano :many
+SELECT ws.plan_workout_id::bigint AS plan_workout_id, max(ws.started_at)::timestamptz AS ultima
+FROM workout_sessions ws
+WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL AND ws.plan_workout_id IS NOT NULL
+GROUP BY ws.plan_workout_id;
+
+-- Os treinos concluídos mais recentes, para "ontem foi..." e "dias parado".
+-- name: UltimasSessoesConcluidas :many
+SELECT ws.started_at, pw.name AS treino
+FROM workout_sessions ws
+LEFT JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
+WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL
+ORDER BY ws.started_at DESC
+LIMIT 10;
+
+-- name: PrioridadesDoPlanoAtivo :one
+SELECT priority_groups FROM workout_plans WHERE user_id = $1 AND active;
+
+-- name: MudarPrioridadesDoPlano :execrows
+UPDATE workout_plans SET priority_groups = @priority_groups WHERE id = @id AND user_id = @user_id;
+
+-- name: GruposMuscularesDoUsuario :many
+SELECT DISTINCT btrim(muscle_group)::text AS grupo FROM exercises
+WHERE user_id = $1 AND muscle_group IS NOT NULL AND btrim(muscle_group) <> ''
+ORDER BY 1;
+
+-- Os exercícios de um treino do plano, com o alvo, para mostrar antes de começar.
+-- name: ExerciciosDoTreinoDoPlano :many
+SELECT pe.id, pe.position, pe.sets, pe.reps_min, pe.reps_max, pe.target_load_kg AS target_load_kg,
+       pe.rest_seconds, pe.suggest_progression, pe.notes,
+       e.id AS exercise_id, e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
+FROM plan_exercises pe
+JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
+WHERE pe.plan_workout_id = $1 AND pe.user_id = $2
+ORDER BY pe.position;
+
+-- As séries da última vez de cada exercício de um treino do plano (mesma regra da sessão).
+-- name: UltimaVezDosExerciciosDoTreino :many
+SELECT atual.exercise_id, ant.started_at, sl.set_number,
+       sl.load_kg AS load_kg, sl.reps, sl.rir
+FROM (SELECT DISTINCT pe.exercise_id FROM plan_exercises pe
+       WHERE pe.plan_workout_id = @plan_workout_id AND pe.user_id = @user_id) atual
+CROSS JOIN LATERAL (
+    SELECT ws.id, ws.started_at
+    FROM workout_sessions ws
+    JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
+    WHERE ws.user_id = @user_id AND ws.finished_at IS NOT NULL
+      AND se.exercise_id = atual.exercise_id
+      AND EXISTS (SELECT 1 FROM set_logs s WHERE s.session_exercise_id = se.id)
+    ORDER BY ws.started_at DESC
+    LIMIT 1
+) ant
+JOIN session_exercises se2 ON se2.session_id = ant.id AND se2.user_id = @user_id
+     AND se2.exercise_id = atual.exercise_id
+JOIN set_logs sl ON sl.session_exercise_id = se2.id AND sl.user_id = @user_id
+ORDER BY atual.exercise_id, se2.position, sl.set_number;

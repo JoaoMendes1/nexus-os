@@ -1,0 +1,67 @@
+# Ambiente local: banco, migrate e app. No servidor, o projeto roda pelo compose do
+# repositório infra, com a mesma imagem.
+#
+# Subir: docker compose up --build
+# Conferir: http://localhost:8080/health
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus_local
+      POSTGRES_DB: nexus_os
+    volumes:
+      - db_data:/var/lib/postgresql
+    # Sem ports: só os outros containers alcançam o banco, pela rede do compose.
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus -d nexus_os"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Roda uma vez e sai. O app só sobe se ele terminar sem erro.
+  migrate:
+    build: .
+    command: ["/app/migrate"]
+    environment:
+      DATABASE_URL: postgres://nexus:nexus_local@db:5432/nexus_os?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://nexus:nexus_local@db:5432/nexus_os?sslmode=disable
+      # Passkeys em localhost: pelo app servido pelo Go (8080) ou pelo Vite (5173).
+      WEBAUTHN_RP_ID: localhost
+      WEBAUTHN_ORIGINS: http://localhost:8080,http://localhost:5173
+      # Código do primeiro acesso, só para o ambiente local. No servidor, um valor sorteado.
+      BOOTSTRAP_TOKEN: primeiro-acesso-local
+      # Seus dados (plano e histórico) entram sozinhos numa conta vazia: basta pôr o arquivo
+      # em dados-piloto/, pasta que o Git ignora. Sem o arquivo, nada acontece.
+      DADOS_INICIAIS: /app/dados-piloto/ppl-piloto.json
+    volumes:
+      - ./dados-piloto:/app/dados-piloto:ro
+    # Único serviço com porta publicada, e só para a própria máquina (127.0.0.1).
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Ferramenta, não serviço: gera internal/db a partir de sql/. Só roda quando chamada
+  # (docker compose run --rm sqlc), por causa do profile.
+  sqlc:
+    image: sqlc/sqlc:1.31.1
+    profiles: [ferramentas]
+    working_dir: /src
+    volumes:
+      - .:/src
+    command: ["generate"]
+
+volumes:
+  db_data:

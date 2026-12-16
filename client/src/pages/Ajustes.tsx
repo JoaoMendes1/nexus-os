@@ -1,0 +1,108 @@
+import { KeyRound, LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ImportarDados } from '../academia/ImportarDados'
+import { CodigosRecuperacao } from '../auth/CodigosRecuperacao'
+import { cadastrarPasskey, mensagemDeErro } from '../auth/passkey'
+import { useUsuario } from '../auth/sessao'
+import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
+import { Cartao } from '../components/ui/Cartao'
+import type { PreferenciaTema } from '../tema/tema'
+import { useTema } from '../tema/useTema'
+import { ConectarApp } from '../mcp/ConectarApp'
+import { TokensMCP } from '../mcp/TokensMCP'
+
+const OPCOES: { valor: PreferenciaTema; rotulo: string; Icone: LucideIcon }[] = [
+  { valor: 'sistema', rotulo: 'Sistema', Icone: Monitor },
+  { valor: 'claro', rotulo: 'Claro', Icone: Sun },
+  { valor: 'escuro', rotulo: 'Escuro', Icone: Moon },
+]
+
+const botaoConta =
+  'flex items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-surface-2'
+
+export function Ajustes() {
+  const { preferencia, escolher } = useTema()
+  const { usuario, sair } = useUsuario()
+  const [aviso, setAviso] = useState('')
+  // Os atalhos "Falar com o Claude" abrem esta tela já no cartão do Claude (#claude).
+  useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
+  }, [])
+
+  async function novaPasskey() {
+    setAviso('')
+    try {
+      await cadastrarPasskey()
+      setAviso('Passkey cadastrada. Agora este aparelho também entra.')
+    } catch (e) {
+      setAviso(mensagemDeErro(e))
+    }
+  }
+
+  return (
+    <>
+      <CabecalhoPagina titulo="Ajustes" />
+      <Cartao titulo="Tema">
+        <div role="radiogroup" aria-label="Tema" className="grid grid-cols-3 gap-2 rounded-xl bg-surface-2 p-1">
+          {OPCOES.map(({ valor, rotulo, Icone }) => (
+            <button
+              key={valor}
+              type="button"
+              role="radio"
+              aria-checked={preferencia === valor}
+              onClick={() => escolher(valor)}
+              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                preferencia === valor ? 'bg-surface text-text shadow-sm' : 'text-text-muted hover:text-text'
+              }`}
+            >
+              <Icone aria-hidden="true" className="size-4" />
+              {rotulo}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 text-sm text-text-muted">"Sistema" acompanha o tema claro ou escuro do aparelho.</p>
+      </Cartao>
+      <div className="mt-4">
+        <Cartao titulo="Conta">
+          <p className="mb-3">
+            Logado como <span className="font-semibold">{usuario.nome}</span>
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button type="button" onClick={() => void novaPasskey()} className={botaoConta}>
+              <KeyRound aria-hidden="true" className="size-4" />
+              Cadastrar passkey de outro aparelho
+            </button>
+            <button type="button" onClick={() => void sair()} className={botaoConta}>
+              <LogOut aria-hidden="true" className="size-4" />
+              Sair
+            </button>
+          </div>
+          {aviso && (
+            <p role="status" className="mt-3 text-sm text-text-muted">
+              {aviso}
+            </p>
+          )}
+        </Cartao>
+      </div>
+      <div className="mt-4">
+        <Cartao titulo="Códigos de recuperação">
+          <CodigosRecuperacao />
+        </Cartao>
+      </div>
+      <div className="mt-4">
+        <Cartao titulo="Importar plano e histórico">
+          <ImportarDados />
+        </Cartao>
+      </div>
+      <div className="mt-4">
+        <Cartao titulo="Claude (MCP)" id="claude">
+          <ConectarApp />
+          <div className="mt-6 border-t border-border pt-4">
+            <TokensMCP />
+          </div>
+        </Cartao>
+      </div>
+    </>
+  )
+}

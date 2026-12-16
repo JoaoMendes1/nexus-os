@@ -1,0 +1,414 @@
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, X, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
+import { lerDia } from '../academia/formato'
+import { agenda as apiAgenda, nomeDoMes, outroMes } from '../agenda/api'
+import type { Agenda as TipoAgenda, DiaDaAgenda, EstadoDoDia } from '../agenda/tipos'
+import { mensagemDeErro } from '../auth/passkey'
+import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
+import { Cartao } from '../components/ui/Cartao'
+import { botao, botaoSecundario, campo } from '../components/ui/classes'
+
+const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
+
+// Aparência de cada estado. Só tokens: a cor vem do tema.
+const ESTILO: Record<EstadoDoDia, { celula: string; texto: string; Icone: LucideIcon | null; nome: string }> = {
+  feito: {
+    celula: 'border-[color-mix(in_srgb,var(--color-forca)_45%,transparent)] bg-[color-mix(in_srgb,var(--color-forca)_14%,var(--color-surface))]',
+    texto: 'text-forca',
+    Icone: Check,
+    nome: 'Feito',
+  },
+  previsto: {
+    celula: 'border-dashed border-[color-mix(in_srgb,var(--color-xp)_55%,transparent)] bg-surface',
+    texto: 'text-xp',
+    Icone: Dumbbell,
+    nome: 'Previsto',
+  },
+  descanso: {
+    celula: 'border-[color-mix(in_srgb,var(--color-disciplina)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-disciplina)_12%,var(--color-surface))]',
+    texto: 'text-disciplina',
+    Icone: Moon,
+    nome: 'Descanso',
+  },
+  faltou: {
+    celula: 'border-border bg-surface-2',
+    texto: 'text-text-muted',
+    Icone: X,
+    nome: 'Faltou',
+  },
+  vazio: { celula: 'border-transparent bg-transparent', texto: 'text-text-muted', Icone: null, nome: '' },
+}
+
+// O que a célula escreve: o treino feito ou previsto, ou o nome do estado.
+function rotuloDoDia(d: DiaDaAgenda): string {
+  if (d.estado === 'feito') {
+    const nomes = d.treinos.map((t) => t.treino ?? 'Livre')
+    return nomes.length > 1 ? `${nomes[0]} +${nomes.length - 1}` : nomes[0]
+  }
+  if (d.estado === 'previsto') return d.previsto ?? ''
+  if (d.estado === 'descanso') return d.descanso?.motivo ?? 'Descanso'
+  return ESTILO[d.estado].nome
+}
+
+function soIconeNoCelular(d: DiaDaAgenda): boolean {
+  return d.estado === 'faltou' || (d.estado === 'descanso' && !d.descanso?.motivo)
+}
+
+function dataPorExtenso(data: string): string {
+  const texto = lerDia(data).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
+}
+
+export function Agenda() {
+  const [mes, setMes] = useState<string | null>(null)
+  const [dados, setDados] = useState<TipoAgenda | null>(null)
+  const [escolhido, setEscolhido] = useState<string | null>(null)
+  const [erro, setErro] = useState('')
+
+  // Põe na tela o mês que chegou e mantém o dia escolhido se ele está no grid; senão, hoje
+  // ou o dia 1.
+  const aplicar = useCallback((a: TipoAgenda) => {
+    setErro('')
+    setDados(a)
+    setMes(a.mes)
+    setEscolhido((atual) =>
+      atual && a.dias.some((d) => d.data === atual)
+        ? atual
+        : (a.dias.find((d) => d.hoje)?.data ?? a.dias.find((d) => d.do_mes)?.data ?? null),
+    )
+  }, [])
+
+  const carregar = useCallback(
+    (alvo: string | null) => {
+      apiAgenda
+        .doMes(alvo ?? undefined)
+        .then(aplicar)
+        .catch((e: unknown) => setErro(mensagemDeErro(e)))
+    },
+    [aplicar],
+  )
+
+  useEffect(() => {
+    apiAgenda
+      .doMes()
+      .then(aplicar)
+      .catch((e: unknown) => setErro(mensagemDeErro(e)))
+  }, [aplicar])
+
+  // No celular o detalhe fica embaixo do mês: rola até ele, senão o toque parece não fazer nada.
+  function escolher(data: string) {
+    setEscolhido(data)
+    if (window.matchMedia?.('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => document.getElementById('detalhe-do-dia')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }))
+    }
+  }
+
+  const dia = dados?.dias.find((d) => d.data === escolhido) ?? null
+
+  return (
+    <div>
+      <CabecalhoPagina titulo="Agenda" subtitulo="O que você treinou e o que vem pela frente." />
+      {erro && (
+        <p role="alert" className="mb-4 rounded-xl border border-forca px-4 py-3 text-sm">
+          {erro}
+        </p>
+      )}
+      {!dados ? (
+        !erro && <Cartao>Carregando…</Cartao>
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <Cartao>
+            <div className="mb-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => mes && carregar(outroMes(mes, -1))}
+                className="flex size-10 items-center justify-center rounded-xl border border-border bg-surface-2"
+                aria-label="Mês anterior"
+              >
+                <ChevronLeft aria-hidden="true" className="size-5" />
+              </button>
+              <h2 className="flex-1 text-center font-display text-xl font-bold tracking-wide" aria-live="polite">
+                {nomeDoMes(dados.mes)}
+              </h2>
+              <button
+                type="button"
+                onClick={() => mes && carregar(outroMes(mes, 1))}
+                className="flex size-10 items-center justify-center rounded-xl border border-border bg-surface-2"
+                aria-label="Próximo mês"
+              >
+                <ChevronRight aria-hidden="true" className="size-5" />
+              </button>
+              {dados.mes !== dados.hoje.slice(0, 7) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEscolhido(dados.hoje)
+                    carregar(dados.hoje.slice(0, 7))
+                  }}
+                  className="rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm font-semibold"
+                >
+                  Hoje
+                </button>
+              )}
+            </div>
+
+            <Resumo resumo={dados.resumo} />
+
+            <div role="grid" aria-label={`Agenda de ${nomeDoMes(dados.mes)}`} className="mt-4">
+              <div role="row" className="mb-1.5 grid grid-cols-7 gap-1 text-center text-xs font-semibold text-text-muted sm:gap-1.5">
+                {DIAS.map((d) => (
+                  <span key={d} role="columnheader">
+                    {d}
+                  </span>
+                ))}
+              </div>
+              {semanas(dados.dias).map((semana) => (
+                <div role="row" key={semana[0].data} className="mb-1 grid grid-cols-7 gap-1 sm:mb-1.5 sm:gap-1.5">
+                  {semana.map((d) => (
+                    <Celula key={d.data} dia={d} escolhido={d.data === escolhido} aoEscolher={() => escolher(d.data)} />
+                  ))}
+                </div>
+              ))}
+            </div>
+
+            <Legenda />
+          </Cartao>
+
+          {dia && <Detalhe key={dia.data} dia={dia} aoMudar={() => carregar(mes)} />}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function semanas(dias: DiaDaAgenda[]): DiaDaAgenda[][] {
+  const lista: DiaDaAgenda[][] = []
+  for (let i = 0; i < dias.length; i += 7) lista.push(dias.slice(i, i + 7))
+  return lista
+}
+
+function Resumo({ resumo }: { resumo: TipoAgenda['resumo'] }) {
+  const itens = [
+    { valor: resumo.feitos, rotulo: resumo.feitos === 1 ? 'treino feito' : 'treinos feitos', cor: 'text-forca' },
+    { valor: resumo.faltas, rotulo: resumo.faltas === 1 ? 'falta' : 'faltas', cor: 'text-text' },
+    { valor: resumo.descansos, rotulo: resumo.descansos === 1 ? 'descanso' : 'descansos', cor: 'text-disciplina' },
+    { valor: resumo.previstos, rotulo: resumo.previstos === 1 ? 'previsto' : 'previstos', cor: 'text-xp' },
+  ]
+  return (
+    <dl className="grid grid-cols-4 gap-2 text-center">
+      {itens.map((i) => (
+        <div key={i.rotulo} className="rounded-xl bg-surface-2 px-1 py-2">
+          <dt className="sr-only">{i.rotulo}</dt>
+          <dd>
+            <span className={`numero block text-xl font-semibold ${i.cor}`}>{i.valor}</span>
+            <span aria-hidden="true" className="block text-[11px] leading-tight text-text-muted sm:text-xs">
+              {i.rotulo}
+            </span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Celula({ dia, escolhido, aoEscolher }: { dia: DiaDaAgenda; escolhido: boolean; aoEscolher: () => void }) {
+  const estilo = ESTILO[dia.estado]
+  const numero = Number(dia.data.slice(8))
+  const rotulo = rotuloDoDia(dia)
+  const Icone = estilo.Icone
+  return (
+    <button
+      type="button"
+      role="gridcell"
+      aria-selected={escolhido}
+      aria-label={`${dataPorExtenso(dia.data)}${dia.hoje ? ' (hoje)' : ''}: ${estilo.nome ? `${estilo.nome}${rotulo !== estilo.nome ? `, ${rotulo}` : ''}` : 'sem nada'}`}
+      onClick={aoEscolher}
+      className={`flex h-16 min-w-0 flex-col items-start justify-between rounded-xl border px-1 py-1.5 text-left transition-colors sm:h-20 sm:p-2 lg:h-24 ${estilo.celula} ${
+        dia.do_mes ? '' : 'opacity-45'
+      } ${dia.hoje ? 'ring-2 ring-xp' : ''} ${escolhido ? 'outline-2 outline-offset-2 outline-text' : ''}`}
+    >
+      <span className="flex w-full items-center justify-between gap-1">
+        <span
+          className={`numero text-xs sm:text-sm ${
+            dia.hoje ? 'flex size-5 items-center justify-center rounded-full bg-xp font-bold text-bg sm:size-6' : 'font-semibold'
+          }`}
+        >
+          {numero}
+        </span>
+        {Icone && <Icone aria-hidden="true" className={`hidden size-3.5 shrink-0 sm:block ${estilo.texto}`} />}
+      </span>
+      {/* No celular a célula é estreita: o nome do treino quebra em duas linhas ("Push" / "A"),
+          e faltou ou descanso sem motivo viram só o ícone. */}
+      {dia.estado !== 'vazio' &&
+        (soIconeNoCelular(dia) && Icone ? (
+          <>
+            <Icone aria-hidden="true" className={`size-4 sm:hidden ${estilo.texto}`} />
+            <span className={`hidden w-full truncate text-xs leading-tight font-semibold sm:block ${estilo.texto}`}>{rotulo}</span>
+          </>
+        ) : (
+          <span className={`line-clamp-2 w-full text-[10px] leading-tight font-semibold break-words sm:line-clamp-1 sm:text-xs ${estilo.texto}`}>
+            {rotulo}
+          </span>
+        ))}
+    </button>
+  )
+}
+
+function Legenda() {
+  const itens: EstadoDoDia[] = ['feito', 'previsto', 'descanso', 'faltou']
+  return (
+    <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-text-muted" aria-label="Legenda">
+      {itens.map((e) => (
+        <li key={e} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className={`size-3.5 rounded border ${ESTILO[e].celula}`} />
+          {ESTILO[e].nome}
+        </li>
+      ))}
+      <li className="flex items-center gap-1.5">
+        <span aria-hidden="true" className="size-3.5 rounded ring-2 ring-xp" />
+        Hoje
+      </li>
+    </ul>
+  )
+}
+
+function Detalhe({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
+  const estilo = ESTILO[dia.estado]
+  // Descanso se marca em dia que faltou, em dia previsto, hoje, ou se desmarca onde já há.
+  const podeDescansar = dia.estado === 'faltou' || dia.estado === 'previsto' || dia.estado === 'descanso' || (dia.hoje && dia.estado !== 'feito')
+  return (
+    <Cartao id="detalhe-do-dia" titulo={dia.hoje ? 'Hoje' : 'Dia escolhido'} className="scroll-mt-4">
+      <p className="font-display text-xl font-bold tracking-wide">{dataPorExtenso(dia.data)}</p>
+      {estilo.nome && (
+        <p className={`mt-1 flex items-center gap-1.5 text-sm font-semibold ${estilo.texto}`}>
+          {estilo.Icone && <estilo.Icone aria-hidden="true" className="size-4" />}
+          {estilo.nome}
+          {dia.descanso?.automatico && ' depois de um ciclo seguido'}
+        </p>
+      )}
+
+      {dia.treinos.map((t) => (
+        <div key={t.id} className="mt-4 rounded-xl border border-border bg-surface-2 p-3">
+          <p className="font-semibold">{t.treino ?? 'Treino livre'}</p>
+          <p className="text-sm text-text-muted">
+            {[
+              `${t.exercicios.length} ${t.exercicios.length === 1 ? 'exercício' : 'exercícios'}`,
+              `${t.series} ${t.series === 1 ? 'série' : 'séries'}`,
+              t.minutos !== null ? `${t.minutos} min` : null,
+              t.importado ? 'importado' : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          {t.exercicios.length > 0 && (
+            <ul className="mt-2 flex flex-col gap-1 text-sm">
+              {t.exercicios.map((e, i) => (
+                <li key={i} className="truncate">
+                  {e}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+
+      {dia.previsto && (
+        <div className="mt-4 rounded-xl border border-dashed border-[color-mix(in_srgb,var(--color-xp)_55%,transparent)] p-3">
+          <p className="text-sm text-text-muted">{dia.estado === 'descanso' ? 'Se quiser treinar assim mesmo' : 'Treino previsto'}</p>
+          <p className="font-semibold text-xp">{dia.previsto}</p>
+          {dia.hoje ? (
+            <Link to="/" className={`${botao} mt-3`}>
+              <Dumbbell aria-hidden="true" className="size-4" />
+              Ver o treino de hoje
+            </Link>
+          ) : (
+            <p className="mt-1 text-xs text-text-muted">
+              Segue a recomendação do dia: se você faltar ou descansar antes, a previsão anda junto.
+            </p>
+          )}
+        </div>
+      )}
+
+      {dia.estado === 'faltou' && (
+        <Link to={`/treino/registrar?data=${dia.data}`} className={`${botaoSecundario} mt-4`}>
+          <NotebookPen aria-hidden="true" className="size-4" />
+          Treinei nesse dia: registrar
+        </Link>
+      )}
+      {dia.estado === 'vazio' && !dia.previsto && (
+        <p className="mt-3 flex items-center gap-2 text-sm text-text-muted">
+          <CalendarDays aria-hidden="true" className="size-4" />
+          Nada registrado nem previsto para este dia.
+        </p>
+      )}
+
+      {podeDescansar && !dia.descanso?.automatico && <ControleDescanso dia={dia} aoMudar={aoMudar} />}
+    </Cartao>
+  )
+}
+
+function ControleDescanso({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
+  const [motivo, setMotivo] = useState(dia.descanso?.motivo ?? '')
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+
+  async function agir(acao: () => Promise<void>) {
+    setEnviando(true)
+    setErro('')
+    try {
+      await acao()
+      aoMudar()
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  function marcar(ev: FormEvent) {
+    ev.preventDefault()
+    void agir(() => apiAgenda.marcarDescanso(dia.data, motivo))
+  }
+
+  if (dia.descanso?.marcado) {
+    return (
+      <div className="mt-4 border-t border-border pt-4">
+        <button type="button" disabled={enviando} onClick={() => void agir(() => apiAgenda.desmarcarDescanso(dia.data))} className={`${botaoSecundario} w-full`}>
+          <X aria-hidden="true" className="size-4" />
+          Tirar o descanso
+        </button>
+        {erro && (
+          <p role="alert" className="mt-2 text-sm text-forca">
+            {erro}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={marcar} className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
+      <label htmlFor="motivo-descanso" className="text-sm font-semibold">
+        Marcar como descanso
+      </label>
+      <input
+        id="motivo-descanso"
+        className={campo}
+        value={motivo}
+        maxLength={80}
+        placeholder="Motivo (opcional): feriado, viagem…"
+        onChange={(e) => setMotivo(e.target.value)}
+      />
+      <button type="submit" disabled={enviando} className={`${botaoSecundario} w-full`}>
+        <Moon aria-hidden="true" className="size-4" />
+        Marcar descanso
+      </button>
+      {erro && (
+        <p role="alert" className="text-sm text-forca">
+          {erro}
+        </p>
+      )}
+    </form>
+  )
+}

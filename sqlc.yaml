@@ -1,0 +1,27 @@
+# O sqlc lê o schema (sql/*.sql, na ordem das migrations) e as consultas (sql/consultas/) e
+# gera código Go tipado em internal/db. O código gerado vai para o Git e não se edita à mão.
+# Gerar de novo: docker compose run --rm sqlc
+version: "2"
+sql:
+  - engine: postgresql
+    schema: sql
+    queries: sql/consultas
+    gen:
+      go:
+        package: db
+        out: internal/db
+        sql_package: pgx/v5
+        emit_empty_slices: true
+        # Carga em kg: o banco guarda numeric (exato, 2 casas) e o Go usa pgtype.Float8, que
+        # é float64 com "não informado" (NULL). Sem isto o sqlc geraria pgtype.Numeric, chato
+        # de converter, e um cast para float8 na consulta esconderia o NULL.
+        overrides:
+          - db_type: pg_catalog.numeric
+            nullable: true
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Float8
+          - db_type: pg_catalog.numeric
+            go_type:
+              import: github.com/jackc/pgx/v5/pgtype
+              type: Float8
