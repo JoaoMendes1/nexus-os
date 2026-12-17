@@ -74,6 +74,8 @@ type TokenInfo struct {
 	Escopos  []string   `json:"escopos"`
 	CriadoEm time.Time  `json:"criado_em"`
 	UsadoEm  *time.Time `json:"usado_em"`
+	// AppClaude diz se é a conexão do app do Claude (celular, claude.ai, Desktop).
+	AppClaude bool `json:"app_claude"`
 }
 
 type Acao struct {
@@ -90,14 +92,14 @@ func (t *Tokens) listar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	linhas, err := t.q.ListarTokensMCP(r.Context(), uid)
+	linhas, err := t.q.ListarTokensMCP(r.Context(), db.ListarTokensMCPParams{CallbackDoClaude: callbackDoClaude, UserID: uid})
 	if err != nil {
 		jsonhttp.ErroInterno(w, "listar tokens", err)
 		return
 	}
 	tokens := make([]TokenInfo, 0, len(linhas))
 	for _, l := range linhas {
-		ti := TokenInfo{ID: l.ID, Nome: l.Name, Escopos: l.Scopes, CriadoEm: l.CreatedAt.Time}
+		ti := TokenInfo{ID: l.ID, Nome: l.Name, Escopos: l.Scopes, CriadoEm: l.CreatedAt.Time, AppClaude: l.AppClaude}
 		if l.LastUsedAt.Valid {
 			u := l.LastUsedAt.Time
 			ti.UsadoEm = &u

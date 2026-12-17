@@ -63,6 +63,13 @@ function rotuloCarga(ex: Exercicio): string {
   return ehHalter(ex) ? 'Kg em cada halter' : 'Kg de cada lado'
 }
 
+// Na tela, o rótulo do peso é sempre "Peso (kg)", com "em cada halter" embaixo: um rótulo de
+// duas linhas no celular desalinhava a caixa do peso das de séries e repetições.
+function dicaCarga(ex: Exercicio): string | undefined {
+  if (!ex.por_lado) return undefined
+  return ehHalter(ex) ? 'em cada halter' : 'de cada lado'
+}
+
 export function RegistrarTreino() {
   const [parametros] = useSearchParams()
   const [estado, setEstado] = useState<Estado | null>(null)
@@ -251,7 +258,14 @@ export function RegistrarTreino() {
                   aoMudar={(v) => mudar(i, { reps: v })}
                 />
                 {it.exercicio.unidade_carga === 'kg' && (
-                  <CampoNumero rotulo={rotuloCarga(it.exercicio)} valor={it.carga} decimal aoMudar={(v) => mudar(i, { carga: v })} />
+                  <CampoNumero
+                    rotulo={rotuloCarga(it.exercicio)}
+                    visivel="Peso (kg)"
+                    dica={dicaCarga(it.exercicio)}
+                    valor={it.carga}
+                    decimal
+                    aoMudar={(v) => mudar(i, { carga: v })}
+                  />
                 )}
               </div>
             )}
@@ -343,12 +357,15 @@ export function RegistrarTreino() {
 
 function CampoNumero({
   rotulo,
+  visivel,
   valor,
   dica,
   decimal,
   aoMudar,
 }: {
   rotulo: string
+  // Rótulo mostrado, quando mais curto que o nome lido pelo leitor de tela.
+  visivel?: string
   valor: string
   dica?: string
   decimal?: boolean
@@ -361,7 +378,7 @@ function CampoNumero({
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="text-sm font-medium" aria-hidden="true">
-        {rotulo}
+        {visivel ?? rotulo}
       </span>
       <span className="flex items-center gap-1">
         <button type="button" className={`${botaoPasso} hidden sm:flex`} onClick={() => passo(decimal ? -2.5 : -1)} aria-label={`Diminuir ${rotulo}`}>

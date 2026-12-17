@@ -39,7 +39,12 @@ func Novo(pool *pgxpool.Pool, ac *academia.Servico, oauth *OAuth) http.Handler {
 	s := &Servidor{q: db.New(pool), academia: ac}
 	s.mcp = mcp.NewServer(&mcp.Implementation{Name: "nexus-os", Version: Versao}, &mcp.ServerOptions{
 		Instructions: "NexusOS é o app de treino do usuário. Cargas em kg. Em aparelho com carga por " +
-			"lado, use carga_por_lado_kg. Nunca invente carga ou repetições: registre só o que o usuário disse.",
+			"lado, use carga_por_lado_kg. Nunca invente carga ou repetições: registre só o que o usuário disse. " +
+			"Cada ferramenta mostra só uma parte dos dados: treino_do_dia traz a semana atual, historico traz um " +
+			"período (30 dias por padrão) e agenda traz um mês. Antes de dizer que um treino, um cardio ou uma carga " +
+			"não existe, consulte historico ou agenda do período certo; se ainda assim não achar, diga o que " +
+			"consultou em vez de afirmar que não foi registrado. Não ofereça registrar de novo um treino passado " +
+			"sem antes conferir no historico que ele não está lá.",
 	})
 	s.registrarFerramentas()
 

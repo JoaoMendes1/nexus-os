@@ -4,18 +4,17 @@ import { api } from '../api/cliente'
 import { mensagemDeErro } from '../auth/passkey'
 import { campo } from '../components/ui/classes'
 
-type Token = { id: number; nome: string; escopos: string[]; criado_em: string; usado_em: string | null }
+export type Token = { id: number; nome: string; escopos: string[]; criado_em: string; usado_em: string | null; app_claude?: boolean }
 type Acao = { ferramenta: string; token: string; ok: boolean; erro: string | null; quando: string }
 
 const botaoConta =
   'flex items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium hover:bg-surface-2 disabled:opacity-60'
 
-const quando = (iso: string) =>
-  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 // Tokens do servidor MCP em Ajustes: o Claude usa um deles para ler e registrar treino.
 // O token aparece uma vez só, com o comando pronto para o Claude Code.
-export function TokensMCP() {
+export function TokensMCP({ aoCarregar }: { aoCarregar?: (tokens: Token[]) => void }) {
   const [tokens, setTokens] = useState<Token[] | null>(null)
   const [acoes, setAcoes] = useState<Acao[]>([])
   const [nome, setNome] = useState('Claude Code no PC')
@@ -30,9 +29,11 @@ export function TokensMCP() {
       .then((r) => {
         setTokens(r.tokens)
         setAcoes(r.acoes)
+        aoCarregar?.(r.tokens)
       })
       .catch((e: unknown) => setErro(mensagemDeErro(e)))
   }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- carrega uma vez; aoCarregar só repassa o resultado.
   useEffect(carregar, [])
 
   async function criar(e: FormEvent) {
@@ -62,52 +63,12 @@ export function TokensMCP() {
     }
   }
 
-  const comando = novo
-    ? `claude mcp add --transport http nexus-os ${window.location.origin}/mcp --header "Authorization: Bearer ${novo}"`
-    : ''
+  const comando = novo ? `claude mcp add --transport http nexus-os ${window.location.origin}/mcp --header "Authorization: Bearer ${novo}"` : ''
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-text-muted">
-        Conexões e tokens: o app do Claude aparece aqui depois de conectar. Para o Claude Code no computador, crie um
-        token. Cada ação do Claude fica anotada abaixo.
-      </p>
-
-      {novo ? (
-        <div role="status" className="flex flex-col gap-2 rounded-xl border border-text p-3">
-          <p className="text-sm font-semibold">Token criado. Ele aparece só agora: copie o comando e rode no terminal.</p>
-          <code className="numero block break-all rounded-lg bg-surface-2 p-2 text-xs">{comando}</code>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              className={botaoConta}
-              onClick={() => void navigator.clipboard?.writeText(comando).then(() => setCopiado(true))}
-            >
-              <Copy aria-hidden="true" className="size-4" /> {copiado ? 'Copiado' : 'Copiar comando'}
-            </button>
-            <button type="button" className={botaoConta} onClick={() => setNovo(null)}>
-              Já guardei
-            </button>
-          </div>
-        </div>
-      ) : (
-        <form onSubmit={criar} className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Nome do token
-            <input className={campo} value={nome} maxLength={60} onChange={(e) => setNome(e.target.value)} />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4" checked={registrar} onChange={(e) => setRegistrar(e.target.checked)} />
-            Pode começar treino e registrar séries (sem isto, só consulta)
-          </label>
-          <button type="submit" className={botaoConta}>
-            <Bot aria-hidden="true" className="size-4" /> Criar token
-          </button>
-        </form>
-      )}
-
       {tokens && tokens.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border">
+        <ul aria-label="Conexões" className="flex flex-col divide-y divide-border">
           {tokens.map((t) => (
             <li key={t.id} className="flex items-center gap-3 py-2">
               <span className="flex min-w-0 flex-1 flex-col">
@@ -150,6 +111,49 @@ export function TokensMCP() {
           </ul>
         </details>
       )}
+
+      {/* Token manual é só para o Claude Code no computador: fica recolhido, aberto enquanto mostra um token novo. */}
+      <details open={novo ? true : undefined}>
+        <summary className="cursor-pointer text-sm font-medium text-text-muted">Avançado: Claude Code no computador</summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <p className="text-sm text-text-muted">
+            Para o Claude Code no computador, crie um token. Cada ação do Claude fica anotada em "Últimas ações".
+          </p>
+
+          {novo ? (
+            <div role="status" className="flex flex-col gap-2 rounded-xl border border-text p-3">
+              <p className="text-sm font-semibold">Token criado. Ele aparece só agora: copie o comando e rode no terminal.</p>
+              <code className="numero block break-all rounded-lg bg-surface-2 p-2 text-xs">{comando}</code>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className={botaoConta}
+                  onClick={() => void navigator.clipboard?.writeText(comando).then(() => setCopiado(true))}
+                >
+                  <Copy aria-hidden="true" className="size-4" /> {copiado ? 'Copiado' : 'Copiar comando'}
+                </button>
+                <button type="button" className={botaoConta} onClick={() => setNovo(null)}>
+                  Já guardei
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={criar} className="flex flex-col gap-2">
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Nome do token
+                <input className={campo} value={nome} maxLength={60} onChange={(e) => setNome(e.target.value)} />
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4" checked={registrar} onChange={(e) => setRegistrar(e.target.checked)} />
+                Pode começar treino e registrar séries (sem isto, só consulta)
+              </label>
+              <button type="submit" className={botaoConta}>
+                <Bot aria-hidden="true" className="size-4" /> Criar token
+              </button>
+            </form>
+          )}
+        </div>
+      </details>
 
       {erro && (
         <p role="alert" className="text-sm">

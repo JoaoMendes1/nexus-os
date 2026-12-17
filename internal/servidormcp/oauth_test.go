@@ -184,7 +184,7 @@ func TestConexaoDoAppDoClaude(t *testing.T) {
 		Tokens []TokenInfo `json:"tokens"`
 	}
 	a.pedirTokens(uid, "GET", "/", nil, &lista)
-	if len(lista.Tokens) != 1 || lista.Tokens[0].Nome != "Claude" {
+	if len(lista.Tokens) != 1 || lista.Tokens[0].Nome != "Claude" || !lista.Tokens[0].AppClaude {
 		t.Fatalf("lista de Ajustes: %+v", lista)
 	}
 	if st := a.pedirTokens(uid, "DELETE", "/tokens/"+itoa(lista.Tokens[0].ID), nil, nil); st != 204 {

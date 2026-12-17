@@ -90,12 +90,12 @@ ORDER BY se.position, sl.set_number;
 -- "Última vez": para cada exercício da sessão, as séries dele no treino concluído mais
 -- recente (importado ou não) em que ele teve alguma série.
 -- name: UltimaVezDosExerciciosDaSessao :many
-SELECT atual.exercise_id, ant.started_at, sl.set_number,
+SELECT atual.exercise_id, ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
        sl.load_kg AS load_kg, sl.reps, sl.rir
 FROM (SELECT DISTINCT se.exercise_id FROM session_exercises se
        WHERE se.session_id = @session_id AND se.user_id = @user_id) atual
 CROSS JOIN LATERAL (
-    SELECT ws.id, ws.started_at
+    SELECT ws.id, ws.started_at, ws.imported
     FROM workout_sessions ws
     JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
     WHERE ws.user_id = @user_id AND ws.id <> @session_id AND ws.finished_at IS NOT NULL
