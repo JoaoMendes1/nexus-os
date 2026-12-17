@@ -46,7 +46,8 @@ Valem só aqui. Cada uma com o motivo, para não ser quebrada sem saber o custo.
 - **Módulos emitem eventos e não sabem de XP.** Só o motor de gamificação transforma evento
   em XP, para um módulo novo ganhar gamificação sem mudar o motor.
 - **XP premia constância e registro, nunca volume.** Treinar demais ou gastar dinheiro nunca
-  rende XP. Histórico importado não rende XP: ele conta o passado, e o XP conta o presente.
+  rende XP. Histórico importado rende XP com as mesmas regras, no dia em que foi feito: o app
+  é de uma pessoa só, e o histórico é o treino dela.
 - **Valores de XP ficam em configuração,** não no código.
 - **Componente nunca usa cor fixa,** só token semântico (`docs/DESIGN_TOKENS.md`). O hex
   existe só no bloco onde é definido; opacidade usa `color-mix`.

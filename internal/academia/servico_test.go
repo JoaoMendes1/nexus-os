@@ -22,10 +22,11 @@ import (
 type chaveTeste struct{}
 
 type ambiente struct {
-	t     *testing.T
-	pool  *pgxpool.Pool
-	rotas http.Handler
-	motor *xp.Motor
+	servico *Servico
+	t       *testing.T
+	pool    *pgxpool.Pool
+	rotas   http.Handler
+	motor   *xp.Motor
 }
 
 func novoAmbiente(t *testing.T) *ambiente {
@@ -39,7 +40,7 @@ func novoAmbiente(t *testing.T) *ambiente {
 		id, ok := ctx.Value(chaveTeste{}).(pgtype.UUID)
 		return id, ok
 	}, motor)
-	return &ambiente{t: t, pool: pool, rotas: s.Rotas(), motor: motor}
+	return &ambiente{t: t, pool: pool, rotas: s.Rotas(), motor: motor, servico: s}
 }
 
 func (a *ambiente) usuario(nome string) pgtype.UUID {

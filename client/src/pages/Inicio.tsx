@@ -11,6 +11,7 @@ import { Cartao } from '../components/ui/Cartao'
 import { useAppClaudeConectado } from '../mcp/conexaoClaude'
 import { LinkClaude } from '../mcp/LinkClaude'
 import { BarraXP } from '../xp/BarraXP'
+import { CartaoSemana } from '../xp/CartaoSemana'
 import { nomeDoMotivo, type ResumoXP } from '../xp/tipos'
 import { useXP } from '../xp/useXP'
 
@@ -56,7 +57,10 @@ export function Inicio() {
         </p>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        {estado ? <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void comecar(id)} /> : <Cartao>Carregando…</Cartao>}
+        <div className="flex flex-col gap-4">
+          {estado ? <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void comecar(id)} /> : <Cartao>Carregando…</Cartao>}
+          {xp && <CartaoSemana semana={xp.semana} liga={xp.liga} />}
+        </div>
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-3">
             <Atalho para="/progresso" Icone={TrendingUp} titulo="Meu progresso" texto="Recordes e evolução" />
@@ -101,6 +105,20 @@ function Personagem({ xp, semana }: { xp: ResumoXP | null; semana: number | null
             {nome && `, ${nome}`}
           </p>
           <p className="text-sm text-text-muted first-letter:uppercase">{hoje}</p>
+          {xp && (
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span className="rounded-md bg-xp px-1.5 font-display font-bold text-bg">
+                <span className="sr-only">Patente </span>
+                {xp.patente.rank}
+              </span>
+              <span className="font-semibold">{xp.patente.titulo}</span>
+              {xp.patente.proxima && (
+                <span className="text-text-muted">
+                  · {xp.patente.proxima.rank} no nível {xp.patente.proxima.nivel_minimo}
+                </span>
+              )}
+            </p>
+          )}
           {xp && (
             <div className="mt-2 flex max-w-xl items-center gap-3">
               <span className="flex-1">
@@ -209,9 +227,9 @@ function Acontecimentos({ xp }: { xp: ResumoXP }) {
       <ul className="flex flex-col divide-y divide-border">
         {xp.extrato.slice(0, 5).map((l, i) => (
           <li key={i} className="flex items-start gap-3 py-2.5 text-sm">
-            <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${l.motivo === 'recorde_pessoal' ? 'bg-xp' : 'bg-forca'}`} />
+            <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${l.motivo === 'recorde_pessoal' ? 'bg-xp' : l.atributo === 'disciplina' ? 'bg-disciplina' : 'bg-forca'}`} />
             <span className="flex-1">
-              <span className="block font-semibold">{nomeDoMotivo(l.motivo)}</span>
+              <span className="block font-semibold">{nomeDoMotivo(l.motivo, l.detalhe)}</span>
               <span className="text-text-muted first-letter:uppercase">{dataRelativa(l.quando)}</span>
             </span>
             <span className="numero font-semibold text-xp">+{l.xp}</span>

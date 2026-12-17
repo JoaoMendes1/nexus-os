@@ -100,8 +100,8 @@ nunca altera o histórico.
 - **`NULL` quer dizer "não informado".** Nada é completado com zero.
 - **Carga sempre em kg, no total,** com duas casas. `per_side` marca aparelho com carga por
   lado; `load_unit` e `reps_unit` cobrem peso do corpo e exercício por tempo.
-- **`workout_sessions.imported`** marca a sessão vinda da importação do histórico, que não
-  rende XP.
+- **`workout_sessions.imported`** marca a sessão vinda da importação do histórico. Ela rende
+  XP como um treino registrado depois, no dia em que foi feita.
 - **Acesso ao banco:** `pgx` (driver) e `sqlc`, que gera o Go a partir do SQL escrito à mão
   em `sql/consultas/`. Carga (`numeric`) chega ao Go como `pgtype.Float8`: número com
   "não informado".
@@ -155,6 +155,14 @@ nunca altera o histórico.
 - O motor recebe o evento e decide o XP; o módulo da academia não sabe valores. Assim, os
   próximos módulos (tarefas, finanças) só precisam emitir eventos.
 - O nível não é guardado: sai da soma do `xp_ledger`, então mudar a curva não exige migração.
+- O evento do treino leva os fatos que as missões olham (grupos, exercícios melhorados,
+  treino do plano completo). Ao gravá-lo, o motor confere a semana e grava os eventos
+  `week.goal_met` e `mission.completed`, cada um com chave única: nunca credita duas vezes.
+- Patente, missões da semana e liga são calculadas na leitura (`GET /api/xp`), a partir dos
+  eventos e de `weekly_goals` (a meta de dias, com a semana em que passou a valer). Nada de
+  divisão da liga fica guardado: ela sai das semanas fechadas.
+- Na subida do servidor, os treinos concluídos sem evento (o histórico importado antes de
+  render XP) passam pelo motor, do mais antigo ao mais novo.
 - Detalhes das regras: `docs/GAMIFICACAO.md`.
 
 ## Progresso

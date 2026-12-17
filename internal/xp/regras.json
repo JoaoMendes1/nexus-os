@@ -8,5 +8,36 @@
     "registro_exato": 20,
     "recorde_pessoal": 50,
     "recordes_por_treino": 3
-  }
+  },
+  "patentes": [
+    { "rank": "F", "titulo": "Iniciante", "nivel_minimo": 1 },
+    { "rank": "E", "titulo": "Aprendiz", "nivel_minimo": 5 },
+    { "rank": "D", "titulo": "Dedicado", "nivel_minimo": 10 },
+    { "rank": "C", "titulo": "Veterano", "nivel_minimo": 15 },
+    { "rank": "B", "titulo": "Atleta", "nivel_minimo": 20 },
+    { "rank": "A", "titulo": "Elite", "nivel_minimo": 28 },
+    { "rank": "S", "titulo": "Mestre", "nivel_minimo": 36 },
+    { "rank": "SS", "titulo": "Lenda", "nivel_minimo": 45 }
+  ],
+  "semana": {
+    "atributo": "disciplina",
+    "meta_padrao": 4,
+    "meta_cumprida": 150,
+    "missoes_por_semana": 3,
+    "inicio_do_rodizio": "2026-01-05"
+  },
+  "liga": {
+    "divisoes": ["Bronze", "Prata", "Ouro", "Platina", "Diamante"],
+    "desce_com_falta_de": 2
+  },
+  "missoes": [
+    { "id": "caprichado", "tipo": "treinos_exatos", "meta": 3, "xp": 60, "titulo": "Registro caprichado", "descricao": "Anote a carga e as repetições de todas as séries em 3 treinos" },
+    { "id": "superar", "tipo": "recordes", "meta": 1, "xp": 60, "titulo": "Superar-se", "descricao": "Bata 1 recorde pessoal" },
+    { "id": "recordes", "tipo": "recordes", "meta": 3, "xp": 80, "titulo": "Semana de recordes", "descricao": "Bata 3 recordes pessoais" },
+    { "id": "regua", "tipo": "melhorados", "meta": 3, "xp": 70, "titulo": "Subir a régua", "descricao": "Faça mais carga ou mais repetições que da última vez em 3 exercícios" },
+    { "id": "evolucao", "tipo": "melhorados", "meta": 5, "xp": 80, "titulo": "Evolução em série", "descricao": "Faça mais carga ou mais repetições que da última vez em 5 exercícios" },
+    { "id": "corpo", "tipo": "grupos_do_plano", "meta": 0, "xp": 80, "titulo": "Corpo inteiro", "descricao": "Treine todos os grupos musculares do seu plano" },
+    { "id": "risca", "tipo": "treinos_completos", "meta": 2, "xp": 60, "titulo": "Plano à risca", "descricao": "Faça todas as séries previstas em 2 treinos do plano" },
+    { "id": "sem_atalho", "tipo": "treinos_completos", "meta": 3, "xp": 80, "titulo": "Sem cortar caminho", "descricao": "Faça todas as séries previstas em 3 treinos do plano" }
+  ]
 }

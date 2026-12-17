@@ -24,7 +24,8 @@ import (
 //   - Importar de novo não duplica: exercício e plano são atualizados pelo nome, e sessão
 //     importada com a mesma data é pulada.
 //   - O plano importado vira o plano ativo; os exercícios de cada treino são substituídos.
-//   - Sessão do histórico entra concluída e marcada como importada: não rende XP.
+//   - Sessão do histórico entra concluída e marcada como importada, e rende XP como um
+//     treino registrado depois, no dia em que foi feito (contado em ordem de data).
 //   - Carga é sempre o total em kg, como no resto do app.
 
 const limiteImportacao = 1 << 20 // 1 MB: um ano de treinos cabe com folga
@@ -86,6 +87,8 @@ type ResumoImportacao struct {
 	Sessoes        int `json:"sessoes"`
 	SessoesPuladas int `json:"sessoes_puladas"`
 	Series         int `json:"series"`
+	// XP creditado pelos treinos novos (inclui recordes, metas e missões das semanas deles).
+	XP int32 `json:"xp"`
 }
 
 func (s *Servico) importar(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +111,11 @@ func (s *Servico) importar(w http.ResponseWriter, r *http.Request) {
 	var resumo ResumoImportacao
 	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
 		var err error
-		resumo, err = aplicarImportacao(r.Context(), s.q.WithTx(tx), uid, arq)
+		q := s.q.WithTx(tx)
+		if resumo, err = aplicarImportacao(r.Context(), q, uid, arq); err != nil {
+			return err
+		}
+		resumo.XP, err = s.ContabilizarPendentes(r.Context(), q, uid)
 		return err
 	})
 	var faltando errExercicioDesconhecido

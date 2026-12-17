@@ -41,7 +41,9 @@ func TestImportacaoDoExemplo(t *testing.T) {
 	if st := a.pedir(uid, "POST", "/importacao", arq, &r); st != 200 {
 		t.Fatalf("importar: %d %+v", st, r)
 	}
-	esperado := ResumoImportacao{Exercicios: 4, Treinos: 2, Sessoes: 2, Series: 6}
+	// XP: 01/12 rende 100 (a polia ficou sem carga, então sem o registro exato); 02/12 rende
+	// 100 + 20 (barra fixa é de peso do corpo, só pede as reps).
+	esperado := ResumoImportacao{Exercicios: 4, Treinos: 2, Sessoes: 2, Series: 6, XP: 220}
 	if r.Resumo != esperado {
 		t.Fatalf("resumo %+v, esperado %+v", r.Resumo, esperado)
 	}
@@ -90,7 +92,7 @@ func TestImportacaoDoExemplo(t *testing.T) {
 		t.Fatalf("contagem depois de reimportar: %d", total)
 	}
 
-	// Sessão importada não rende XP: fica marcada.
+	// Sessão importada fica marcada.
 	var importadas int
 	a.pool.QueryRow(context.Background(), "SELECT count(*) FROM workout_sessions WHERE imported AND finished_at IS NOT NULL").Scan(&importadas)
 	if importadas != 2 {

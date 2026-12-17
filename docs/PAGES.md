@@ -11,14 +11,14 @@
 
 | Tela | Status | Fase | Celular | Desktop |
 |---|---|---|---|---|
-| Início | ✅ | 1 | Personagem (nível, pontos, semana), "o que fazer hoje" com o porquê e os exercícios com a meta, atalhos, semana e acontecimentos | Personagem no topo; treino do dia ao centro, exercícios em duas colunas; atalhos, semana e acontecimentos à direita |
+| Início | ✅ | 1 | Personagem (patente, nível, pontos, semana), "o que fazer hoje" com o porquê e os exercícios com a meta, missões da semana (liga, dias da meta, 3 missões com progresso, semanas anteriores), atalhos, semana e acontecimentos | Personagem no topo; treino do dia ao centro, exercícios em duas colunas; atalhos, semana e acontecimentos à direita |
 | Treino ao vivo | ✅ | 1 | Sem treino: o recomendado (igual ao Início). Com treino: um exercício por vez, meta em uma frase ("Faça 3 séries de 8 a 10 repetições com 26 kg em cada halter"), séries marcadas, dica e última vez | Três colunas: lista do treino, exercício atual, descanso + dica + última vez |
 | Registrar treino que já fiz | ✅ | 1 | Escolhe o treino e o dia (hoje, ontem ou outro); cada exercício com a meta, a última vez e o peso da última vez preenchido; "séries × repetições × peso" ou uma linha por série; "Não fiz" tira o exercício. Entra pelo Início ("Já treinei, só anotar") | Igual, numa coluna central |
 | Agenda | ✅ | 1 | Mês em grade (setas e "Hoje"), resumo (feitos, cardio, faltas, descansos, previstos), legenda; tocar num dia abre o detalhe embaixo: treino feito com exercícios, cardio do dia (apagar), previsto, "registrar" no dia que faltou, "fiz cardio nesse dia" (tipo e minutos, de hoje para trás), marcar ou tirar descanso com motivo. Entra pelo menu e pelo cartão "Esta semana" do Início | Mês à esquerda, detalhe do dia à direita (hoje já aberto) |
 | Progresso | ✅ | 1 | Resumo (exercícios, quantos subiram, maior subida), lista por grupo muscular com a melhor marca por extenso; detalhe com gráfico, melhores marcas e últimos treinos | Lista e detalhe lado a lado, o primeiro já aberto |
 | Plano | ✅ | 1 | Só leitura por padrão, treinos por extenso e prioridades; "Editar plano" mostra setas, editar e remover | Treinos e prioridades à esquerda, exercícios à direita (arrastar e soltar ainda não) |
 | Conectar o Claude | ✅ | 1 | Tela de consentimento do OAuth, sem menu: quem pede, o que poderá fazer, para onde volta; Permitir ou Recusar. Aviso extra quando o retorno é do próprio computador | Igual, centralizada |
-| Ajustes | 🧱 | 1 | Tema, conta, códigos de recuperação, importação e Claude. Com o app do Claude conectado, o cartão mostra "Abrir o Claude" e recolhe o passo a passo; o token do Claude Code fica recolhido em "Avançado" | Igual |
+| Ajustes | 🧱 | 1 | Tema, meta de dias da semana (`#meta`), conta, códigos de recuperação, importação e Claude. Com o app do Claude conectado, o cartão mostra "Abrir o Claude" e recolhe o passo a passo; o token do Claude Code fica recolhido em "Avançado" | Igual |
 
 ## Atalho "Falar com o Claude"
 

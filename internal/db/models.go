@@ -173,6 +173,12 @@ type User struct {
 	DisplayName string
 }
 
+type WeeklyGoal struct {
+	UserID    pgtype.UUID
+	ValidFrom pgtype.Date
+	Days      int16
+}
+
 type WorkoutPlan struct {
 	ID             int64
 	UserID         pgtype.UUID
