@@ -99,8 +99,11 @@ function dicaCarga(ex: Exercicio): string | undefined {
 export function RegistrarTreino() {
   const [parametros] = useSearchParams()
   const sessaoEditada = Number(useParams().sessao) || null
+  // ?avulso=1 vem da Agenda: exercícios feitos fora do treino do dia (ex.: abdominal de manhã).
+  // Entra como treino livre, sem treino do plano, e não mexe no treino que já está no dia.
+  const avulso = !sessaoEditada && parametros.get('avulso') === '1'
   const [estado, setEstado] = useState<Estado | null>(null)
-  const [treinoId, setTreinoId] = useState<number | null>(() => Number(parametros.get('treino')) || null)
+  const [treinoId, setTreinoId] = useState<number | null>(() => (avulso ? null : Number(parametros.get('treino')) || null))
   const [itens, setItens] = useState<Item[]>([])
   // ?data=AAAA-MM-DD vem da Agenda ("registrar treino desse dia"); data futura é ignorada.
   const [data, setData] = useState(() => {
@@ -108,7 +111,7 @@ export function RegistrarTreino() {
     return /^\d{4}-\d{2}-\d{2}$/.test(pedida) && pedida <= hojeLocal() ? pedida : hojeLocal()
   })
   const [notas, setNotas] = useState('')
-  const [escolhendo, setEscolhendo] = useState(false)
+  const [escolhendo, setEscolhendo] = useState(avulso)
   // Treino cujos exercícios estão na tela; diferente do escolhido enquanto carrega.
   const [carregadoDe, setCarregadoDe] = useState<number | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -122,10 +125,10 @@ export function RegistrarTreino() {
       .estado()
       .then((e) => {
         setEstado(e)
-        if (!sessaoEditada) setTreinoId((atual) => atual ?? e.proximo?.id ?? null)
+        if (!sessaoEditada && !avulso) setTreinoId((atual) => atual ?? e.proximo?.id ?? null)
       })
       .catch((e: unknown) => setErro(mensagemDeErro(e)))
-  }, [sessaoEditada])
+  }, [sessaoEditada, avulso])
 
   // Edição: a tela vem com o treino como foi gravado, e trocar o treino do plano não recarrega
   // os exercícios (só muda a qual treino ele pertence).
@@ -239,12 +242,17 @@ export function RegistrarTreino() {
           titulo="Editar treino"
           subtitulo={`Mude o que precisar e salve. O XP que o treino rendeu continua o mesmo.${gravado?.importado ? ' Este treino veio da importação.' : ''}`}
         />
+      ) : avulso ? (
+        <CabecalhoPagina
+          titulo="Exercícios avulsos"
+          subtitulo="O que você fez fora do treino do dia, como um abdominal de manhã. O treino que já está no dia não muda."
+        />
       ) : (
         <CabecalhoPagina titulo="Registrar treino que já fiz" subtitulo="Conte o treino todo de uma vez. O peso da última vez já vem preenchido." />
       )}
       <form onSubmit={salvar} className="mx-auto flex max-w-3xl flex-col gap-4">
-        <Cartao titulo="Qual treino e quando">
-          {treinos.length > 0 && (
+        <Cartao titulo={avulso ? 'Quando' : 'Qual treino e quando'}>
+          {treinos.length > 0 && !avulso && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Treino">
               {treinos.map((t) => (
                 <button
@@ -391,7 +399,7 @@ export function RegistrarTreino() {
 
         <button type="button" className={botaoSecundario} onClick={() => setEscolhendo(true)}>
           <ListPlus aria-hidden="true" className="size-5" />
-          Adicionar outro exercício
+          {itens.length === 0 ? 'Escolher exercício' : 'Adicionar outro exercício'}
         </button>
 
         <Cartao titulo="Observações (opcional)">
@@ -412,7 +420,7 @@ export function RegistrarTreino() {
         )}
         <button type="submit" className={botao} disabled={enviando || itens.length === 0}>
           <Check aria-hidden="true" className="size-5" />
-          {sessaoEditada ? 'Salvar alterações' : 'Salvar treino'}
+          {sessaoEditada ? 'Salvar alterações' : avulso ? 'Salvar exercícios' : 'Salvar treino'}
         </button>
       </form>
 
@@ -487,7 +495,7 @@ function TreinoSalvo({ salvo }: { salvo: TreinoFeito }) {
         </p>
         <p className="text-text-muted">
           {dataRelativa(salvo.data)}
-          {xp > 0 ? ` · +${xp} XP` : ' · esse dia já tinha um treino com XP'}
+          {xp > 0 ? ` · +${xp} XP` : ' · o XP desse dia já foi contado'}
         </p>
         {recordes.length > 0 && (
           <ul className="mt-3 flex flex-col gap-1">

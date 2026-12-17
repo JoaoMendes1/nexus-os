@@ -28,7 +28,7 @@
 | Recorde pessoal batido | 50 | Maior carga com as mesmas reps, ou mais reps com a mesma carga |
 | Meta da semana cumprida | 150 | Meta de dias definida pelo usuário (padrão 4). Vai para Disciplina |
 | Missão da semana cumprida | 60 a 80 | 3 por semana. Vai para Disciplina |
-| Atividade fora do plano | 20 | Cardio, abdominal, alongamento... Só a 1ª do dia rende, mesmo em dia com treino. Vai para Força |
+| Atividade fora do plano | 20 | Cardio, exercícios avulsos (abdominal), alongamento... Só a 1ª do dia rende, mesmo em dia com treino. Vai para Força |
 
 ## Como está implementado (academia)
 
@@ -53,6 +53,10 @@
   `dia:AAAA-MM-DD`, então a segunda atividade do mesmo dia não gera evento nem XP. Não entra
   na meta de dias nem nas missões (que contam musculação). Apagar a atividade não tira o XP.
   Atividades registradas antes desta regra (até 17/12/2026) ficaram sem XP.
+- **Segundo treino do mesmo dia conta como a atividade extra:** exercícios avulsos (abdominal
+  de manhã no dia do Pull B, registrados com séries e reps) e qualquer outro treino depois do
+  primeiro não rendem o XP de treino de novo, mas geram o `activity.logged` do dia (+20, se
+  ainda não houve atividade naquele dia).
 - Treino vai para a Força; meta e missões da semana, para a Disciplina (constância).
 
 ## Patente
