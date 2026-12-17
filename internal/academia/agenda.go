@@ -13,9 +13,12 @@ import (
 	"github.com/JoaoMendes1/nexus-os/internal/jsonhttp"
 )
 
-// Agenda do mês (#21): cada dia é feito, faltou, descanso, previsto ou vazio.
+// Agenda do mês (#21): cada dia é feito, atividade, faltou, descanso, previsto ou vazio.
 //
 //   - feito: há treino concluído no dia (vence um descanso marcado no mesmo dia);
+//   - atividade: sem treino de musculação, mas com cardio (#23). É descanso ativo: não é
+//     falta e, como o descanso, quebra a sequência que leva ao descanso automático. Também
+//     não mexe na recomendação, que olha só os grupos musculares;
 //   - descanso: marcado pelo usuário, com motivo opcional, ou automático depois de um ciclo
 //     inteiro seguido (tantos dias de treino em sequência quantos treinos o plano tem: no
 //     PPL de seis, seis dias e um de folga);
@@ -31,6 +34,7 @@ const (
 	motivoMaximo    = 80
 	formatoMes      = "2006-01"
 	estadoFeito     = "feito"
+	estadoAtividade = "atividade"
 	estadoFaltou    = "faltou"
 	estadoDescanso  = "descanso"
 	estadoPrevisto  = "previsto"
@@ -49,10 +53,11 @@ type Agenda struct {
 
 // ResumoDaAgenda conta os dias do mês (sem os dos meses vizinhos).
 type ResumoDaAgenda struct {
-	Feitos    int `json:"feitos"`
-	Faltas    int `json:"faltas"`
-	Descansos int `json:"descansos"`
-	Previstos int `json:"previstos"`
+	Feitos     int `json:"feitos"`
+	Atividades int `json:"atividades"`
+	Faltas     int `json:"faltas"`
+	Descansos  int `json:"descansos"`
+	Previstos  int `json:"previstos"`
 }
 
 type DiaDaAgenda struct {
@@ -63,6 +68,7 @@ type DiaDaAgenda struct {
 	Treinos  []TreinoDaAgenda `json:"treinos"`
 	Previsto *string          `json:"previsto"`
 	Descanso *Descanso        `json:"descanso"`
+	Cardio   []Cardio         `json:"cardio"` // atividades do dia, em qualquer estado
 }
 
 // Descanso de um dia. Automatico é o descanso depois de um ciclo seguido, que o usuário não
@@ -91,7 +97,8 @@ type entradaDaAgenda struct {
 	primeiro    time.Time // dia do primeiro treino concluído; zero se nenhum
 	feitos      map[string][]TreinoDaAgenda
 	marcados    map[string]*string // dia -> motivo (nil sem motivo)
-	fatos       fatos              // fatos da recomendação vistos de hoje
+	cardio      map[string][]Cardio
+	fatos       fatos // fatos da recomendação vistos de hoje
 }
 
 func montarAgenda(e entradaDaAgenda) Agenda {
@@ -112,7 +119,10 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 	seguidos := 0
 	for d := comeco; !d.After(e.fim); d = d.AddDate(0, 0, 1) {
 		chave := d.Format(formatoData)
-		dia := DiaDaAgenda{Data: chave, DoMes: d.Month() == e.mes, Hoje: d.Equal(e.hoje), Treinos: []TreinoDaAgenda{}}
+		dia := DiaDaAgenda{Data: chave, DoMes: d.Month() == e.mes, Hoje: d.Equal(e.hoje), Treinos: []TreinoDaAgenda{}, Cardio: []Cardio{}}
+		if c := e.cardio[chave]; len(c) > 0 {
+			dia.Cardio = c
+		}
 		motivo, marcado := e.marcados[chave]
 		if marcado {
 			dia.Descanso = &Descanso{Motivo: motivo, Marcado: true}
@@ -124,6 +134,8 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		case len(e.feitos[chave]) > 0:
 			dia.Estado = estadoFeito
 			dia.Treinos = e.feitos[chave]
+		case len(dia.Cardio) > 0:
+			dia.Estado = estadoAtividade
 		case marcado:
 			dia.Estado = estadoDescanso
 		case cicloCompleto && (futuro || !d.Before(e.primeiro)):
@@ -167,6 +179,8 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		switch dia.Estado {
 		case estadoFeito:
 			a.Resumo.Feitos++
+		case estadoAtividade:
+			a.Resumo.Atividades++
 		case estadoFaltou:
 			a.Resumo.Faltas++
 		case estadoDescanso:
@@ -238,7 +252,7 @@ func (s *Servico) AgendaDoMes(ctx context.Context, uid pgtype.UUID, mes string, 
 		return Agenda{}, err
 	}
 	e := entradaDaAgenda{inicio: inicio, fim: fim, mes: m, hoje: hoje, fatos: f,
-		feitos: map[string][]TreinoDaAgenda{}, marcados: map[string]*string{}}
+		feitos: map[string][]TreinoDaAgenda{}, marcados: map[string]*string{}, cardio: map[string][]Cardio{}}
 
 	comeco := inicio
 	if hoje.Before(comeco) {
@@ -291,6 +305,14 @@ func (s *Servico) AgendaDoMes(ctx context.Context, uid pgtype.UUID, mes string, 
 	}
 	for _, d := range descansos {
 		e.marcados[d.Day.Time.Format(formatoData)] = texto(d.Reason)
+	}
+	cardio, err := s.q.CardioDoPeriodo(ctx, db.CardioDoPeriodoParams{UserID: uid, De: data(comeco), Ate: data(fim)})
+	if err != nil {
+		return Agenda{}, err
+	}
+	for _, c := range cardio {
+		item := cardioDaLinha(c.ID, c.Day, c.Kind, c.Minutes, c.Notes)
+		e.cardio[item.Data] = append(e.cardio[item.Data], item)
 	}
 	return montarAgenda(e), nil
 }
