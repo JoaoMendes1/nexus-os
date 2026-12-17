@@ -141,7 +141,7 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	s := a.conectar(token)
 
 	lista, err := s.ListTools(context.Background(), nil)
-	if err != nil || len(lista.Tools) != 9 {
+	if err != nil || len(lista.Tools) != 10 {
 		t.Fatalf("ferramentas: %v %+v", err, lista)
 	}
 
@@ -196,10 +196,20 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 		t.Fatalf("treinos concluídos: %d", concluidos)
 	}
 
+	// Correção de um treino concluído: o treino inteiro como deve ficar.
+	var sessao int64
+	a.pool.QueryRow(context.Background(), "SELECT id FROM workout_sessions WHERE finished_at IS NOT NULL").Scan(&sessao)
+	corrigido := map[string]any{"sessao_id": sessao, "treino": "treino a", "exercicios": []map[string]any{
+		{"exercicio": "remada", "series": []map[string]any{{"carga_kg": 50, "reps": 8}, {"carga_kg": 50, "reps": 8}}},
+	}}
+	if txt, erro := chamar(t, s, "corrigir_treino", corrigido); erro || !strings.Contains(txt, `"series":2`) {
+		t.Fatalf("corrigir treino: %s", txt)
+	}
+
 	// Toda chamada fica registrada, com sucesso ou erro.
 	var total, comErro int
 	a.pool.QueryRow(context.Background(), "SELECT count(*), count(*) FILTER (WHERE NOT ok) FROM mcp_actions").Scan(&total, &comErro)
-	if total != 10 || comErro != 3 {
+	if total != 11 || comErro != 3 {
 		t.Fatalf("registro de ações: %d, %d com erro", total, comErro)
 	}
 }

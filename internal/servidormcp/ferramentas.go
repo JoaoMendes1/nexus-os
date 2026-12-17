@@ -11,8 +11,8 @@ import (
 )
 
 // As ferramentas do MVP: consultar o treino do dia, o histórico de um período, a agenda do
-// mês, o catálogo e a última vez de um exercício, começar treino, registrar série, registrar um treino inteiro já feito e
-// registrar cardio.
+// mês, o catálogo e a última vez de um exercício, começar treino, registrar série, registrar um treino inteiro já feito,
+// corrigir um treino concluído e registrar cardio.
 // Concluir o treino ao vivo fica no app, onde o resumo de XP aparece.
 
 type semEntrada struct{}
@@ -66,6 +66,14 @@ type entradaTreinoFeito struct {
 	Data       string                  `json:"data,omitempty" jsonschema:"dia do treino, AAAA-MM-DD; vazio é hoje"`
 	Notas      string                  `json:"notas,omitempty" jsonschema:"observações do usuário sobre o treino (execução, dor, aparelho), com as palavras dele"`
 	Exercicios []entradaExercicioFeito `json:"exercicios"`
+}
+
+type entradaCorrigirTreino struct {
+	SessaoID   int64                   `json:"sessao_id" jsonschema:"o sessao_id do treino, como vem na ferramenta historico"`
+	Treino     string                  `json:"treino,omitempty" jsonschema:"nome do treino do plano; vazio vira treino livre"`
+	Data       string                  `json:"data,omitempty" jsonschema:"novo dia, AAAA-MM-DD; vazio mantém o dia"`
+	Notas      string                  `json:"notas,omitempty" jsonschema:"observações do treino; repita as que já existiam se forem continuar"`
+	Exercicios []entradaExercicioFeito `json:"exercicios" jsonschema:"o treino inteiro como deve ficar, não só o que mudou"`
 }
 
 type entradaCardio struct {
@@ -254,38 +262,54 @@ func (s *Servidor) registrarFerramentas() {
 				p.Notas = &in.Notas
 			}
 			if in.Treino != "" {
-				e, err := s.academia.EstadoDoTreino(ctx, c.uid)
+				id, err := s.idDoTreino(ctx, c, in.Treino)
 				if err != nil {
 					return "", err
 				}
-				t, err := treinoPorNome(e, in.Treino)
-				if err != nil {
-					return "", err
-				}
-				p.TreinoID = &t.ID
+				p.TreinoID = &id
 			}
-			nomes := make([]string, 0, len(in.Exercicios))
-			for _, ex := range in.Exercicios {
-				achado, err := s.academia.ExercicioPorNome(ctx, c.uid, ex.Exercicio)
-				if err != nil {
-					return "", err
-				}
-				item := academia.ExercicioFeitoPedido{ExercicioID: achado.ID}
-				for _, se := range ex.Series {
-					carga, err := cargaTotal(se.CargaKg, se.CargaPorLadoKg)
-					if err != nil {
-						return "", err
-					}
-					item.Series = append(item.Series, academia.SerieFeitaPedido{CargaKg: carga, Reps: se.Reps, RIR: se.RIR})
-				}
-				p.Exercicios = append(p.Exercicios, item)
-				nomes = append(nomes, achado.Nome)
+			var nomes []string
+			var err error
+			p.Exercicios, nomes, err = s.exerciciosFeitos(ctx, c, in.Exercicios)
+			if err != nil {
+				return "", err
 			}
 			feito, err := s.academia.RegistrarTreinoFeito(ctx, c.uid, p, time.Now())
 			if err != nil {
 				return "", err
 			}
 			return emJSON(map[string]any{"registrado": feito, "exercicios": nomes})
+		})
+
+	ferramenta(s, "corrigir_treino", EscopoRegistrar,
+		"Corrige um treino já concluído (\"na quarta o supino foi 30 kg, não 28\"): troca o treino inteiro pelo que você "+
+			"mandar, então mande todos os exercícios e séries como devem ficar, não só o que mudou. Pegue o sessao_id e o "+
+			"conteúdo atual com a ferramenta historico. Exercício que sai do pedido sai do treino. Data vazia mantém o dia. "+
+			"O XP do treino não muda. Grave só o que o usuário disse; antes de chamar, mostre série por série como o treino "+
+			"vai ficar e peça confirmação. Não serve para o treino em andamento.",
+		func(ctx context.Context, c chamador, in entradaCorrigirTreino) (string, error) {
+			p := academia.TreinoFeitoPedido{Data: in.Data}
+			if in.Notas != "" {
+				p.Notas = &in.Notas
+			}
+			if in.Treino != "" {
+				id, err := s.idDoTreino(ctx, c, in.Treino)
+				if err != nil {
+					return "", err
+				}
+				p.TreinoID = &id
+			}
+			var nomes []string
+			var err error
+			p.Exercicios, nomes, err = s.exerciciosFeitos(ctx, c, in.Exercicios)
+			if err != nil {
+				return "", err
+			}
+			editado, err := s.academia.EditarTreino(ctx, c.uid, in.SessaoID, p, time.Now())
+			if err != nil {
+				return "", err
+			}
+			return emJSON(map[string]any{"corrigido": editado, "exercicios": nomes})
 		})
 
 	ferramenta(s, "registrar_cardio", EscopoRegistrar,
@@ -310,6 +334,39 @@ func (s *Servidor) registrarFerramentas() {
 			d, _ := time.Parse("2006-01-02", feito.Data)
 			return emJSON(map[string]any{"registrado": feito, "dia_da_semana": diaDaSemana[d.Weekday()]})
 		})
+}
+
+// idDoTreino acha o treino do plano ativo pelo nome dito.
+func (s *Servidor) idDoTreino(ctx context.Context, c chamador, nome string) (int64, error) {
+	e, err := s.academia.EstadoDoTreino(ctx, c.uid)
+	if err != nil {
+		return 0, err
+	}
+	t, err := treinoPorNome(e, nome)
+	return t.ID, err
+}
+
+// exerciciosFeitos traduz os exercícios ditos por nome para o pedido do domínio.
+func (s *Servidor) exerciciosFeitos(ctx context.Context, c chamador, lista []entradaExercicioFeito) ([]academia.ExercicioFeitoPedido, []string, error) {
+	pedidos := make([]academia.ExercicioFeitoPedido, 0, len(lista))
+	nomes := make([]string, 0, len(lista))
+	for _, ex := range lista {
+		achado, err := s.academia.ExercicioPorNome(ctx, c.uid, ex.Exercicio)
+		if err != nil {
+			return nil, nil, err
+		}
+		item := academia.ExercicioFeitoPedido{ExercicioID: achado.ID}
+		for _, se := range ex.Series {
+			carga, err := cargaTotal(se.CargaKg, se.CargaPorLadoKg)
+			if err != nil {
+				return nil, nil, err
+			}
+			item.Series = append(item.Series, academia.SerieFeitaPedido{CargaKg: carga, Reps: se.Reps, RIR: se.RIR})
+		}
+		pedidos = append(pedidos, item)
+		nomes = append(nomes, achado.Nome)
+	}
+	return pedidos, nomes, nil
 }
 
 var diaDaSemana = [...]string{"domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"}

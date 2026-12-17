@@ -253,6 +253,8 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | DELETE | `/api/academia/sessoes/{id}` | Sessão | Descarta treino sem série; com série: `409` |
 | GET | `/api/academia/treinos-feitos/modelo?treino={id}` | Sessão | Exercícios do treino do plano com a meta, a última vez e a progressão, para preencher a tela de registro |
 | POST | `/api/academia/treinos-feitos` | Sessão | Treino já feito, contado depois: `{treino_id, data, notas, exercicios: [{exercicio_id, series}]}`. Nasce concluído (hoje: agora; outro dia: meio-dia dele, no fuso do usuário), numa transação só, com recordes e XP no dia do treino: `201`. Data futura: `400`. Pode coexistir com um treino aberto |
+| GET | `/api/academia/treinos-feitos/{id}` | Sessão | Treino concluído (ao vivo, contado depois ou importado) pronto para editar: dia, treino do plano, notas e exercícios com as séries. Aberto ou de outro usuário: `404` |
+| PUT | `/api/academia/treinos-feitos/{id}` | Sessão | Edita um treino concluído com o mesmo corpo do POST: o treino inteiro passa a ser o que veio, numa transação só. Exercício que continua mantém as notas e a marca de substituição; o que saiu some com as séries; as séries são regravadas na ordem. `data` vazia mantém o dia. O XP não muda (o evento `sessao:N` já existe); recordes, progresso e última vez saem do `set_logs` e se corrigem sozinhos |
 | GET | `/api/mcp` | Sessão | Tokens válidos do MCP e as últimas 20 ações |
 | POST | `/api/mcp/tokens` | Sessão | `{nome, escopos}`: `201` com o token, mostrado só nessa resposta |
 | DELETE | `/api/mcp/tokens/{id}` | Sessão | Revoga: `204`; de outra pessoa ou já revogado: `404` |
@@ -276,8 +278,9 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 - **Mesmas regras do app:** as ferramentas chamam as funções do pacote `academia`
   (`dominio.go`), as mesmas que a API usa. Nenhuma regra de treino mora no MCP.
 - **Ferramentas:** `treino_do_dia`, `historico`, `agenda`, `ultima_vez` e `listar_exercicios`
-  (escopo `ler`); `comecar_treino`, `registrar_serie`, `registrar_treino_feito` e
-  `registrar_cardio` (escopo `registrar`).
+  (escopo `ler`); `comecar_treino`, `registrar_serie`, `registrar_treino_feito`,
+  `corrigir_treino` e `registrar_cardio` (escopo `registrar`). `corrigir_treino` usa a regra do
+  `PUT /api/academia/treinos-feitos/{id}`, com o `sessao_id` que o `historico` devolve.
 - **Cada ferramenta vê uma parte:** `treino_do_dia` traz a semana atual (`semana`) e a contagem
   de tudo o que existe (`tudo_registrado`); `historico` traz um período (30 dias por padrão)
   série por série, com as notas, o cardio e os descansos marcados; `agenda` é a tela Agenda de
