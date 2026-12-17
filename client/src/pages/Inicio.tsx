@@ -8,6 +8,8 @@ import type { Estado } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { SessaoContext } from '../auth/sessao'
 import { Cartao } from '../components/ui/Cartao'
+import { useAppClaudeConectado } from '../mcp/conexaoClaude'
+import { LinkClaude } from '../mcp/LinkClaude'
 import { BarraXP } from '../xp/BarraXP'
 import { nomeDoMotivo, type ResumoXP } from '../xp/tipos'
 import { useXP } from '../xp/useXP'
@@ -16,6 +18,7 @@ const DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 
 export function Inicio() {
   const xp = useXP()
+  const claudeConectado = useAppClaudeConectado()
   const [estado, setEstado] = useState<Estado | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
@@ -59,7 +62,9 @@ export function Inicio() {
             <Atalho para="/progresso" Icone={TrendingUp} titulo="Meu progresso" texto="Recordes e evolução" />
             <Atalho para="/planos" Icone={ClipboardList} titulo="Meu plano" texto="Treinos e prioridades" />
             <Atalho para="/treino/registrar" Icone={NotebookPen} titulo="Registrar treino feito" texto="Tudo de uma vez" />
-            <Atalho para="/ajustes#claude" Icone={Sparkles} titulo="Falar com o Claude" texto="Registrar por conversa" />
+            <LinkClaude conectado={claudeConectado} className={classeAtalho}>
+              <ConteudoAtalho Icone={Sparkles} titulo="Falar com o Claude" texto="Registrar por conversa" />
+            </LinkClaude>
           </div>
           {estado && <Semana semana={estado.semana} />}
           {xp && xp.extrato.length > 0 && <Acontecimentos xp={xp} />}
@@ -127,12 +132,20 @@ function Numero({ valor, rotulo, destaque = false }: { valor: string; rotulo: st
   )
 }
 
+const classeAtalho =
+  'flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface p-3 text-center text-sm font-semibold lg:flex-row lg:gap-3 lg:p-4 lg:text-left'
+
 function Atalho({ para, Icone, titulo, texto }: { para: string; Icone: LucideIcon; titulo: string; texto: string }) {
   return (
-    <Link
-      to={para}
-      className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface p-3 text-center text-sm font-semibold lg:flex-row lg:gap-3 lg:p-4 lg:text-left"
-    >
+    <Link to={para} className={classeAtalho}>
+      <ConteudoAtalho Icone={Icone} titulo={titulo} texto={texto} />
+    </Link>
+  )
+}
+
+function ConteudoAtalho({ Icone, titulo, texto }: { Icone: LucideIcon; titulo: string; texto: string }) {
+  return (
+    <>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface-2">
         <Icone aria-hidden="true" className="size-5 text-xp" />
       </span>
@@ -140,7 +153,7 @@ function Atalho({ para, Icone, titulo, texto }: { para: string; Icone: LucideIco
         {titulo}
         <span className="hidden text-xs font-normal text-text-muted lg:block">{texto}</span>
       </span>
-    </Link>
+    </>
   )
 }
 

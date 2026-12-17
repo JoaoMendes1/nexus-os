@@ -30,3 +30,17 @@
   fuso, certificado, programa) que a imagem final talvez não tenha?
 - **Conferência:** o job `imagem` do CI sobe o `docker-compose.yml` e espera o `/health`.
   Localmente: `docker compose up --build` e `curl http://localhost:8080/health`.
+
+## Atalho para um `#` da mesma tela que não faz nada
+
+- **Resolvida em 17/12/2026**, no commit da issue #26.
+- **Incidente (17/12/2026):** com Ajustes aberto, clicar em "Falar com o Claude" no menu
+  (`/ajustes#claude`) não fazia nada: nem rolava até o cartão do Claude.
+- **Causa:** a rolagem até o `#` rodava num `useEffect` com `[]`. Trocar só o hash não
+  remonta a tela no React Router, então o efeito não roda de novo.
+- **O que torna isso silencioso:** vindo de outra tela, funciona; o teste e a conferência
+  sempre partiam de outra tela.
+- **Pergunta obrigatória:** o efeito que lê a URL depende de `useLocation()` (hash, busca)
+  ou só da montagem?
+- **Conferência:** `grep -rn "window.location.hash" client/src` não acha nada; o hash vem de
+  `useLocation()`.

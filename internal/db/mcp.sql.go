@@ -41,9 +41,17 @@ func (q *Queries) CriarTokenMCP(ctx context.Context, arg CriarTokenMCPParams) (C
 }
 
 const listarTokensMCP = `-- name: ListarTokensMCP :many
-SELECT id, name, scopes, created_at, last_used_at FROM mcp_tokens
-WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC
+SELECT t.id, t.name, t.scopes, t.created_at, t.last_used_at,
+       COALESCE($1::text = ANY (c.redirect_uris), false)::boolean AS app_claude
+FROM mcp_tokens t
+LEFT JOIN oauth_clients c ON c.id = t.oauth_client_id
+WHERE t.user_id = $2 AND t.revoked_at IS NULL ORDER BY t.created_at DESC
 `
+
+type ListarTokensMCPParams struct {
+	CallbackDoClaude string
+	UserID           pgtype.UUID
+}
 
 type ListarTokensMCPRow struct {
 	ID         int64
@@ -51,10 +59,14 @@ type ListarTokensMCPRow struct {
 	Scopes     []string
 	CreatedAt  pgtype.Timestamptz
 	LastUsedAt pgtype.Timestamptz
+	AppClaude  bool
 }
 
-func (q *Queries) ListarTokensMCP(ctx context.Context, userID pgtype.UUID) ([]ListarTokensMCPRow, error) {
-	rows, err := q.db.Query(ctx, listarTokensMCP, userID)
+// app_claude: conexão OAuth feita pelo app do Claude (celular, claude.ai, Desktop), não um
+// token de Ajustes nem um OAuth do Claude Code (loopback). O menu usa isso para abrir o
+// Claude direto em vez de mandar para Ajustes.
+func (q *Queries) ListarTokensMCP(ctx context.Context, arg ListarTokensMCPParams) ([]ListarTokensMCPRow, error) {
+	rows, err := q.db.Query(ctx, listarTokensMCP, arg.CallbackDoClaude, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +80,7 @@ func (q *Queries) ListarTokensMCP(ctx context.Context, userID pgtype.UUID) ([]Li
 			&i.Scopes,
 			&i.CreatedAt,
 			&i.LastUsedAt,
+			&i.AppClaude,
 		); err != nil {
 			return nil, err
 		}

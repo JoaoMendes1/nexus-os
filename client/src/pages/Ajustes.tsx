@@ -1,5 +1,6 @@
 import { KeyRound, LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { ImportarDados } from '../academia/ImportarDados'
 import { CodigosRecuperacao } from '../auth/CodigosRecuperacao'
 import { cadastrarPasskey, mensagemDeErro } from '../auth/passkey'
@@ -24,11 +25,14 @@ export function Ajustes() {
   const { preferencia, escolher } = useTema()
   const { usuario, sair } = useUsuario()
   const [aviso, setAviso] = useState('')
-  // Os atalhos "Falar com o Claude" abrem esta tela já no cartão do Claude (#claude).
+  const [claudeConectado, setClaudeConectado] = useState(false)
+  // Os atalhos "Falar com o Claude" abrem esta tela já no cartão do Claude (#claude). Depende do
+  // hash, e não só da montagem: clicado com Ajustes já aberto, o atalho só troca o hash.
+  const { hash } = useLocation()
   useEffect(() => {
-    const id = window.location.hash.slice(1)
+    const id = hash.slice(1)
     if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
-  }, [])
+  }, [hash])
 
   async function novaPasskey() {
     setAviso('')
@@ -96,10 +100,10 @@ export function Ajustes() {
         </Cartao>
       </div>
       <div className="mt-4">
-        <Cartao titulo="Claude (MCP)" id="claude">
-          <ConectarApp />
+        <Cartao titulo="Claude" id="claude">
+          <ConectarApp conectado={claudeConectado} />
           <div className="mt-6 border-t border-border pt-4">
-            <TokensMCP />
+            <TokensMCP aoCarregar={(tokens) => setClaudeConectado(tokens.some((t) => t.app_claude))} />
           </div>
         </Cartao>
       </div>
