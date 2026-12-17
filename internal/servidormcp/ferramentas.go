@@ -77,10 +77,10 @@ type entradaCorrigirTreino struct {
 }
 
 type entradaCardio struct {
-	Tipo    string `json:"tipo" jsonschema:"bicicleta, corrida, caminhada, natacao, eliptico, remo ou outro; apelidos como bike, esteira e spinning também valem"`
+	Tipo    string `json:"tipo" jsonschema:"bicicleta, corrida, caminhada, natacao, eliptico, remo; apelidos como bike, esteira e spinning também valem. Qualquer outra atividade (abdominal, alongamento, futebol): o nome dela, como o usuário disse"`
 	Minutos int    `json:"minutos" jsonschema:"duração em minutos (1h = 60)"`
 	Dia     string `json:"dia,omitempty" jsonschema:"o dia como o usuário disse: AAAA-MM-DD, hoje, ontem, anteontem ou o nome do dia da semana (domingo = o mais recente, hoje incluído); vazio é hoje"`
-	Notas   string `json:"notas,omitempty" jsonschema:"detalhes que o usuário disse (distância, intensidade, o que era quando o tipo é outro), com as palavras dele"`
+	Notas   string `json:"notas,omitempty" jsonschema:"detalhes que o usuário disse (distância, intensidade), com as palavras dele"`
 }
 
 // treinoPorNome acha o treino do plano ativo pelo nome que o usuário disse.
@@ -314,9 +314,10 @@ func (s *Servidor) registrarFerramentas() {
 		})
 
 	ferramenta(s, "registrar_cardio", EscopoRegistrar,
-		"Registra uma atividade de cardio que o usuário fez (\"domingo fiz 1h de bicicleta\"): tipo, minutos e dia. "+
-			"Na agenda o dia aparece como atividade (descanso ativo), não como falta; não dá XP nem muda a recomendação "+
-			"de musculação. Passe o dia como o usuário disse (\"domingo\", \"ontem\") e confirme com ele a data que "+
+		"Registra uma atividade fora do treino do plano que o usuário fez: cardio (\"domingo fiz 1h de bicicleta\") "+
+			"ou qualquer outra coisa (\"fiz 15 min de abdominal de manhã\"), com tipo, minutos e dia. Pode ser num dia "+
+			"que já tem treino: a atividade entra junto. Num dia sem musculação, a agenda mostra atividade (descanso "+
+			"ativo), não falta. A primeira atividade de cada dia rende um XP pequeno (volta em \"creditos\"); não muda a recomendação de musculação. Passe o dia como o usuário disse (\"domingo\", \"ontem\") e confirme com ele a data que "+
 			"voltar. Não invente duração: sem ela, pergunte.",
 		func(ctx context.Context, c chamador, in entradaCardio) (string, error) {
 			agora := time.Now()

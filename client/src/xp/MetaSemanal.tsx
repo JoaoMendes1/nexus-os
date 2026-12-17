@@ -35,7 +35,7 @@ export function MetaSemanal() {
   return (
     <>
       <p className="mb-3 text-sm text-text-muted">
-        Quantos dias por semana você quer treinar. Bater a meta sobe a sua liga e rende pontos; ficar dois dias ou mais abaixo dela desce a
+        Quantos dias por semana você quer treinar. Bater a meta sobe a sua liga e rende XP; ficar dois dias ou mais abaixo dela desce a
         liga. Descanso faz parte: escolha o que cabe na sua rotina.
       </p>
       <div role="radiogroup" aria-label="Dias de treino por semana" className="grid grid-cols-7 gap-1 rounded-xl bg-surface-2 p-1">

@@ -110,19 +110,73 @@ it('dia só com cardio aparece como atividade, e dá para apagar', async () => {
 it('registra cardio num dia que faltou', async () => {
   abrir()
   fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro/ }))
-  fireEvent.change(screen.getByLabelText('Tipo de cardio'), { target: { value: 'corrida' } })
+  fireEvent.change(screen.getByLabelText('Tipo de atividade'), { target: { value: 'corrida' } })
   fireEvent.change(screen.getByLabelText('Duração em minutos'), { target: { value: '45' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Registrar cardio' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar atividade' }))
   await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
   const post = chamadas.find((c) => c.metodo === 'POST')!
   expect(post.url).toBe('/api/academia/cardio')
-  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-15', tipo: 'corrida', minutos: 45 })
+  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-15', tipo: 'corrida', minutos: 45, notas: null })
 })
 
-it('dia futuro não oferece registrar cardio', async () => {
+// #39: atividade livre (ex.: abdominal) num dia que já tem treino feito.
+it('registra atividade escrita num dia com treino feito', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /14 de dezembro/ }))
+  expect(screen.getByText('Fiz mais alguma coisa nesse dia')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Tipo de atividade'), { target: { value: 'outro' } })
+  fireEvent.change(screen.getByLabelText('Duração em minutos'), { target: { value: '15' } })
+  const botao = screen.getByRole('button', { name: 'Registrar atividade' })
+  // Sem escrever o que fez, não registra.
+  expect(botao).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('O que você fez'), { target: { value: 'Abdominal' } })
+  fireEvent.click(botao)
+  await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
+  const post = chamadas.find((c) => c.metodo === 'POST')!
+  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-14', tipo: 'outro', minutos: 15, notas: 'Abdominal' })
+})
+
+it('mostra o XP que a atividade rendeu', async () => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body as string | undefined })
+    const corpo =
+      init?.method === 'POST'
+        ? { id: 8, data: '2026-12-15', tipo: 'corrida', minutos: 30, notas: null, creditos: [{ atributo: 'forca', xp: 20, motivo: 'atividade_extra' }] }
+        : agenda
+    return new Response(JSON.stringify(corpo), { status: init?.method === 'POST' ? 201 : 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro/ }))
+  fireEvent.change(screen.getByLabelText('Tipo de atividade'), { target: { value: 'corrida' } })
+  fireEvent.change(screen.getByLabelText('Duração em minutos'), { target: { value: '30' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar atividade' }))
+  expect(await screen.findByText('+20 XP')).toBeInTheDocument()
+})
+
+it('atividade escrita aparece com o nome que a pessoa deu', async () => {
+  const comAbdominal = {
+    ...agenda,
+    dias: agenda.dias.map((d) =>
+      d.data === '2026-12-14' ? { ...d, cardio: [{ id: 7, data: '2026-12-14', tipo: 'outro' as const, minutos: 15, notas: 'abdominal' }] } : d,
+    ),
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body as string | undefined })
+      return new Response(JSON.stringify(comAbdominal), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }),
+  )
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /14 de dezembro/ }))
+  expect(screen.getByRole('list', { name: 'Atividades do dia' })).toHaveTextContent('Abdominal15 min')
+  expect(screen.getByRole('button', { name: 'Apagar Abdominal de 15 min' })).toBeInTheDocument()
+})
+
+it('dia futuro não oferece registrar atividade', async () => {
   abrir()
   fireEvent.click(await screen.findByRole('gridcell', { name: /17 de dezembro/ }))
-  expect(screen.queryByRole('button', { name: 'Registrar cardio' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Registrar atividade' })).not.toBeInTheDocument()
 })
 
 it('as setas trocam de mês', async () => {

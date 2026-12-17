@@ -56,7 +56,7 @@ export function ImportarDados() {
           Importado: {resumo.exercicios} exercícios, {resumo.treinos} treinos no plano, {resumo.sessoes} treinos do histórico (
           {resumo.series} séries)
           {resumo.sessoes_puladas > 0 && `; ${resumo.sessoes_puladas} já estavam no app e foram pulados`}.
-          {resumo.xp > 0 && ` Os treinos do histórico renderam ${resumo.xp} pontos.`}
+          {resumo.xp > 0 && ` Os treinos do histórico renderam ${resumo.xp} XP.`}
         </p>
       )}
       {erro && (

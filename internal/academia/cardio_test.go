@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 func TestTipoDeCardio(t *testing.T) {
@@ -98,6 +100,10 @@ func TestCardioPelaAPI(t *testing.T) {
 	if c.Tipo != "bicicleta" || c.Data != ontem || c.Minutos != 60 || c.Notas == nil || *c.Notas != "leve" {
 		t.Fatalf("registrado: %+v", c)
 	}
+	// A primeira atividade do dia rende o XP de atividade (#39); as outras do mesmo dia, não.
+	if len(c.Creditos) != 1 || c.Creditos[0].Motivo != xp.MotivoAtividade || c.Creditos[0].XP <= 0 {
+		t.Fatalf("XP da atividade: %+v", c.Creditos)
+	}
 	var ag Agenda
 	if st := a.pedir(uid, "GET", "/agenda?mes="+ontem[:7], nil, &ag); st != http.StatusOK {
 		t.Fatalf("agenda: %d", st)
@@ -108,7 +114,9 @@ func TestCardioPelaAPI(t *testing.T) {
 
 	ruins := []map[string]any{
 		{"data": amanha, "tipo": "bicicleta", "minutos": 30},
-		{"data": ontem, "tipo": "futebol", "minutos": 30},
+		{"data": ontem, "tipo": "outro", "minutos": 30},
+		{"data": ontem, "tipo": "outro", "minutos": 30, "notas": "  "},
+		{"data": ontem, "tipo": " ", "minutos": 30},
 		{"data": ontem, "tipo": "bicicleta", "minutos": 0},
 		{"data": ontem, "tipo": "bicicleta", "minutos": 1441},
 		{"data": "13/12/2026", "tipo": "bicicleta", "minutos": 30},
@@ -116,6 +124,29 @@ func TestCardioPelaAPI(t *testing.T) {
 	for _, p := range ruins {
 		if st := a.pedir(uid, "POST", "/cardio", p, nil); st != http.StatusBadRequest {
 			t.Errorf("%v: %d", p, st)
+		}
+	}
+
+	// Atividade livre (#39): "outro" com o que a pessoa escreveu, ou um tipo que o app não
+	// conhece, que vira "outro" com o nome dito como descrição.
+	livres := []struct {
+		pedido map[string]any
+		notas  string
+	}{
+		{map[string]any{"data": ontem, "tipo": "outro", "minutos": 15, "notas": " Abdominal "}, "Abdominal"},
+		{map[string]any{"data": ontem, "tipo": "futebol", "minutos": 90}, "futebol"},
+		{map[string]any{"data": ontem, "tipo": "Alongamento", "minutos": 10, "notas": "de manhã"}, "Alongamento · de manhã"},
+	}
+	for _, l := range livres {
+		var r Cardio
+		if st := a.pedir(uid, "POST", "/cardio", l.pedido, &r); st != http.StatusCreated {
+			t.Fatalf("%v: %d", l.pedido, st)
+		}
+		if r.Tipo != "outro" || r.Notas == nil || *r.Notas != l.notas || len(r.Creditos) != 0 {
+			t.Fatalf("%v: %+v", l.pedido, r)
+		}
+		if st := a.pedir(uid, "DELETE", "/cardio/"+itoa(r.ID), nil, nil); st != http.StatusNoContent {
+			t.Fatalf("apagar livre: %d", st)
 		}
 	}
 

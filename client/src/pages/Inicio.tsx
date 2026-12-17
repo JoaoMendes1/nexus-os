@@ -122,11 +122,11 @@ function Personagem({ xp, semana }: { xp: ResumoXP | null; semana: number | null
           {xp && (
             <div className="mt-2 flex max-w-xl items-center gap-3">
               <span className="flex-1">
-                <BarraXP nivel={xp.geral} rotulo="Pontos para o próximo nível" />
+                <BarraXP nivel={xp.geral} rotulo="XP para o próximo nível" />
               </span>
               <span className="text-sm whitespace-nowrap">
                 <span className="numero font-semibold text-xp">{xp.geral.xp_no_nivel}</span>
-                <span className="text-text-muted"> de {xp.geral.xp_do_nivel} pontos</span>
+                <span className="text-text-muted"> de {xp.geral.xp_do_nivel} XP</span>
               </span>
             </div>
           )}
@@ -135,7 +135,7 @@ function Personagem({ xp, semana }: { xp: ResumoXP | null; semana: number | null
       <div className="grid grid-cols-3 gap-2 md:flex">
         <Numero valor={semana === null ? '—' : String(semana)} rotulo={semana === 1 ? 'treino na semana' : 'treinos na semana'} />
         <Numero valor={xp ? String(xp.geral.nivel) : '—'} rotulo="nível" destaque />
-        <Numero valor={xp ? String(xp.geral.xp) : '—'} rotulo="pontos no total" />
+        <Numero valor={xp ? String(xp.geral.xp) : '—'} rotulo="XP no total" />
       </div>
     </section>
   )

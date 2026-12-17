@@ -9,8 +9,9 @@ export const agenda = {
   marcarDescanso: (dia: string, motivo: string) =>
     api<void>(`${base}/descansos/${dia}`, { metodo: 'PUT', corpo: { motivo: motivo.trim() || null } }),
   desmarcarDescanso: (dia: string) => api<void>(`${base}/descansos/${dia}`, { metodo: 'DELETE' }),
-  registrarCardio: (dia: string, tipo: TipoDeCardio, minutos: number) =>
-    api<Cardio>(`${base}/cardio`, { metodo: 'POST', corpo: { data: dia, tipo, minutos } }),
+  // Em "outro", a descrição (o que a pessoa escreveu) vai nas notas e vira o nome da atividade.
+  registrarCardio: (dia: string, tipo: TipoDeCardio, minutos: number, descricao?: string) =>
+    api<Cardio>(`${base}/cardio`, { metodo: 'POST', corpo: { data: dia, tipo, minutos, notas: descricao?.trim() || null } }),
   apagarCardio: (id: number) => api<void>(`${base}/cardio/${id}`, { metodo: 'DELETE' }),
 }
 
@@ -22,11 +23,19 @@ export const TIPOS_DE_CARDIO: { tipo: TipoDeCardio; nome: string }[] = [
   { tipo: 'natacao', nome: 'Natação' },
   { tipo: 'eliptico', nome: 'Elíptico' },
   { tipo: 'remo', nome: 'Remo' },
-  { tipo: 'outro', nome: 'Outro cardio' },
+  { tipo: 'outro', nome: 'Outra (escrever)' },
 ]
 
-export function nomeDoCardio(tipo: TipoDeCardio): string {
-  return TIPOS_DE_CARDIO.find((t) => t.tipo === tipo)?.nome ?? tipo
+// O nome que a tela mostra. Em "outro", é o que a pessoa escreveu ("Abdominal"); registro
+// antigo sem descrição fica "Outra atividade".
+export function nomeDoCardio(c: Pick<Cardio, 'tipo' | 'notas'>): string {
+  if (c.tipo === 'outro') return c.notas ? c.notas.charAt(0).toUpperCase() + c.notas.slice(1) : 'Outra atividade'
+  return TIPOS_DE_CARDIO.find((t) => t.tipo === c.tipo)?.nome ?? c.tipo
+}
+
+// O que vai embaixo do nome: duração e, fora de "outro" (onde as notas já são o nome), as notas.
+export function detalheDoCardio(c: Cardio): string {
+  return [duracao(c.minutos), c.tipo === 'outro' ? null : c.notas].filter(Boolean).join(' · ')
 }
 
 // 60 -> "1 h", 90 -> "1 h 30 min", 45 -> "45 min".

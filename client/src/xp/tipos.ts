@@ -72,6 +72,7 @@ const MOTIVOS: Record<string, string> = {
   recorde_pessoal: 'Recorde pessoal',
   missao_semanal: 'Missão da semana',
   meta_semanal: 'Meta da semana',
+  atividade_extra: 'Atividade extra',
 }
 
 // detalhe: o nome da missão ou da meta, quando vier ("Missão da semana: Superar-se").

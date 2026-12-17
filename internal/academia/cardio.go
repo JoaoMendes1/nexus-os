@@ -8,14 +8,17 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/jsonhttp"
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 // Cardio (#23): bicicleta, corrida, caminhada... com tipo, duração e dia. Não é treino do
-// plano: não tem séries nem grupos musculares, então não entra na recomendação nem no XP.
+// plano: não tem séries nem grupos musculares, então não entra na recomendação. Rende um XP
+// pequeno, uma vez por dia (#39), e qualquer atividade escrita (abdominal...) também vale.
 // Na agenda, o dia só com cardio é "atividade" (descanso ativo), e não "faltou".
 
 const (
@@ -23,7 +26,8 @@ const (
 	notasCardioMaxim = 200
 )
 
-// TiposDeCardio são os tipos aceitos, na ordem da tela. "outro" cobre o resto (com nota).
+// TiposDeCardio são os tipos aceitos, na ordem da tela. "outro" cobre o resto, com a
+// descrição (o que o usuário escreveu) nas notas.
 var TiposDeCardio = []string{"bicicleta", "corrida", "caminhada", "natacao", "eliptico", "remo", "outro"}
 
 // apelidosDeCardio traduz o jeito de falar para o tipo guardado ("bike" -> bicicleta).
@@ -44,6 +48,8 @@ type Cardio struct {
 	Tipo    string  `json:"tipo"`
 	Minutos int     `json:"minutos"`
 	Notas   *string `json:"notas"`
+	// XP que o registro rendeu: só a primeira atividade de cada dia rende (#39).
+	Creditos []xp.Credito `json:"creditos,omitempty"`
 }
 
 type CardioPedido struct {
@@ -68,31 +74,65 @@ func TipoDeCardio(dito string) (string, bool) {
 	return "", false
 }
 
+// tipoENotas resolve o tipo e as notas de uma atividade. Atividade que não é um dos tipos
+// conhecidos ("abdominal", "futebol", "alongamento") vira "outro", com o que o usuário disse
+// como descrição nas notas (#39). "outro" sem descrição não é aceito: na agenda, a descrição
+// é o nome da atividade, e "Outra atividade" sozinho não diz nada.
+func tipoENotas(dito string, notasDitas *string) (string, pgtype.Text, error) {
+	notas, msg := textoOpcional(notasDitas, notasCardioMaxim, "descrição")
+	if msg != "" {
+		return "", pgtype.Text{}, invalido(msg)
+	}
+	tipo, ok := TipoDeCardio(dito)
+	if !ok {
+		d := strings.TrimSpace(dito)
+		if d == "" {
+			return "", pgtype.Text{}, invalido("diga qual foi a atividade")
+		}
+		if notas.Valid {
+			d = d + " · " + notas.String
+		}
+		notas, msg = textoOpcional(&d, notasCardioMaxim, "descrição")
+		if msg != "" {
+			return "", pgtype.Text{}, invalido(msg)
+		}
+		tipo = "outro"
+	}
+	if tipo == "outro" && !notas.Valid {
+		return "", pgtype.Text{}, invalido("escreva o que você fez (ex.: abdominal, alongamento)")
+	}
+	return tipo, notas, nil
+}
+
 // RegistrarCardio grava uma atividade num dia de hoje para trás.
 func (s *Servico) RegistrarCardio(ctx context.Context, uid pgtype.UUID, p CardioPedido, agora time.Time) (Cardio, error) {
-	_, data, err := horaDoTreino(p.Data, agora, s.emissor.Fuso())
+	quando, data, err := horaDoTreino(p.Data, agora, s.emissor.Fuso())
 	if err != nil {
 		return Cardio{}, err
 	}
-	tipo, ok := TipoDeCardio(p.Tipo)
-	if !ok {
-		return Cardio{}, invalido("tipo de cardio desconhecido; use um de " + strings.Join(TiposDeCardio, ", ") + " (outro + nota para o resto)")
+	tipo, notas, err := tipoENotas(p.Tipo, p.Notas)
+	if err != nil {
+		return Cardio{}, err
 	}
 	if p.Minutos < 1 || p.Minutos > minutosMaximos {
 		return Cardio{}, invalido("duração fora do intervalo (1 a 1440 minutos)")
 	}
-	notas, msg := textoOpcional(p.Notas, notasCardioMaxim, "notas")
-	if msg != "" {
-		return Cardio{}, invalido(msg)
-	}
 	dia, _ := time.Parse(formatoData, data)
-	l, err := s.q.RegistrarCardio(ctx, db.RegistrarCardioParams{
-		UserID: uid, Day: pgtype.Date{Time: dia, Valid: true}, Kind: tipo, Minutes: int32(p.Minutos), Notes: notas,
+	var c Cardio
+	// A atividade e o XP dela entram juntos, ou nenhum dos dois.
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		l, err := q.RegistrarCardio(ctx, db.RegistrarCardioParams{
+			UserID: uid, Day: pgtype.Date{Time: dia, Valid: true}, Kind: tipo, Minutes: int32(p.Minutos), Notes: notas,
+		})
+		if err != nil {
+			return err
+		}
+		c = cardioDaLinha(l.ID, l.Day, l.Kind, l.Minutes, l.Notes)
+		c.Creditos, err = s.emissor.Emitir(ctx, q, uid, xp.AtividadeRegistrada, "dia:"+data, quando, map[string]any{"cardio_id": l.ID, "tipo": tipo})
+		return err
 	})
-	if err != nil {
-		return Cardio{}, err
-	}
-	return cardioDaLinha(l.ID, l.Day, l.Kind, l.Minutes, l.Notes), nil
+	return c, err
 }
 
 // ApagarCardio apaga uma atividade do usuário. Sem ela, 404.
