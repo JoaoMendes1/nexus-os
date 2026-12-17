@@ -62,6 +62,7 @@ Academia:
 - [x] Próximo treino pela sequência, não pelo dia da semana (#4)
 - [x] Registrar treino já feito de uma vez, pela tela ou pelo Claude (#15)
 - [x] Agenda do mês: feito, faltou, descanso (marcado ou depois de um ciclo seguido) e previsto pela recomendação do dia (#21)
+- [x] Cardio (bicicleta, corrida...) com tipo e duração, na agenda como atividade e pelo MCP `registrar_cardio` (#23)
 - [ ] Agenda pelo Claude (consultar a semana, marcar descanso) pelo MCP
 - [ ] Fotos de referência por exercício, tiradas pelo próprio celular (#17)
 - [x] Treino do dia recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela e no MCP (#14)

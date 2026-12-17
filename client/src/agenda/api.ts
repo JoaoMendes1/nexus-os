@@ -1,5 +1,5 @@
 import { api } from '../api/cliente'
-import type { Agenda } from './tipos'
+import type { Agenda, Cardio, TipoDeCardio } from './tipos'
 
 const base = '/api/academia'
 
@@ -9,6 +9,32 @@ export const agenda = {
   marcarDescanso: (dia: string, motivo: string) =>
     api<void>(`${base}/descansos/${dia}`, { metodo: 'PUT', corpo: { motivo: motivo.trim() || null } }),
   desmarcarDescanso: (dia: string) => api<void>(`${base}/descansos/${dia}`, { metodo: 'DELETE' }),
+  registrarCardio: (dia: string, tipo: TipoDeCardio, minutos: number) =>
+    api<Cardio>(`${base}/cardio`, { metodo: 'POST', corpo: { data: dia, tipo, minutos } }),
+  apagarCardio: (id: number) => api<void>(`${base}/cardio/${id}`, { metodo: 'DELETE' }),
+}
+
+// Os tipos na ordem do formulário, com o nome da tela.
+export const TIPOS_DE_CARDIO: { tipo: TipoDeCardio; nome: string }[] = [
+  { tipo: 'bicicleta', nome: 'Bicicleta' },
+  { tipo: 'corrida', nome: 'Corrida' },
+  { tipo: 'caminhada', nome: 'Caminhada' },
+  { tipo: 'natacao', nome: 'Natação' },
+  { tipo: 'eliptico', nome: 'Elíptico' },
+  { tipo: 'remo', nome: 'Remo' },
+  { tipo: 'outro', nome: 'Outro cardio' },
+]
+
+export function nomeDoCardio(tipo: TipoDeCardio): string {
+  return TIPOS_DE_CARDIO.find((t) => t.tipo === tipo)?.nome ?? tipo
+}
+
+// 60 -> "1 h", 90 -> "1 h 30 min", 45 -> "45 min".
+export function duracao(minutos: number): string {
+  const h = Math.floor(minutos / 60)
+  const m = minutos % 60
+  if (h === 0) return `${m} min`
+  return m === 0 ? `${h} h` : `${h} h ${m} min`
 }
 
 // Mês vizinho de "AAAA-MM", sem passar por Date (que mudaria com o fuso).

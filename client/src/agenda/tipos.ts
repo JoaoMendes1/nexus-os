@@ -1,6 +1,17 @@
 // Espelho de internal/academia/agenda.go.
 
-export type EstadoDoDia = 'feito' | 'faltou' | 'descanso' | 'previsto' | 'vazio'
+export type EstadoDoDia = 'feito' | 'atividade' | 'faltou' | 'descanso' | 'previsto' | 'vazio'
+
+export type TipoDeCardio = 'bicicleta' | 'corrida' | 'caminhada' | 'natacao' | 'eliptico' | 'remo' | 'outro'
+
+// Espelho de internal/academia/cardio.go.
+export type Cardio = {
+  id: number
+  data: string // AAAA-MM-DD
+  tipo: TipoDeCardio
+  minutos: number
+  notas: string | null
+}
 
 export type TreinoDaAgenda = {
   id: number
@@ -25,11 +36,12 @@ export type DiaDaAgenda = {
   treinos: TreinoDaAgenda[]
   previsto: string | null
   descanso: Descanso | null
+  cardio: Cardio[] // atividades do dia, em qualquer estado
 }
 
 export type Agenda = {
   mes: string // AAAA-MM
   hoje: string
   dias: DiaDaAgenda[]
-  resumo: { feitos: number; faltas: number; descansos: number; previstos: number }
+  resumo: { feitos: number; atividades: number; faltas: number; descansos: number; previstos: number }
 }
