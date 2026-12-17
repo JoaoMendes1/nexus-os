@@ -71,6 +71,8 @@ func (s *Servico) Rotas() http.Handler {
 	r.Get("/treino-atual", s.treinoAtual)
 	r.Get("/treinos-feitos/modelo", s.modeloDoTreino)
 	r.Post("/treinos-feitos", s.registrarTreinoFeito)
+	r.Get("/treinos-feitos/{sessao}", s.treinoParaEditar)
+	r.Put("/treinos-feitos/{sessao}", s.editarTreino)
 	r.Post("/sessoes", s.comecar)
 	r.Post("/sessoes/{sessao}/exercicios", s.adicionarExercicio)
 	r.Post("/sessoes/{sessao}/exercicios/{exercicio}/trocar", s.trocarExercicio)

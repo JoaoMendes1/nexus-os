@@ -19,6 +19,7 @@ export const ROTAS: RouteObject[] = [
       { path: '/', element: <Inicio /> },
       { path: '/treino', element: <Treino /> },
       { path: '/treino/registrar', element: <RegistrarTreino /> },
+      { path: '/treino/editar/:sessao', element: <RegistrarTreino /> },
       { path: '/agenda', element: <Agenda /> },
       { path: '/progresso', element: <Progresso /> },
       { path: '/progresso/:exercicio', element: <Progresso /> },

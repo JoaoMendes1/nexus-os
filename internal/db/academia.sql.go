@@ -32,6 +32,38 @@ func (q *Queries) AdicionarExercicioNaSessao(ctx context.Context, arg AdicionarE
 	return id, err
 }
 
+const afastarPosicoesDaSessao = `-- name: AfastarPosicoesDaSessao :exec
+UPDATE session_exercises SET position = position + 100000
+WHERE session_id = $1 AND user_id = $2
+`
+
+type AfastarPosicoesDaSessaoParams struct {
+	SessionID int64
+	UserID    pgtype.UUID
+}
+
+// Afasta as posições antes de reordenar: UNIQUE (session_id, position) não é adiável, e
+// trocar 1 com 2 direto bateria na regra. O que ficar afastado no fim saiu do treino.
+func (q *Queries) AfastarPosicoesDaSessao(ctx context.Context, arg AfastarPosicoesDaSessaoParams) error {
+	_, err := q.db.Exec(ctx, afastarPosicoesDaSessao, arg.SessionID, arg.UserID)
+	return err
+}
+
+const apagarItensAfastados = `-- name: ApagarItensAfastados :exec
+DELETE FROM session_exercises
+WHERE session_id = $1 AND user_id = $2 AND position > 100000
+`
+
+type ApagarItensAfastadosParams struct {
+	SessionID int64
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) ApagarItensAfastados(ctx context.Context, arg ApagarItensAfastadosParams) error {
+	_, err := q.db.Exec(ctx, apagarItensAfastados, arg.SessionID, arg.UserID)
+	return err
+}
+
 const apagarSerie = `-- name: ApagarSerie :exec
 DELETE FROM set_logs WHERE id = $1 AND user_id = $2
 `
@@ -43,6 +75,51 @@ type ApagarSerieParams struct {
 
 func (q *Queries) ApagarSerie(ctx context.Context, arg ApagarSerieParams) error {
 	_, err := q.db.Exec(ctx, apagarSerie, arg.ID, arg.UserID)
+	return err
+}
+
+const apagarSeriesDaSessao = `-- name: ApagarSeriesDaSessao :exec
+DELETE FROM set_logs sl
+USING session_exercises se
+WHERE se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+  AND se.session_id = $1 AND sl.user_id = $2
+`
+
+type ApagarSeriesDaSessaoParams struct {
+	SessionID int64
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) ApagarSeriesDaSessao(ctx context.Context, arg ApagarSeriesDaSessaoParams) error {
+	_, err := q.db.Exec(ctx, apagarSeriesDaSessao, arg.SessionID, arg.UserID)
+	return err
+}
+
+const atualizarTreinoConcluido = `-- name: AtualizarTreinoConcluido :exec
+UPDATE workout_sessions
+SET plan_workout_id = $1, notes = $2,
+    started_at = $3, finished_at = $4
+WHERE id = $5 AND user_id = $6 AND finished_at IS NOT NULL
+`
+
+type AtualizarTreinoConcluidoParams struct {
+	PlanWorkoutID pgtype.Int8
+	Notes         pgtype.Text
+	StartedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	ID            int64
+	UserID        pgtype.UUID
+}
+
+func (q *Queries) AtualizarTreinoConcluido(ctx context.Context, arg AtualizarTreinoConcluidoParams) error {
+	_, err := q.db.Exec(ctx, atualizarTreinoConcluido,
+		arg.PlanWorkoutID,
+		arg.Notes,
+		arg.StartedAt,
+		arg.FinishedAt,
+		arg.ID,
+		arg.UserID,
+	)
 	return err
 }
 
@@ -136,6 +213,46 @@ func (q *Queries) BuscarSessaoParaConcluir(ctx context.Context, arg BuscarSessao
 	var started_at pgtype.Timestamptz
 	err := row.Scan(&started_at)
 	return started_at, err
+}
+
+const buscarTreinoConcluido = `-- name: BuscarTreinoConcluido :one
+SELECT ws.id, ws.started_at, ws.finished_at, ws.plan_workout_id, pw.name AS treino, ws.imported, ws.notes
+FROM workout_sessions ws
+LEFT JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
+WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NOT NULL
+FOR UPDATE OF ws
+`
+
+type BuscarTreinoConcluidoParams struct {
+	ID     int64
+	UserID pgtype.UUID
+}
+
+type BuscarTreinoConcluidoRow struct {
+	ID            int64
+	StartedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	PlanWorkoutID pgtype.Int8
+	Treino        pgtype.Text
+	Imported      bool
+	Notes         pgtype.Text
+}
+
+// Editar treino já registrado. Só treino concluído: o aberto se corrige na tela do
+// treino ao vivo. FOR UPDATE segura o treino até o fim da transação da edição.
+func (q *Queries) BuscarTreinoConcluido(ctx context.Context, arg BuscarTreinoConcluidoParams) (BuscarTreinoConcluidoRow, error) {
+	row := q.db.QueryRow(ctx, buscarTreinoConcluido, arg.ID, arg.UserID)
+	var i BuscarTreinoConcluidoRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.PlanWorkoutID,
+		&i.Treino,
+		&i.Imported,
+		&i.Notes,
+	)
+	return i, err
 }
 
 const concluirSessaoDeTreino = `-- name: ConcluirSessaoDeTreino :execrows
@@ -298,6 +415,89 @@ func (q *Queries) ExercicioExiste(ctx context.Context, arg ExercicioExisteParams
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const inserirExercicioNaPosicao = `-- name: InserirExercicioNaPosicao :one
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type InserirExercicioNaPosicaoParams struct {
+	UserID     pgtype.UUID
+	SessionID  int64
+	ExerciseID int64
+	Position   int32
+}
+
+func (q *Queries) InserirExercicioNaPosicao(ctx context.Context, arg InserirExercicioNaPosicaoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, inserirExercicioNaPosicao,
+		arg.UserID,
+		arg.SessionID,
+		arg.ExerciseID,
+		arg.Position,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const itensDoTreinoConcluido = `-- name: ItensDoTreinoConcluido :many
+SELECT se.id, se.exercise_id, se.notes,
+       e.name, e.muscle_group, e.equipment, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
+FROM session_exercises se
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE se.session_id = $1 AND se.user_id = $2
+ORDER BY se.position
+`
+
+type ItensDoTreinoConcluidoParams struct {
+	SessionID int64
+	UserID    pgtype.UUID
+}
+
+type ItensDoTreinoConcluidoRow struct {
+	ID          int64
+	ExerciseID  int64
+	Notes       pgtype.Text
+	Name        string
+	MuscleGroup pgtype.Text
+	Equipment   pgtype.Text
+	LoadUnit    string
+	RepsUnit    string
+	LoadStepKg  pgtype.Float8
+	PerSide     bool
+}
+
+func (q *Queries) ItensDoTreinoConcluido(ctx context.Context, arg ItensDoTreinoConcluidoParams) ([]ItensDoTreinoConcluidoRow, error) {
+	rows, err := q.db.Query(ctx, itensDoTreinoConcluido, arg.SessionID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ItensDoTreinoConcluidoRow{}
+	for rows.Next() {
+		var i ItensDoTreinoConcluidoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ExerciseID,
+			&i.Notes,
+			&i.Name,
+			&i.MuscleGroup,
+			&i.Equipment,
+			&i.LoadUnit,
+			&i.RepsUnit,
+			&i.LoadStepKg,
+			&i.PerSide,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarExercicios = `-- name: ListarExercicios :many
@@ -564,6 +764,22 @@ func (q *Queries) ListarTreinosDoPlanoAtivo(ctx context.Context, userID pgtype.U
 		return nil, err
 	}
 	return items, nil
+}
+
+const posicionarItemDaSessao = `-- name: PosicionarItemDaSessao :exec
+UPDATE session_exercises SET position = $1
+WHERE id = $2 AND user_id = $3
+`
+
+type PosicionarItemDaSessaoParams struct {
+	Position int32
+	ID       int64
+	UserID   pgtype.UUID
+}
+
+func (q *Queries) PosicionarItemDaSessao(ctx context.Context, arg PosicionarItemDaSessaoParams) error {
+	_, err := q.db.Exec(ctx, posicionarItemDaSessao, arg.Position, arg.ID, arg.UserID)
+	return err
 }
 
 const registrarSerie = `-- name: RegistrarSerie :one
