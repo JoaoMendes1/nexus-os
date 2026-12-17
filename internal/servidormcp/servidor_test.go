@@ -235,6 +235,15 @@ func TestTokenEscopoERevogacao(t *testing.T) {
 		t.Fatalf("token só de leitura começou treino: %s", txt)
 	}
 
+	// Token criado em Ajustes não é o app do Claude: o menu continua mandando para Ajustes.
+	var antes struct{ Tokens []TokenInfo }
+	a.pedirTokens(uid, "GET", "/", nil, &antes)
+	for _, tk := range antes.Tokens {
+		if tk.AppClaude {
+			t.Fatalf("token de Ajustes marcado como app do Claude: %+v", tk)
+		}
+	}
+
 	// Outra pessoa não revoga; o dono revoga e o token para de valer.
 	if st := a.pedirTokens(outro, "DELETE", "/tokens/"+itoa(id), nil, nil); st != 404 {
 		t.Fatalf("outra pessoa revogou: %d", st)

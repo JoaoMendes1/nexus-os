@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { SessaoContext } from '../auth/sessao'
 import { Ajustes } from './Ajustes'
@@ -8,7 +9,9 @@ const sair = vi.fn(async () => {})
 function renderizar() {
   render(
     <SessaoContext.Provider value={{ estado: 'dentro', usuario: { id: '1', nome: 'João' }, sair }}>
-      <Ajustes />
+      <MemoryRouter>
+        <Ajustes />
+      </MemoryRouter>
     </SessaoContext.Provider>,
   )
 }

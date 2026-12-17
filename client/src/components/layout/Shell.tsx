@@ -4,6 +4,8 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { NAVEGACAO } from '../../app/navegacao'
 import { NOME_APP } from '../../app/nome'
 import { SessaoContext } from '../../auth/sessao'
+import { useAppClaudeConectado } from '../../mcp/conexaoClaude'
+import { LinkClaude } from '../../mcp/LinkClaude'
 import { BarraXP } from '../../xp/BarraXP'
 import { useXP } from '../../xp/useXP'
 
@@ -13,6 +15,7 @@ import { useXP } from '../../xp/useXP'
 export function Shell() {
   const { pathname } = useLocation()
   const xp = useXP(pathname)
+  const claudeConectado = useAppClaudeConectado(pathname)
   const sessao = useContext(SessaoContext)
   const nome = sessao.estado === 'dentro' ? sessao.usuario.nome : null
 
@@ -60,14 +63,14 @@ export function Shell() {
           ))}
         </nav>
 
-        <Link
-          to="/ajustes#claude"
+        <LinkClaude
+          conectado={claudeConectado}
           title="Falar com o Claude"
           className="mt-auto flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm font-semibold"
         >
           <Sparkles aria-hidden="true" className="size-5 shrink-0 text-xp" />
           <span className="sr-only lg:not-sr-only">Falar com o Claude</span>
-        </Link>
+        </LinkClaude>
       </aside>
 
       <main className="w-full min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 sm:pb-8 lg:px-9 lg:pt-8 xl:max-w-[1440px]">

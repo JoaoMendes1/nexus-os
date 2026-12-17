@@ -3,8 +3,14 @@ INSERT INTO mcp_tokens (user_id, name, token_hash, scopes) VALUES ($1, $2, $3, $
 RETURNING id, created_at;
 
 -- name: ListarTokensMCP :many
-SELECT id, name, scopes, created_at, last_used_at FROM mcp_tokens
-WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC;
+-- app_claude: conexão OAuth feita pelo app do Claude (celular, claude.ai, Desktop), não um
+-- token de Ajustes nem um OAuth do Claude Code (loopback). O menu usa isso para abrir o
+-- Claude direto em vez de mandar para Ajustes.
+SELECT t.id, t.name, t.scopes, t.created_at, t.last_used_at,
+       COALESCE(sqlc.arg(callback_do_claude)::text = ANY (c.redirect_uris), false)::boolean AS app_claude
+FROM mcp_tokens t
+LEFT JOIN oauth_clients c ON c.id = t.oauth_client_id
+WHERE t.user_id = sqlc.arg(user_id) AND t.revoked_at IS NULL ORDER BY t.created_at DESC;
 
 -- name: RevogarTokenMCP :execrows
 UPDATE mcp_tokens SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL;

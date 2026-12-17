@@ -171,7 +171,7 @@ function FormNovoExercicio({
       {unidadeCarga === 'kg' && (
         <>
           <label className="flex items-center gap-3 text-sm font-medium">
-            <input type="checkbox" className="size-5 accent-[var(--color-text)]" checked={porLado} onChange={(e) => setPorLado(e.target.checked)} />
+            <input type="checkbox" className="size-5" checked={porLado} onChange={(e) => setPorLado(e.target.checked)} />
             Carga anotada por lado (leg press, barra com anilhas)
           </label>
           <label className="flex flex-col gap-1 text-sm font-medium">
