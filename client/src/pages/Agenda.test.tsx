@@ -7,14 +7,21 @@ import { Agenda } from './Agenda'
 
 // Dados inventados: uma semana de dezembro de 2026 com cada estado.
 function dia(data: string, parcial: Partial<DiaDaAgenda>): DiaDaAgenda {
-  return { data, do_mes: true, hoje: false, estado: 'vazio', treinos: [], previsto: null, descanso: null, ...parcial }
+  return { data, do_mes: true, hoje: false, estado: 'vazio', treinos: [], previsto: null, descanso: null, cardio: [], ...parcial }
 }
 
 const agenda: TipoAgenda = {
   mes: '2026-12',
   hoje: '2026-12-16',
-  resumo: { feitos: 1, faltas: 1, descansos: 1, previstos: 2 },
+  resumo: { feitos: 1, atividades: 1, faltas: 1, descansos: 1, previstos: 2 },
   dias: [
+    dia('2026-12-07', {}),
+    dia('2026-12-08', {}),
+    dia('2026-12-09', {}),
+    dia('2026-12-10', {}),
+    dia('2026-12-11', {}),
+    dia('2026-12-12', {}),
+    dia('2026-12-13', { estado: 'atividade', cardio: [{ id: 5, data: '2026-12-13', tipo: 'bicicleta', minutos: 60, notas: null }] }),
     dia('2026-12-14', {
       estado: 'feito',
       treinos: [{ id: 9, treino: 'Push A', importado: false, minutos: 62, exercicios: ['Supino de teste', 'Crucifixo de teste'], series: 8 }],
@@ -34,7 +41,7 @@ beforeEach(() => {
   chamadas.length = 0
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body as string | undefined })
-    if (init?.method === 'PUT' || init?.method === 'DELETE') return new Response(null, { status: 204 })
+    if (init?.method !== undefined && init.method !== 'GET') return new Response(null, { status: 204 })
     return new Response(JSON.stringify(agenda), { status: 200, headers: { 'Content-Type': 'application/json' } })
   })
 })
@@ -86,6 +93,35 @@ it('marca e tira descanso, e recarrega o mês', async () => {
   fireEvent.click(screen.getByRole('gridcell', { name: /18 de dezembro/ }))
   fireEvent.click(screen.getByRole('button', { name: /Tirar o descanso/ }))
   await waitFor(() => expect(chamadas.some((c) => c.metodo === 'DELETE' && c.url === '/api/academia/descansos/2026-12-18')).toBe(true))
+})
+
+it('dia só com cardio aparece como atividade, e dá para apagar', async () => {
+  abrir()
+  const domingo = await screen.findByRole('gridcell', { name: /13 de dezembro: Atividade, Bicicleta/ })
+  fireEvent.click(domingo)
+  expect(screen.getByText('1 h')).toBeInTheDocument()
+  // Atividade não é falta, mas ainda dá para registrar o treino do dia.
+  expect(screen.getByRole('link', { name: /registrar/ })).toHaveAttribute('href', '/treino/registrar?data=2026-12-13')
+  fireEvent.click(screen.getByRole('button', { name: 'Apagar Bicicleta de 1 h' }))
+  await waitFor(() => expect(chamadas.some((c) => c.metodo === 'DELETE' && c.url === '/api/academia/cardio/5')).toBe(true))
+})
+
+it('registra cardio num dia que faltou', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro/ }))
+  fireEvent.change(screen.getByLabelText('Tipo de cardio'), { target: { value: 'corrida' } })
+  fireEvent.change(screen.getByLabelText('Duração em minutos'), { target: { value: '45' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar cardio' }))
+  await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
+  const post = chamadas.find((c) => c.metodo === 'POST')!
+  expect(post.url).toBe('/api/academia/cardio')
+  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-15', tipo: 'corrida', minutos: 45 })
+})
+
+it('dia futuro não oferece registrar cardio', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /17 de dezembro/ }))
+  expect(screen.queryByRole('button', { name: 'Registrar cardio' })).not.toBeInTheDocument()
 })
 
 it('as setas trocam de mês', async () => {

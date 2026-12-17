@@ -8,6 +8,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type CardioSession struct {
+	ID        int64
+	UserID    pgtype.UUID
+	Day       pgtype.Date
+	Kind      string
+	Minutes   int32
+	Notes     pgtype.Text
+	CreatedAt pgtype.Timestamptz
+}
+
 type Credential struct {
 	ID         []byte
 	UserID     pgtype.UUID

@@ -1,9 +1,9 @@
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, X, type LucideIcon } from 'lucide-react'
+import { Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Trash2, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { lerDia } from '../academia/formato'
-import { agenda as apiAgenda, nomeDoMes, outroMes } from '../agenda/api'
-import type { Agenda as TipoAgenda, DiaDaAgenda, EstadoDoDia } from '../agenda/tipos'
+import { agenda as apiAgenda, duracao, nomeDoCardio, nomeDoMes, outroMes, TIPOS_DE_CARDIO } from '../agenda/api'
+import type { Agenda as TipoAgenda, DiaDaAgenda, EstadoDoDia, TipoDeCardio } from '../agenda/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
@@ -18,6 +18,12 @@ const ESTILO: Record<EstadoDoDia, { celula: string; texto: string; Icone: Lucide
     texto: 'text-forca',
     Icone: Check,
     nome: 'Feito',
+  },
+  atividade: {
+    celula: 'border-[color-mix(in_srgb,var(--color-riqueza)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-riqueza)_12%,var(--color-surface))]',
+    texto: 'text-riqueza',
+    Icone: Bike,
+    nome: 'Atividade',
   },
   previsto: {
     celula: 'border-dashed border-[color-mix(in_srgb,var(--color-xp)_55%,transparent)] bg-surface',
@@ -46,13 +52,17 @@ function rotuloDoDia(d: DiaDaAgenda): string {
     const nomes = d.treinos.map((t) => t.treino ?? 'Livre')
     return nomes.length > 1 ? `${nomes[0]} +${nomes.length - 1}` : nomes[0]
   }
+  if (d.estado === 'atividade') {
+    const nomes = d.cardio.map((c) => nomeDoCardio(c.tipo))
+    return nomes.length > 1 ? `${nomes[0]} +${nomes.length - 1}` : nomes[0]
+  }
   if (d.estado === 'previsto') return d.previsto ?? ''
   if (d.estado === 'descanso') return d.descanso?.motivo ?? 'Descanso'
   return ESTILO[d.estado].nome
 }
 
 function soIconeNoCelular(d: DiaDaAgenda): boolean {
-  return d.estado === 'faltou' || (d.estado === 'descanso' && !d.descanso?.motivo)
+  return d.estado === 'faltou' || d.estado === 'atividade' || (d.estado === 'descanso' && !d.descanso?.motivo)
 }
 
 function dataPorExtenso(data: string): string {
@@ -175,7 +185,7 @@ export function Agenda() {
             <Legenda />
           </Cartao>
 
-          {dia && <Detalhe key={dia.data} dia={dia} aoMudar={() => carregar(mes)} />}
+          {dia && <Detalhe key={dia.data} dia={dia} hoje={dados.hoje} aoMudar={() => carregar(mes)} />}
         </div>
       )}
     </div>
@@ -191,12 +201,13 @@ function semanas(dias: DiaDaAgenda[]): DiaDaAgenda[][] {
 function Resumo({ resumo }: { resumo: TipoAgenda['resumo'] }) {
   const itens = [
     { valor: resumo.feitos, rotulo: resumo.feitos === 1 ? 'treino feito' : 'treinos feitos', cor: 'text-forca' },
+    { valor: resumo.atividades, rotulo: resumo.atividades === 1 ? 'cardio' : 'cardios', cor: 'text-riqueza' },
     { valor: resumo.faltas, rotulo: resumo.faltas === 1 ? 'falta' : 'faltas', cor: 'text-text' },
     { valor: resumo.descansos, rotulo: resumo.descansos === 1 ? 'descanso' : 'descansos', cor: 'text-disciplina' },
     { valor: resumo.previstos, rotulo: resumo.previstos === 1 ? 'previsto' : 'previstos', cor: 'text-xp' },
   ]
   return (
-    <dl className="grid grid-cols-4 gap-2 text-center">
+    <dl className="grid grid-cols-5 gap-1.5 text-center sm:gap-2">
       {itens.map((i) => (
         <div key={i.rotulo} className="rounded-xl bg-surface-2 px-1 py-2">
           <dt className="sr-only">{i.rotulo}</dt>
@@ -239,7 +250,7 @@ function Celula({ dia, escolhido, aoEscolher }: { dia: DiaDaAgenda; escolhido: b
         {Icone && <Icone aria-hidden="true" className={`hidden size-3.5 shrink-0 sm:block ${estilo.texto}`} />}
       </span>
       {/* No celular a célula é estreita: o nome do treino quebra em duas linhas ("Push" / "A"),
-          e faltou ou descanso sem motivo viram só o ícone. */}
+          e faltou, cardio ou descanso sem motivo viram só o ícone. */}
       {dia.estado !== 'vazio' &&
         (soIconeNoCelular(dia) && Icone ? (
           <>
@@ -256,7 +267,7 @@ function Celula({ dia, escolhido, aoEscolher }: { dia: DiaDaAgenda; escolhido: b
 }
 
 function Legenda() {
-  const itens: EstadoDoDia[] = ['feito', 'previsto', 'descanso', 'faltou']
+  const itens: EstadoDoDia[] = ['feito', 'atividade', 'previsto', 'descanso', 'faltou']
   return (
     <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-text-muted" aria-label="Legenda">
       {itens.map((e) => (
@@ -273,10 +284,14 @@ function Legenda() {
   )
 }
 
-function Detalhe({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
+function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMudar: () => void }) {
   const estilo = ESTILO[dia.estado]
   // Descanso se marca em dia que faltou, em dia previsto, hoje, ou se desmarca onde já há.
-  const podeDescansar = dia.estado === 'faltou' || dia.estado === 'previsto' || dia.estado === 'descanso' || (dia.hoje && dia.estado !== 'feito')
+  // Dia com cardio já é descanso ativo: não precisa marcar.
+  const podeDescansar =
+    dia.estado === 'faltou' || dia.estado === 'previsto' || dia.estado === 'descanso' || (dia.hoje && dia.estado !== 'feito' && dia.estado !== 'atividade')
+  // Cardio e treino se registram de hoje para trás (comparar AAAA-MM-DD como texto basta).
+  const passouOuHoje = dia.data <= hoje
   return (
     <Cartao id="detalhe-do-dia" titulo={dia.hoje ? 'Hoje' : 'Dia escolhido'} className="scroll-mt-4">
       <p className="font-display text-xl font-bold tracking-wide">{dataPorExtenso(dia.data)}</p>
@@ -313,9 +328,11 @@ function Detalhe({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
         </div>
       ))}
 
+      {dia.cardio.length > 0 && <ListaCardio dia={dia} aoMudar={aoMudar} />}
+
       {dia.previsto && (
         <div className="mt-4 rounded-xl border border-dashed border-[color-mix(in_srgb,var(--color-xp)_55%,transparent)] p-3">
-          <p className="text-sm text-text-muted">{dia.estado === 'descanso' ? 'Se quiser treinar assim mesmo' : 'Treino previsto'}</p>
+          <p className="text-sm text-text-muted">{dia.estado === 'descanso' || dia.estado === 'atividade' ? 'Se quiser treinar assim mesmo' : 'Treino previsto'}</p>
           <p className="font-semibold text-xp">{dia.previsto}</p>
           {dia.hoje ? (
             <Link to="/" className={`${botao} mt-3`}>
@@ -330,7 +347,7 @@ function Detalhe({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
         </div>
       )}
 
-      {dia.estado === 'faltou' && (
+      {(dia.estado === 'faltou' || dia.estado === 'atividade') && (
         <Link to={`/treino/registrar?data=${dia.data}`} className={`${botaoSecundario} mt-4`}>
           <NotebookPen aria-hidden="true" className="size-4" />
           Treinei nesse dia: registrar
@@ -343,6 +360,7 @@ function Detalhe({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
         </p>
       )}
 
+      {passouOuHoje && <FormCardio dia={dia} aoMudar={aoMudar} />}
       {podeDescansar && !dia.descanso?.automatico && <ControleDescanso dia={dia} aoMudar={aoMudar} />}
     </Cartao>
   )
@@ -403,6 +421,115 @@ function ControleDescanso({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => v
       <button type="submit" disabled={enviando} className={`${botaoSecundario} w-full`}>
         <Moon aria-hidden="true" className="size-4" />
         Marcar descanso
+      </button>
+      {erro && (
+        <p role="alert" className="text-sm text-forca">
+          {erro}
+        </p>
+      )}
+    </form>
+  )
+}
+
+// useAcao roda uma chamada à API com "enviando" e erro, e recarrega a agenda no fim.
+function useAcao(aoMudar: () => void) {
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  async function agir(acao: () => Promise<unknown>): Promise<boolean> {
+    setEnviando(true)
+    setErro('')
+    try {
+      await acao()
+      aoMudar()
+      return true
+    } catch (e) {
+      setErro(mensagemDeErro(e))
+      return false
+    } finally {
+      setEnviando(false)
+    }
+  }
+  return { enviando, erro, agir }
+}
+
+function ListaCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
+  const { enviando, erro, agir } = useAcao(aoMudar)
+  return (
+    <ul className="mt-4 flex flex-col gap-2" aria-label="Cardio do dia">
+      {dia.cardio.map((c) => (
+        <li key={c.id} className="flex items-center gap-3 rounded-xl border border-[color-mix(in_srgb,var(--color-riqueza)_40%,transparent)] bg-surface-2 p-3">
+          <Bike aria-hidden="true" className="size-5 shrink-0 text-riqueza" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{nomeDoCardio(c.tipo)}</p>
+            <p className="text-sm text-text-muted">{[duracao(c.minutos), c.notas].filter(Boolean).join(' · ')}</p>
+          </div>
+          <button
+            type="button"
+            disabled={enviando}
+            onClick={() => void agir(() => apiAgenda.apagarCardio(c.id))}
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border text-text-muted"
+            aria-label={`Apagar ${nomeDoCardio(c.tipo)} de ${duracao(c.minutos)}`}
+          >
+            <Trash2 aria-hidden="true" className="size-4" />
+          </button>
+        </li>
+      ))}
+      {erro && (
+        <li role="alert" className="text-sm text-forca">
+          {erro}
+        </li>
+      )}
+    </ul>
+  )
+}
+
+function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
+  const [tipo, setTipo] = useState<TipoDeCardio>('bicicleta')
+  const [minutos, setMinutos] = useState('')
+  const { enviando, erro, agir } = useAcao(aoMudar)
+  const valor = Number(minutos)
+  const valido = Number.isInteger(valor) && valor >= 1 && valor <= 1440
+
+  async function registrar(ev: FormEvent) {
+    ev.preventDefault()
+    if (!valido) return
+    if (await agir(() => apiAgenda.registrarCardio(dia.data, tipo, valor))) setMinutos('')
+  }
+
+  return (
+    <form onSubmit={(ev) => void registrar(ev)} className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
+      <p className="text-sm font-semibold">{dia.cardio.length > 0 ? 'Registrar mais cardio' : 'Fiz cardio nesse dia'}</p>
+      <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-2">
+        <label className="sr-only" htmlFor="tipo-cardio">
+          Tipo de cardio
+        </label>
+        <select id="tipo-cardio" className={campo} value={tipo} onChange={(e) => setTipo(e.target.value as TipoDeCardio)}>
+          {TIPOS_DE_CARDIO.map((t) => (
+            <option key={t.tipo} value={t.tipo}>
+              {t.nome}
+            </option>
+          ))}
+        </select>
+        <label className="sr-only" htmlFor="minutos-cardio">
+          Duração em minutos
+        </label>
+        <div className="relative">
+          <input
+            id="minutos-cardio"
+            className={`${campo} w-full pr-10`}
+            inputMode="numeric"
+            placeholder="60"
+            value={minutos}
+            onChange={(e) => setMinutos(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          />
+          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-text-muted">
+            min
+          </span>
+        </div>
+      </div>
+      <button type="submit" disabled={enviando || !valido} className={`${botaoSecundario} w-full`}>
+        <Bike aria-hidden="true" className="size-4" />
+        Registrar cardio
       </button>
       {erro && (
         <p role="alert" className="text-sm text-forca">

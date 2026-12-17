@@ -11,7 +11,8 @@ import (
 )
 
 // As ferramentas do MVP: consultar o treino do dia, o catálogo e a última vez de um
-// exercício, começar treino, registrar série e registrar um treino inteiro já feito.
+// exercício, começar treino, registrar série, registrar um treino inteiro já feito e
+// registrar cardio.
 // Concluir o treino ao vivo fica no app, onde o resumo de XP aparece.
 
 type semEntrada struct{}
@@ -49,6 +50,13 @@ type entradaTreinoFeito struct {
 	Data       string                  `json:"data,omitempty" jsonschema:"dia do treino, AAAA-MM-DD; vazio é hoje"`
 	Notas      string                  `json:"notas,omitempty" jsonschema:"observações do usuário sobre o treino (execução, dor, aparelho), com as palavras dele"`
 	Exercicios []entradaExercicioFeito `json:"exercicios"`
+}
+
+type entradaCardio struct {
+	Tipo    string `json:"tipo" jsonschema:"bicicleta, corrida, caminhada, natacao, eliptico, remo ou outro; apelidos como bike, esteira e spinning também valem"`
+	Minutos int    `json:"minutos" jsonschema:"duração em minutos (1h = 60)"`
+	Dia     string `json:"dia,omitempty" jsonschema:"o dia como o usuário disse: AAAA-MM-DD, hoje, ontem, anteontem ou o nome do dia da semana (domingo = o mais recente, hoje incluído); vazio é hoje"`
+	Notas   string `json:"notas,omitempty" jsonschema:"detalhes que o usuário disse (distância, intensidade, o que era quando o tipo é outro), com as palavras dele"`
 }
 
 // treinoPorNome acha o treino do plano ativo pelo nome que o usuário disse.
@@ -226,7 +234,32 @@ func (s *Servidor) registrarFerramentas() {
 			}
 			return emJSON(map[string]any{"registrado": feito, "exercicios": nomes})
 		})
+
+	ferramenta(s, "registrar_cardio", EscopoRegistrar,
+		"Registra uma atividade de cardio que o usuário fez (\"domingo fiz 1h de bicicleta\"): tipo, minutos e dia. "+
+			"Na agenda o dia aparece como atividade (descanso ativo), não como falta; não dá XP nem muda a recomendação "+
+			"de musculação. Passe o dia como o usuário disse (\"domingo\", \"ontem\") e confirme com ele a data que "+
+			"voltar. Não invente duração: sem ela, pergunte.",
+		func(ctx context.Context, c chamador, in entradaCardio) (string, error) {
+			agora := time.Now()
+			dia, err := academia.DiaDito(in.Dia, agora, s.academia.Fuso())
+			if err != nil {
+				return "", err
+			}
+			p := academia.CardioPedido{Data: dia, Tipo: in.Tipo, Minutos: in.Minutos}
+			if in.Notas != "" {
+				p.Notas = &in.Notas
+			}
+			feito, err := s.academia.RegistrarCardio(ctx, c.uid, p, agora)
+			if err != nil {
+				return "", err
+			}
+			d, _ := time.Parse("2006-01-02", feito.Data)
+			return emJSON(map[string]any{"registrado": feito, "dia_da_semana": diaDaSemana[d.Weekday()]})
+		})
 }
+
+var diaDaSemana = [...]string{"domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"}
 
 func emJSON(v any) (string, error) {
 	b, err := json.Marshal(v)

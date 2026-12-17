@@ -63,6 +63,8 @@ func (s *Servico) Rotas() http.Handler {
 	r.Get("/agenda", s.agenda)
 	r.Put("/descansos/{dia}", s.marcarDescanso)
 	r.Delete("/descansos/{dia}", s.desmarcarDescanso)
+	r.Post("/cardio", s.registrarCardio)
+	r.Delete("/cardio/{cardio}", s.apagarCardio)
 
 	r.Get("/treino-atual", s.treinoAtual)
 	r.Get("/treinos-feitos/modelo", s.modeloDoTreino)
