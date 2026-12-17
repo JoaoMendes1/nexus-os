@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const chavesDeEventos = `-- name: ChavesDeEventos :many
+SELECT source_key FROM events WHERE user_id = $1 AND type = $2 AND source_key LIKE $3::text || '%'
+`
+
+type ChavesDeEventosParams struct {
+	UserID  pgtype.UUID
+	Type    string
+	Prefixo string
+}
+
+// Eventos de um tipo com chave começando por um prefixo (ex.: as missões de uma semana).
+func (q *Queries) ChavesDeEventos(ctx context.Context, arg ChavesDeEventosParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, chavesDeEventos, arg.UserID, arg.Type, arg.Prefixo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var source_key string
+		if err := rows.Scan(&source_key); err != nil {
+			return nil, err
+		}
+		items = append(items, source_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const creditarXP = `-- name: CreditarXP :exec
 INSERT INTO xp_ledger (user_id, event_id, attribute, amount, reason) VALUES ($1, $2, $3, $4, $5)
 `
@@ -95,6 +126,79 @@ func (q *Queries) HouveCreditoNoIntervalo(ctx context.Context, arg HouveCreditoN
 	return exists, err
 }
 
+const metasSemanais = `-- name: MetasSemanais :many
+SELECT valid_from, days FROM weekly_goals WHERE user_id = $1 ORDER BY valid_from
+`
+
+type MetasSemanaisRow struct {
+	ValidFrom pgtype.Date
+	Days      int16
+}
+
+func (q *Queries) MetasSemanais(ctx context.Context, userID pgtype.UUID) ([]MetasSemanaisRow, error) {
+	rows, err := q.db.Query(ctx, metasSemanais, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetasSemanaisRow{}
+	for rows.Next() {
+		var i MetasSemanaisRow
+		if err := rows.Scan(&i.ValidFrom, &i.Days); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const momentosDeTreino = `-- name: MomentosDeTreino :many
+SELECT occurred_at FROM events
+WHERE user_id = $1 AND type = 'workout.session_finished'
+  AND COALESCE((payload->>'series')::int, 0) > 0
+ORDER BY occurred_at
+`
+
+// Quando houve treino com alguma série, desde sempre: dias por semana, para a liga.
+func (q *Queries) MomentosDeTreino(ctx context.Context, userID pgtype.UUID) ([]pgtype.Timestamptz, error) {
+	rows, err := q.db.Query(ctx, momentosDeTreino, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Timestamptz{}
+	for rows.Next() {
+		var occurred_at pgtype.Timestamptz
+		if err := rows.Scan(&occurred_at); err != nil {
+			return nil, err
+		}
+		items = append(items, occurred_at)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const salvarMetaSemanal = `-- name: SalvarMetaSemanal :exec
+INSERT INTO weekly_goals (user_id, valid_from, days) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, valid_from) DO UPDATE SET days = EXCLUDED.days
+`
+
+type SalvarMetaSemanalParams struct {
+	UserID    pgtype.UUID
+	ValidFrom pgtype.Date
+	Days      int16
+}
+
+func (q *Queries) SalvarMetaSemanal(ctx context.Context, arg SalvarMetaSemanalParams) error {
+	_, err := q.db.Exec(ctx, salvarMetaSemanal, arg.UserID, arg.ValidFrom, arg.Days)
+	return err
+}
+
 const somarXPPorAtributo = `-- name: SomarXPPorAtributo :many
 SELECT attribute, sum(amount)::bigint AS total FROM xp_ledger WHERE user_id = $1 GROUP BY attribute
 `
@@ -124,8 +228,47 @@ func (q *Queries) SomarXPPorAtributo(ctx context.Context, userID pgtype.UUID) ([
 	return items, nil
 }
 
+const treinosNoIntervalo = `-- name: TreinosNoIntervalo :many
+SELECT payload, occurred_at FROM events
+WHERE user_id = $1 AND type = 'workout.session_finished'
+  AND occurred_at >= $2 AND occurred_at < $3
+ORDER BY occurred_at, id
+`
+
+type TreinosNoIntervaloParams struct {
+	UserID pgtype.UUID
+	Desde  pgtype.Timestamptz
+	Ate    pgtype.Timestamptz
+}
+
+type TreinosNoIntervaloRow struct {
+	Payload    []byte
+	OccurredAt pgtype.Timestamptz
+}
+
+// Treinos concluídos num intervalo (a semana): o motor tira deles as métricas das missões.
+func (q *Queries) TreinosNoIntervalo(ctx context.Context, arg TreinosNoIntervaloParams) ([]TreinosNoIntervaloRow, error) {
+	rows, err := q.db.Query(ctx, treinosNoIntervalo, arg.UserID, arg.Desde, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TreinosNoIntervaloRow{}
+	for rows.Next() {
+		var i TreinosNoIntervaloRow
+		if err := rows.Scan(&i.Payload, &i.OccurredAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ultimosCreditos = `-- name: UltimosCreditos :many
-SELECT x.attribute, x.amount, x.reason, e.occurred_at
+SELECT x.attribute, x.amount, x.reason, e.occurred_at, COALESCE(e.payload->>'titulo', '')::text AS detalhe
 FROM xp_ledger x JOIN events e ON e.id = x.event_id AND e.user_id = x.user_id
 WHERE x.user_id = $1
 ORDER BY x.created_at DESC, x.id DESC
@@ -142,8 +285,10 @@ type UltimosCreditosRow struct {
 	Amount     int32
 	Reason     string
 	OccurredAt pgtype.Timestamptz
+	Detalhe    string
 }
 
+// detalhe: o nome da missão, quando o crédito é de missão.
 func (q *Queries) UltimosCreditos(ctx context.Context, arg UltimosCreditosParams) ([]UltimosCreditosRow, error) {
 	rows, err := q.db.Query(ctx, ultimosCreditos, arg.UserID, arg.Limit)
 	if err != nil {
@@ -158,6 +303,7 @@ func (q *Queries) UltimosCreditos(ctx context.Context, arg UltimosCreditosParams
 			&i.Amount,
 			&i.Reason,
 			&i.OccurredAt,
+			&i.Detalhe,
 		); err != nil {
 			return nil, err
 		}

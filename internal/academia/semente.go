@@ -52,7 +52,11 @@ func (s *Servico) ImportarSeVazio(ctx context.Context, uid pgtype.UUID, caminho 
 	var resumo ResumoImportacao
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		resumo, err = aplicarImportacao(ctx, s.q.WithTx(tx), uid, arq)
+		q := s.q.WithTx(tx)
+		if resumo, err = aplicarImportacao(ctx, q, uid, arq); err != nil {
+			return err
+		}
+		resumo.XP, err = s.ContabilizarPendentes(ctx, q, uid)
 		return err
 	})
 	if err != nil {

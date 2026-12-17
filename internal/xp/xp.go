@@ -35,16 +35,27 @@ type Regras struct {
 		RecordePessoal    int32  `json:"recorde_pessoal"`
 		RecordesPorTreino int    `json:"recordes_por_treino"`
 	} `json:"treino"`
+	Patentes []FaixaPatente `json:"patentes"`
+	Semana   RegrasSemana   `json:"semana"`
+	Liga     RegrasLiga     `json:"liga"`
+	Missoes  []ItemMissao   `json:"missoes"`
 }
 
 // Tipos de evento conhecidos.
-const TreinoConcluido = "workout.session_finished"
+const (
+	TreinoConcluido = "workout.session_finished"
+	// Gravados pelo próprio motor, quando um treino fecha a meta ou uma missão da semana.
+	MissaoCumprida = "mission.completed"
+	MetaCumprida   = "week.goal_met"
+)
 
 // Motivos do crédito: aparecem no extrato, e a tela traduz.
 const (
 	MotivoTreinoConcluido = "treino_concluido"
 	MotivoRegistroExato   = "registro_exato"
 	MotivoRecorde         = "recorde_pessoal"
+	MotivoMissao          = "missao_semanal"
+	MotivoMeta            = "meta_semanal"
 )
 
 // Credito é um lançamento de XP, devolvido ao módulo para ele mostrar o que rendeu.
@@ -55,16 +66,32 @@ type Credito struct {
 }
 
 // TreinoConcluidoPayload é o que a academia conta quando um treino termina.
+// Os campos depois de Recordes alimentam as missões da semana.
 type TreinoConcluidoPayload struct {
 	SessaoID      int64 `json:"sessao_id"`
 	Series        int   `json:"series"`
 	RegistroExato bool  `json:"registro_exato"`
 	Recordes      int   `json:"recordes"`
+	// Grupos musculares com série neste treino, e os do plano ativo naquele momento.
+	Grupos        []string `json:"grupos,omitempty"`
+	GruposDoPlano []string `json:"grupos_do_plano,omitempty"`
+	// Exercícios com mais carga ou mais reps que na última vez em que foram feitos.
+	Melhorados int `json:"melhorados,omitempty"`
+	// Treino do plano com todas as séries previstas feitas.
+	Completo bool `json:"completo,omitempty"`
+}
+
+// marcoDaSemana é o payload dos eventos de missão e de meta: o título aparece no extrato.
+type marcoDaSemana struct {
+	Semana string `json:"semana"`
+	Missao string `json:"missao,omitempty"`
+	Titulo string `json:"titulo"`
 }
 
 type Motor struct {
-	regras Regras
-	fuso   *time.Location
+	regras        Regras
+	fuso          *time.Location
+	inicioRodizio time.Time
 }
 
 // NovoMotor lê as regras embutidas no binário.
@@ -84,7 +111,29 @@ func NovoMotorCom(conteudo []byte) (*Motor, error) {
 	if r.Nivel.Base <= 0 || r.Nivel.Incremento < 0 {
 		return nil, errors.New("xp: nível precisa de base positiva")
 	}
-	return &Motor{regras: r, fuso: fuso}, nil
+	if len(r.Patentes) == 0 || r.Patentes[0].NivelMinimo > 1 {
+		return nil, errors.New("xp: a primeira patente precisa começar no nível 1")
+	}
+	if len(r.Liga.Divisoes) == 0 || r.Liga.DesceComFaltaDe < 1 {
+		return nil, errors.New("xp: liga precisa de divisões e de uma falta mínima para descer")
+	}
+	if r.Semana.MetaPadrao < 1 || r.Semana.MetaPadrao > 7 || r.Semana.MissoesPorSemana < 0 {
+		return nil, errors.New("xp: meta padrão precisa ficar entre 1 e 7 dias")
+	}
+	vistos := map[string]bool{}
+	for _, it := range r.Missoes {
+		if it.ID == "" || vistos[it.ID] || it.XP <= 0 {
+			return nil, fmt.Errorf("xp: missão %q repetida, sem id ou sem XP", it.ID)
+		}
+		vistos[it.ID] = true
+	}
+	m := &Motor{regras: r, fuso: fuso}
+	inicio, err := time.ParseInLocation(time.DateOnly, r.Semana.InicioDoRodizio, fuso)
+	if err != nil {
+		return nil, fmt.Errorf("xp: inicio_do_rodizio: %w", err)
+	}
+	m.inicioRodizio = m.InicioDaSemana(inicio)
+	return m, nil
 }
 
 // Fuso é o fuso das regras: "hoje" e "ontem" do usuário são contados nele.
@@ -121,14 +170,115 @@ func (m *Motor) Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo
 			return nil, err
 		}
 	}
+	if err := creditar(ctx, q, uid, evento, creditos); err != nil {
+		return nil, err
+	}
+	if tipo == TreinoConcluido {
+		// O treino pode ter fechado a meta ou uma missão da semana dele.
+		daSemana, err := m.AvaliarSemana(ctx, q, uid, quando)
+		if err != nil {
+			return nil, err
+		}
+		creditos = append(creditos, daSemana...)
+	}
+	return creditos, nil
+}
+
+func creditar(ctx context.Context, q *db.Queries, uid pgtype.UUID, evento int64, creditos []Credito) error {
 	for _, c := range creditos {
 		if err := q.CreditarXP(ctx, db.CreditarXPParams{
 			UserID: uid, EventID: evento, Attribute: c.Atributo, Amount: c.XP, Reason: c.Motivo,
 		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AvaliarSemana confere a semana de "quando" e credita a meta de dias e as missões que já
+// foram cumpridas. Cada uma é um evento com chave própria, então conferir de novo nunca
+// credita duas vezes; o que já foi creditado fica, mesmo que um treino seja apagado depois.
+func (m *Motor) AvaliarSemana(ctx context.Context, q *db.Queries, uid pgtype.UUID, quando time.Time) ([]Credito, error) {
+	inicio := m.InicioDaSemana(quando)
+	semana := inicio.Format(time.DateOnly)
+	met, err := m.metricasDaSemana(ctx, q, uid, inicio)
+	if err != nil {
+		return nil, err
+	}
+	metas, err := m.metas(ctx, q, uid)
+	if err != nil {
+		return nil, err
+	}
+	atributo := m.regras.Semana.Atributo
+	var creditos []Credito
+	marcar := func(tipo, chave string, marco marcoDaSemana, c Credito) error {
+		dados, err := json.Marshal(marco)
+		if err != nil {
+			return err
+		}
+		evento, err := q.GravarEvento(ctx, db.GravarEventoParams{
+			UserID: uid, Type: tipo, SourceKey: chave, Payload: dados,
+			OccurredAt: pgtype.Timestamptz{Time: quando, Valid: true},
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // já creditada
+		}
+		if err != nil {
+			return err
+		}
+		creditos = append(creditos, c)
+		return creditar(ctx, q, uid, evento, []Credito{c})
+	}
+	if meta := m.MetaDaSemana(metas, inicio); met.Dias >= meta {
+		titulo := fmt.Sprintf("Meta de %d dias", meta)
+		if err := marcar(MetaCumprida, "semana:"+semana, marcoDaSemana{Semana: semana, Titulo: titulo},
+			Credito{Atributo: atributo, XP: m.regras.Semana.MetaCumprida, Motivo: MotivoMeta}); err != nil {
+			return nil, err
+		}
+	}
+	for _, it := range m.MissoesDaSemana(inicio) {
+		if !it.Cumprida(met) {
+			continue
+		}
+		if err := marcar(MissaoCumprida, "missao:"+semana+":"+it.ID, marcoDaSemana{Semana: semana, Missao: it.ID, Titulo: it.Titulo},
+			Credito{Atributo: atributo, XP: it.XP, Motivo: MotivoMissao}); err != nil {
 			return nil, err
 		}
 	}
 	return creditos, nil
+}
+
+func (m *Motor) metricasDaSemana(ctx context.Context, q *db.Queries, uid pgtype.UUID, inicio time.Time) (Metricas, error) {
+	linhas, err := q.TreinosNoIntervalo(ctx, db.TreinosNoIntervaloParams{
+		UserID: uid,
+		Desde:  pgtype.Timestamptz{Time: inicio, Valid: true},
+		Ate:    pgtype.Timestamptz{Time: inicio.AddDate(0, 0, 7), Valid: true},
+	})
+	if err != nil {
+		return Metricas{}, err
+	}
+	treinos := make([]TreinoDaSemana, 0, len(linhas))
+	for _, l := range linhas {
+		var p TreinoConcluidoPayload
+		if err := json.Unmarshal(l.Payload, &p); err != nil {
+			return Metricas{}, err
+		}
+		treinos = append(treinos, TreinoDaSemana{Quando: l.OccurredAt.Time, Payload: p})
+	}
+	return m.Metricas(treinos), nil
+}
+
+func (m *Motor) metas(ctx context.Context, q *db.Queries, uid pgtype.UUID) ([]Meta, error) {
+	linhas, err := q.MetasSemanais(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	metas := make([]Meta, 0, len(linhas))
+	for _, l := range linhas {
+		d := l.ValidFrom.Time
+		metas = append(metas, Meta{Desde: time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, m.fuso), Dias: int(l.Days)})
+	}
+	return metas, nil
 }
 
 // treinoConcluido: XP premia constância e registro, não volume. Só o primeiro treino do

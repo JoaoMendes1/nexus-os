@@ -3,7 +3,7 @@ import { useState, type ChangeEvent } from 'react'
 import { api, ErroApi } from '../api/cliente'
 import { mensagemDeErro } from '../auth/passkey'
 
-type Resumo = { exercicios: number; treinos: number; sessoes: number; sessoes_puladas: number; series: number }
+type Resumo = { exercicios: number; treinos: number; sessoes: number; sessoes_puladas: number; series: number; xp: number }
 
 // Envia o arquivo JSON de importação (formato em docs/exemplos/importacao.exemplo.json).
 // O arquivo é lido no aparelho e vai direto para o servidor: não fica guardado em lugar
@@ -56,6 +56,7 @@ export function ImportarDados() {
           Importado: {resumo.exercicios} exercícios, {resumo.treinos} treinos no plano, {resumo.sessoes} treinos do histórico (
           {resumo.series} séries)
           {resumo.sessoes_puladas > 0 && `; ${resumo.sessoes_puladas} já estavam no app e foram pulados`}.
+          {resumo.xp > 0 && ` Os treinos do histórico renderam ${resumo.xp} pontos.`}
         </p>
       )}
       {erro && (

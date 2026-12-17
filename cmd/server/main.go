@@ -69,6 +69,11 @@ func executar() error {
 	if cfg.DadosIniciais != "" {
 		importarDadosIniciais(ctx, pool, servicoAcademia, servicoAuth, cfg.DadosIniciais)
 	}
+	// Treinos que ainda não renderam XP (o histórico importado antes de render) rendem agora.
+	// Falhar aqui não derruba o app: a próxima subida tenta de novo.
+	if err := servicoAcademia.ContabilizarTodosPendentes(ctx); err != nil {
+		slog.Error("server: XP dos treinos pendentes", "erro", err)
+	}
 
 	oauth := servidormcp.NovoOAuth(pool, auth.UsuarioDoContexto, cfg.URLPublica)
 	srv := &http.Server{
