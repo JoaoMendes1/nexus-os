@@ -813,11 +813,13 @@ func (q *Queries) RegistrarSerie(ctx context.Context, arg RegistrarSerieParams) 
 }
 
 const seriesAnterioresDosExerciciosDaSessao = `-- name: SeriesAnterioresDosExerciciosDaSessao :many
-SELECT se.exercise_id, sl.load_kg, sl.reps
+SELECT se.exercise_id, sl.load_kg, sl.reps, ws.id AS session_id, ws.started_at
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
 JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
 WHERE sl.user_id = $1 AND ws.id <> $2 AND ws.finished_at IS NOT NULL
+  AND (ws.started_at, ws.id) < (SELECT w2.started_at, w2.id FROM workout_sessions w2
+                                 WHERE w2.id = $2 AND w2.user_id = $1)
   AND se.exercise_id IN (SELECT s2.exercise_id FROM session_exercises s2
                           WHERE s2.session_id = $2 AND s2.user_id = $1)
 `
@@ -831,10 +833,14 @@ type SeriesAnterioresDosExerciciosDaSessaoRow struct {
 	ExerciseID int64
 	LoadKg     pgtype.Float8
 	Reps       pgtype.Int4
+	SessionID  int64
+	StartedAt  pgtype.Timestamptz
 }
 
 // Séries anteriores (de treinos concluídos, importados ou não) dos exercícios deste treino:
-// base para dizer se houve recorde pessoal.
+// base para dizer se houve recorde pessoal e se o exercício melhorou desde a última vez.
+// "Anterior" é pela data do treino, não pela ordem de registro: um treino lançado depois
+// (ou importado) só se compara com o que veio antes dele.
 func (q *Queries) SeriesAnterioresDosExerciciosDaSessao(ctx context.Context, arg SeriesAnterioresDosExerciciosDaSessaoParams) ([]SeriesAnterioresDosExerciciosDaSessaoRow, error) {
 	rows, err := q.db.Query(ctx, seriesAnterioresDosExerciciosDaSessao, arg.UserID, arg.SessionID)
 	if err != nil {
@@ -844,7 +850,48 @@ func (q *Queries) SeriesAnterioresDosExerciciosDaSessao(ctx context.Context, arg
 	items := []SeriesAnterioresDosExerciciosDaSessaoRow{}
 	for rows.Next() {
 		var i SeriesAnterioresDosExerciciosDaSessaoRow
-		if err := rows.Scan(&i.ExerciseID, &i.LoadKg, &i.Reps); err != nil {
+		if err := rows.Scan(
+			&i.ExerciseID,
+			&i.LoadKg,
+			&i.Reps,
+			&i.SessionID,
+			&i.StartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const seriesPrevistasDoTreinoDoPlano = `-- name: SeriesPrevistasDoTreinoDoPlano :many
+SELECT exercise_id, sets FROM plan_exercises
+WHERE plan_workout_id = $1 AND user_id = $2
+`
+
+type SeriesPrevistasDoTreinoDoPlanoParams struct {
+	PlanWorkoutID int64
+	UserID        pgtype.UUID
+}
+
+type SeriesPrevistasDoTreinoDoPlanoRow struct {
+	ExerciseID int64
+	Sets       int32
+}
+
+func (q *Queries) SeriesPrevistasDoTreinoDoPlano(ctx context.Context, arg SeriesPrevistasDoTreinoDoPlanoParams) ([]SeriesPrevistasDoTreinoDoPlanoRow, error) {
+	rows, err := q.db.Query(ctx, seriesPrevistasDoTreinoDoPlano, arg.PlanWorkoutID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SeriesPrevistasDoTreinoDoPlanoRow{}
+	for rows.Next() {
+		var i SeriesPrevistasDoTreinoDoPlanoRow
+		if err := rows.Scan(&i.ExerciseID, &i.Sets); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -870,6 +917,60 @@ func (q *Queries) SessaoEstaAberta(ctx context.Context, arg SessaoEstaAbertaPara
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const sessoesSemXP = `-- name: SessoesSemXP :many
+SELECT ws.id, ws.finished_at FROM workout_sessions ws
+WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM events e
+                   WHERE e.user_id = ws.user_id AND e.type = 'workout.session_finished'
+                     AND e.source_key = 'sessao:' || ws.id)
+ORDER BY ws.started_at, ws.id
+`
+
+type SessoesSemXPRow struct {
+	ID         int64
+	FinishedAt pgtype.Timestamptz
+}
+
+// Treinos concluídos que ainda não passaram pelo motor de XP (ex.: importados antes de o
+// histórico render XP), do mais antigo ao mais novo: a ordem decide recordes e "um por dia".
+func (q *Queries) SessoesSemXP(ctx context.Context, userID pgtype.UUID) ([]SessoesSemXPRow, error) {
+	rows, err := q.db.Query(ctx, sessoesSemXP, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SessoesSemXPRow{}
+	for rows.Next() {
+		var i SessoesSemXPRow
+		if err := rows.Scan(&i.ID, &i.FinishedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const treinoDoPlanoDaSessao = `-- name: TreinoDoPlanoDaSessao :one
+SELECT plan_workout_id FROM workout_sessions WHERE id = $1 AND user_id = $2
+`
+
+type TreinoDoPlanoDaSessaoParams struct {
+	ID     int64
+	UserID pgtype.UUID
+}
+
+// Fatos para a gamificação (docs/GAMIFICACAO.md): o treino do plano a que a sessão pertence
+// e quantas séries cada exercício dele pede.
+func (q *Queries) TreinoDoPlanoDaSessao(ctx context.Context, arg TreinoDoPlanoDaSessaoParams) (pgtype.Int8, error) {
+	row := q.db.QueryRow(ctx, treinoDoPlanoDaSessao, arg.ID, arg.UserID)
+	var plan_workout_id pgtype.Int8
+	err := row.Scan(&plan_workout_id)
+	return plan_workout_id, err
 }
 
 const treinoDoPlanoExiste = `-- name: TreinoDoPlanoExiste :one
@@ -971,6 +1072,34 @@ func (q *Queries) UltimaVezDosExerciciosDaSessao(ctx context.Context, arg Ultima
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usuariosComSessaoSemXP = `-- name: UsuariosComSessaoSemXP :many
+SELECT DISTINCT ws.user_id FROM workout_sessions ws
+WHERE ws.finished_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM events e
+                   WHERE e.user_id = ws.user_id AND e.type = 'workout.session_finished'
+                     AND e.source_key = 'sessao:' || ws.id)
+`
+
+func (q *Queries) UsuariosComSessaoSemXP(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, usuariosComSessaoSemXP)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var user_id pgtype.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

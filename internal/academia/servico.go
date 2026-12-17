@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -397,18 +399,30 @@ func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UU
 	// Registro exato: toda série com as reps, e com a carga quando o exercício é em kg.
 	exato := len(series) > 0
 	atuais := make([]serieComparavel, 0, len(series))
+	grupos := map[string]bool{}
+	feitasPorExercicio := map[int64]int32{} // exercício do plano -> séries feitas
 	for _, l := range series {
 		it := exercicioDoItem[l.SessionExerciseID]
 		if !l.Reps.Valid || (it.LoadUnit == "kg" && !l.LoadKg.Valid) {
 			exato = false
 		}
 		atuais = append(atuais, serieComparavel{exercicio: it.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
+		grupos[grupoMuscular(it.MuscleGroup)] = true
+		doPlano := it.ExerciseID
+		if it.SubstitutedFromExerciseID.Valid {
+			doPlano = it.SubstitutedFromExerciseID.Int64
+		}
+		feitasPorExercicio[doPlano]++
 	}
 	base := make([]serieComparavel, 0, len(anteriores))
 	for _, l := range anteriores {
 		base = append(base, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
 	}
 	c.Recordes = recordes(atuais, base)
+	fatos, err := fatosParaMissoes(ctx, q, uid, sessao, atuais, anteriores, grupos, feitasPorExercicio)
+	if err != nil {
+		return c, err
+	}
 	nomes := map[int64]string{}
 	for _, it := range itens {
 		nomes[it.ExerciseID] = it.Name
@@ -417,9 +431,8 @@ func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UU
 		c.Recordes[i].Exercicio = nomes[c.Recordes[i].ExercicioID]
 	}
 
-	creditos, err := s.emissor.Emitir(ctx, q, uid, xp.TreinoConcluido, fmt.Sprintf("sessao:%d", sessao), quando, xp.TreinoConcluidoPayload{
-		SessaoID: sessao, Series: len(series), RegistroExato: exato, Recordes: len(c.Recordes),
-	})
+	fatos.SessaoID, fatos.Series, fatos.RegistroExato, fatos.Recordes = sessao, len(series), exato, len(c.Recordes)
+	creditos, err := s.emissor.Emitir(ctx, q, uid, xp.TreinoConcluido, fmt.Sprintf("sessao:%d", sessao), quando, fatos)
 	if err != nil {
 		return c, err
 	}
@@ -549,4 +562,109 @@ func idDaURL(w http.ResponseWriter, r *http.Request, nome string) (int64, bool) 
 func violouUnico(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// grupoMuscular segue a regra da recomendação: exercício sem grupo conta como "Outros".
+func grupoMuscular(g pgtype.Text) string {
+	if v := strings.TrimSpace(g.String); g.Valid && v != "" {
+		return v
+	}
+	return "Outros"
+}
+
+// fatosParaMissoes conta o que as missões da semana olham (docs/GAMIFICACAO.md): grupos
+// treinados, grupos do plano ativo, exercícios que melhoraram desde a última vez e se o
+// treino do plano foi feito inteiro. Só conta fatos; quanto valem é assunto do motor de XP.
+func fatosParaMissoes(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessao int64,
+	atuais []serieComparavel, anteriores []db.SeriesAnterioresDosExerciciosDaSessaoRow,
+	grupos map[string]bool, feitasPorExercicio map[int64]int32) (xp.TreinoConcluidoPayload, error) {
+	var p xp.TreinoConcluidoPayload
+	for g := range grupos {
+		p.Grupos = append(p.Grupos, g)
+	}
+	slices.Sort(p.Grupos)
+
+	doPlano, err := q.GruposDosTreinosDoPlanoAtivo(ctx, uid)
+	if err != nil {
+		return p, err
+	}
+	for _, l := range doPlano {
+		if !slices.Contains(p.GruposDoPlano, l.Grupo) {
+			p.GruposDoPlano = append(p.GruposDoPlano, l.Grupo)
+		}
+	}
+	slices.Sort(p.GruposDoPlano)
+
+	// Melhorou: bateu a melhor marca da última vez em que o exercício foi feito (a mesma
+	// comparação do recorde, só que contra um treino só).
+	ultima := map[int64]pgtype.Timestamptz{}
+	for _, l := range anteriores {
+		if u, ok := ultima[l.ExerciseID]; !ok || l.StartedAt.Time.After(u.Time) {
+			ultima[l.ExerciseID] = l.StartedAt
+		}
+	}
+	daUltimaVez := []serieComparavel{}
+	for _, l := range anteriores {
+		if l.StartedAt.Time.Equal(ultima[l.ExerciseID].Time) {
+			daUltimaVez = append(daUltimaVez, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
+		}
+	}
+	p.Melhorados = len(recordes(atuais, daUltimaVez))
+
+	treino, err := q.TreinoDoPlanoDaSessao(ctx, db.TreinoDoPlanoDaSessaoParams{ID: sessao, UserID: uid})
+	if err != nil || !treino.Valid {
+		return p, err
+	}
+	previstas, err := q.SeriesPrevistasDoTreinoDoPlano(ctx, db.SeriesPrevistasDoTreinoDoPlanoParams{PlanWorkoutID: treino.Int64, UserID: uid})
+	if err != nil {
+		return p, err
+	}
+	p.Completo = len(previstas) > 0
+	for _, pr := range previstas {
+		if feitasPorExercicio[pr.ExerciseID] < pr.Sets {
+			p.Completo = false
+		}
+	}
+	return p, nil
+}
+
+// ContabilizarPendentes passa pelo motor de XP os treinos concluídos que ainda não passaram
+// (o histórico importado antes de render XP), do mais antigo ao mais novo, como se cada um
+// tivesse sido registrado na hora. Rodar de novo não faz nada: o evento de cada treino é
+// único. Devolve o XP creditado.
+func (s *Servico) ContabilizarPendentes(ctx context.Context, q *db.Queries, uid pgtype.UUID) (int32, error) {
+	pendentes, err := q.SessoesSemXP(ctx, uid)
+	if err != nil {
+		return 0, err
+	}
+	var total int32
+	for _, p := range pendentes {
+		c, err := s.contabilizar(ctx, q, uid, p.ID, p.FinishedAt.Time)
+		if err != nil {
+			return total, err
+		}
+		for _, cr := range c.Creditos {
+			total += cr.XP
+		}
+	}
+	return total, nil
+}
+
+// ContabilizarTodosPendentes roda ContabilizarPendentes para cada usuário, no boot: o XP do
+// histórico importado antes desta regra entra sem precisar importar de novo.
+func (s *Servico) ContabilizarTodosPendentes(ctx context.Context) error {
+	usuarios, err := s.q.UsuariosComSessaoSemXP(ctx)
+	if err != nil {
+		return err
+	}
+	for _, uid := range usuarios {
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			_, err := s.ContabilizarPendentes(ctx, s.q.WithTx(tx), uid)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

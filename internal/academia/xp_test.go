@@ -59,16 +59,72 @@ func TestConcluirRendeXPEUmPorDia(t *testing.T) {
 	}
 }
 
-func TestTreinoImportadoNaoRendeXP(t *testing.T) {
+func TestTreinoImportadoRendeXPUmaVezSo(t *testing.T) {
 	a := novoAmbiente(t)
 	uid := a.usuario("Teste")
+	ctx := context.Background()
 	if st := a.pedir(uid, "POST", "/importacao", arquivoExemplo(t), nil); st != 200 {
 		t.Fatalf("importar: %d", st)
 	}
-	var n int
-	a.pool.QueryRow(context.Background(), "SELECT count(*) FROM events").Scan(&n)
-	if n != 0 {
-		t.Fatalf("importação gerou %d eventos", n)
+	forca := func() int64 {
+		var total int64
+		a.pool.QueryRow(ctx, "SELECT COALESCE(sum(amount), 0) FROM xp_ledger WHERE attribute = 'forca'").Scan(&total)
+		return total
+	}
+	if forca() != 220 {
+		t.Fatalf("XP depois de importar: %d", forca())
+	}
+	// O evento fica no dia do treino, não no dia da importação.
+	var dia string
+	a.pool.QueryRow(ctx, "SELECT to_char(min(occurred_at) AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') FROM events").Scan(&dia)
+	if dia != "2026-12-01" {
+		t.Fatalf("XP no dia %s", dia)
+	}
+
+	// Reimportar e conferir os pendentes não credita de novo.
+	var r respostaImportacao
+	a.pedir(uid, "POST", "/importacao", arquivoExemplo(t), &r)
+	if err := a.servico.ContabilizarTodosPendentes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r.Resumo.XP != 0 || forca() != 220 {
+		t.Fatalf("XP repetido: resumo %d, total %d", r.Resumo.XP, forca())
+	}
+
+	// Histórico importado antes desta regra (sem eventos) rende na subida do servidor.
+	if _, err := a.pool.Exec(ctx, "DELETE FROM events"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.servico.ContabilizarTodosPendentes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if forca() != 220 {
+		t.Fatalf("XP depois de contar os pendentes: %d", forca())
+	}
+}
+
+func TestTreinoFechaMetaDaSemana(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario("Teste")
+	ctx := context.Background()
+	// Meta de 2 dias valendo desde a semana dos treinos do exemplo (segunda, 30/11).
+	if _, err := a.pool.Exec(ctx, "INSERT INTO weekly_goals (user_id, valid_from, days) VALUES ($1, '2026-11-30', 2)", uid); err != nil {
+		t.Fatal(err)
+	}
+	if st := a.pedir(uid, "POST", "/importacao", arquivoExemplo(t), nil); st != 200 {
+		t.Fatalf("importar: %d", st)
+	}
+	var metas, disciplina int64
+	a.pool.QueryRow(ctx, "SELECT count(*) FROM events WHERE type = 'week.goal_met' AND source_key = 'semana:2026-11-30'").Scan(&metas)
+	a.pool.QueryRow(ctx, "SELECT COALESCE(sum(amount), 0) FROM xp_ledger WHERE reason = 'meta_semanal' AND attribute = 'disciplina'").Scan(&disciplina)
+	if metas != 1 || disciplina != 150 {
+		t.Fatalf("meta da semana: %d eventos, %d XP", metas, disciplina)
+	}
+	// O segundo treino gravou os fatos das missões.
+	var grupos, doPlano string
+	a.pool.QueryRow(ctx, "SELECT payload->>'grupos', payload->>'grupos_do_plano' FROM events WHERE type = 'workout.session_finished' ORDER BY occurred_at DESC LIMIT 1").Scan(&grupos, &doPlano)
+	if grupos != `["Costas"]` || doPlano != `["Abdômen", "Costas", "Peito", "Tríceps"]` {
+		t.Fatalf("fatos do treino: %s / %s", grupos, doPlano)
 	}
 }
 

@@ -166,13 +166,17 @@ WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NULL
                    WHERE se.session_id = ws.id);
 
 -- Séries anteriores (de treinos concluídos, importados ou não) dos exercícios deste treino:
--- base para dizer se houve recorde pessoal.
+-- base para dizer se houve recorde pessoal e se o exercício melhorou desde a última vez.
+-- "Anterior" é pela data do treino, não pela ordem de registro: um treino lançado depois
+-- (ou importado) só se compara com o que veio antes dele.
 -- name: SeriesAnterioresDosExerciciosDaSessao :many
-SELECT se.exercise_id, sl.load_kg, sl.reps
+SELECT se.exercise_id, sl.load_kg, sl.reps, ws.id AS session_id, ws.started_at
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
 JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
 WHERE sl.user_id = @user_id AND ws.id <> @session_id AND ws.finished_at IS NOT NULL
+  AND (ws.started_at, ws.id) < (SELECT w2.started_at, w2.id FROM workout_sessions w2
+                                 WHERE w2.id = @session_id AND w2.user_id = @user_id)
   AND se.exercise_id IN (SELECT s2.exercise_id FROM session_exercises s2
                           WHERE s2.session_id = @session_id AND s2.user_id = @user_id);
 
@@ -184,6 +188,32 @@ SELECT started_at FROM workout_sessions WHERE id = $1 AND user_id = $2 AND finis
 INSERT INTO workout_sessions (user_id, plan_workout_id, started_at, finished_at, notes)
 VALUES (@user_id, sqlc.narg(plan_workout_id), @quando, @quando, sqlc.narg(notes))
 RETURNING id;
+
+-- Fatos para a gamificação (docs/GAMIFICACAO.md): o treino do plano a que a sessão pertence
+-- e quantas séries cada exercício dele pede.
+-- name: TreinoDoPlanoDaSessao :one
+SELECT plan_workout_id FROM workout_sessions WHERE id = $1 AND user_id = $2;
+
+-- name: SeriesPrevistasDoTreinoDoPlano :many
+SELECT exercise_id, sets FROM plan_exercises
+WHERE plan_workout_id = $1 AND user_id = $2;
+
+-- Treinos concluídos que ainda não passaram pelo motor de XP (ex.: importados antes de o
+-- histórico render XP), do mais antigo ao mais novo: a ordem decide recordes e "um por dia".
+-- name: SessoesSemXP :many
+SELECT ws.id, ws.finished_at FROM workout_sessions ws
+WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM events e
+                   WHERE e.user_id = ws.user_id AND e.type = 'workout.session_finished'
+                     AND e.source_key = 'sessao:' || ws.id)
+ORDER BY ws.started_at, ws.id;
+
+-- name: UsuariosComSessaoSemXP :many
+SELECT DISTINCT ws.user_id FROM workout_sessions ws
+WHERE ws.finished_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM events e
+                   WHERE e.user_id = ws.user_id AND e.type = 'workout.session_finished'
+                     AND e.source_key = 'sessao:' || ws.id);
 
 -- Editar treino já registrado. Só treino concluído: o aberto se corrige na tela do
 -- treino ao vivo. FOR UPDATE segura o treino até o fim da transação da edição.

@@ -11,6 +11,7 @@ import type { PreferenciaTema } from '../tema/tema'
 import { useTema } from '../tema/useTema'
 import { ConectarApp } from '../mcp/ConectarApp'
 import { TokensMCP } from '../mcp/TokensMCP'
+import { MetaSemanal } from '../xp/MetaSemanal'
 
 const OPCOES: { valor: PreferenciaTema; rotulo: string; Icone: LucideIcon }[] = [
   { valor: 'sistema', rotulo: 'Sistema', Icone: Monitor },
@@ -67,6 +68,11 @@ export function Ajustes() {
         </div>
         <p className="mt-3 text-sm text-text-muted">"Sistema" acompanha o tema claro ou escuro do aparelho.</p>
       </Cartao>
+      <div className="mt-4">
+        <Cartao titulo="Meta da semana" id="meta">
+          <MetaSemanal />
+        </Cartao>
+      </div>
       <div className="mt-4">
         <Cartao titulo="Conta">
           <p className="mb-3">

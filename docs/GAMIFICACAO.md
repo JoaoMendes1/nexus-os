@@ -13,8 +13,9 @@
 
 - **XP premia constância e registro, não volume.** Treinar demais ou gastar dinheiro nunca
   rende XP. Economizar e cumprir metas rendem.
-- **Histórico importado não rende XP.** O passado entra como dado; o XP conta o que acontece
-  daqui para frente.
+- **Todo treino feito e registrado rende XP, inclusive o importado** (mudou em 17/12/2026, a
+  pedido do João): o histórico importado conta com as mesmas regras, no dia em que foi feito.
+  O app é de uma pessoa só, e o histórico é o treino dela.
 - **Dois níveis:** um geral e um por atributo (Força, Disciplina, Riqueza, Mente, Aventura).
 - **Conquistas ficam visíveis mesmo bloqueadas,** para dar objetivo.
 
@@ -25,7 +26,8 @@
 | Treino concluído | 100 | Só conta um por dia, para não premiar volume |
 | Treino registrado série por série | +20 | Premia o registro exato |
 | Recorde pessoal batido | 50 | Maior carga com as mesmas reps, ou mais reps com a mesma carga |
-| Sequência semanal cumprida | 150 | Meta de dias definida pelo usuário, não fixa (ainda não implementado) |
+| Meta da semana cumprida | 150 | Meta de dias definida pelo usuário (padrão 4). Vai para Disciplina |
+| Missão da semana cumprida | 60 a 80 | 3 por semana. Vai para Disciplina |
 
 ## Como está implementado (academia)
 
@@ -41,8 +43,52 @@
   - A primeira vez que o exercício aparece não é recorde (não há com o que comparar).
   - No máximo um recorde por exercício por treino (o de maior carga).
   - Exercício de peso corporal compara só reps.
-- **Importação não grava evento,** então não rende XP.
-- Tudo vai para a Força por enquanto. Os outros atributos aparecem na tela como "em breve".
+- **Importação conta como registro feito depois:** cada sessão nova passa pelo motor, em ordem
+  de data. Na subida do servidor, sessões concluídas sem evento (importadas antes desta
+  regra) passam também, então ninguém precisa importar de novo.
+- **"Anterior" é pela data do treino:** recorde e "melhorou" comparam só com treinos que
+  aconteceram antes, mesmo que tenham sido registrados depois.
+- Treino vai para a Força; meta e missões da semana, para a Disciplina (constância).
+
+## Patente
+
+Leitura do nível geral em faixas (`regras.json`, `patentes`), como o rank F → SS do AniDeck.
+Não é uma moeda à parte e não tem cálculo próprio.
+
+| Rank | Título | Nível |
+|---|---|---|
+| F | Iniciante | 1 |
+| E | Aprendiz | 5 |
+| D | Dedicado | 10 |
+| C | Veterano | 15 |
+| B | Atleta | 20 |
+| A | Elite | 28 |
+| S | Mestre | 36 |
+| SS | Lenda | 45 |
+
+## Semana: meta, missões e liga
+
+A semana vai de segunda a domingo, no fuso das regras. Tudo compara o usuário com ele mesmo:
+o app tem um usuário só, então "ranking" é contra as próprias semanas.
+
+- **Meta de dias:** escolhida em Ajustes (1 a 7, padrão 4). Vale a partir da semana em que
+  foi escolhida; as semanas passadas mantêm a meta delas (`weekly_goals`). Conta dia com
+  treino que teve ao menos uma série; cardio não entra (é descanso ativo).
+- **Missões:** 3 por semana, sorteadas do catálogo (`regras.json`, `missoes`). O sorteio é
+  fixo para cada semana, não repete as missões da semana anterior e não põe duas do mesmo
+  tipo juntas. Premiam qualidade e constância, nunca volume:
+  - `treinos_exatos`: treinos com carga e reps em todas as séries.
+  - `recordes`: recordes pessoais na semana.
+  - `melhorados`: exercícios com mais carga ou mais reps que na última vez.
+  - `grupos_do_plano`: grupos musculares do plano ativo treinados na semana (meta 0 = todos).
+  - `treinos_completos`: treinos do plano com todas as séries previstas.
+  Não há missão diária: ela empurraria a treinar todo dia, contra o descanso que a
+  recomendação respeita.
+- **Liga pessoal:** Bronze, Prata, Ouro, Platina e Diamante. Cada semana fechada: bateu a
+  meta, sobe; ficou 2 dias ou mais abaixo dela, desce; perto, fica. Começa no Bronze na
+  semana do primeiro treino, e essa semana de estreia só conta se subir. A divisão não é
+  guardada: sai das semanas fechadas.
+- Meta e missão creditadas ficam, mesmo que um treino da semana seja apagado depois.
 
 ## Níveis
 
