@@ -2,6 +2,7 @@ package xp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -93,10 +94,19 @@ func (s *Servico) resumo(w http.ResponseWriter, r *http.Request) {
 		jsonhttp.Erro(w, http.StatusUnauthorized, "você não está logado")
 		return
 	}
-	somas, err := s.q.SomarXPPorAtributo(r.Context(), uid)
+	resumo, err := s.Resumo(r.Context(), uid, time.Now())
 	if err != nil {
-		jsonhttp.ErroInterno(w, "somar XP", err)
+		jsonhttp.ErroInterno(w, "resumo de XP", err)
 		return
+	}
+	jsonhttp.Escrever(w, http.StatusOK, resumo)
+}
+
+// Resumo é o que a tela de XP mostra: nível, patente, atributos, semana, liga e extrato.
+func (s *Servico) Resumo(ctx context.Context, uid pgtype.UUID, agora time.Time) (Resumo, error) {
+	somas, err := s.q.SomarXPPorAtributo(ctx, uid)
+	if err != nil {
+		return Resumo{}, err
 	}
 	porAtributo := map[string]int64{}
 	var total int64
@@ -109,10 +119,9 @@ func (s *Servico) resumo(w http.ResponseWriter, r *http.Request) {
 	for _, a := range Atributos {
 		resumo.Atributos = append(resumo.Atributos, AtributoResumo{Atributo: a, Nivel: s.motor.Nivel(porAtributo[a])})
 	}
-	ultimos, err := s.q.UltimosCreditos(r.Context(), db.UltimosCreditosParams{UserID: uid, Limit: 20})
+	ultimos, err := s.q.UltimosCreditos(ctx, db.UltimosCreditosParams{UserID: uid, Limit: 20})
 	if err != nil {
-		jsonhttp.ErroInterno(w, "extrato de XP", err)
-		return
+		return Resumo{}, err
 	}
 	for _, l := range ultimos {
 		resumo.Extrato = append(resumo.Extrato, Lancamento{
@@ -120,16 +129,13 @@ func (s *Servico) resumo(w http.ResponseWriter, r *http.Request) {
 			Quando: l.OccurredAt.Time.Format("2006-01-02T15:04:05Z07:00"),
 		})
 	}
-	agora := time.Now()
-	if resumo.Semana, err = s.semana(r.Context(), uid, agora); err != nil {
-		jsonhttp.ErroInterno(w, "semana do XP", err)
-		return
+	if resumo.Semana, err = s.semana(ctx, uid, agora); err != nil {
+		return Resumo{}, err
 	}
-	if resumo.Liga, err = s.liga(r.Context(), uid, agora); err != nil {
-		jsonhttp.ErroInterno(w, "liga", err)
-		return
+	if resumo.Liga, err = s.liga(ctx, uid, agora); err != nil {
+		return Resumo{}, err
 	}
-	jsonhttp.Escrever(w, http.StatusOK, resumo)
+	return resumo, nil
 }
 
 func (s *Servico) semana(ctx context.Context, uid pgtype.UUID, agora time.Time) (SemanaResumo, error) {
@@ -216,22 +222,29 @@ func (s *Servico) mudarMeta(w http.ResponseWriter, r *http.Request) {
 		jsonhttp.Erro(w, http.StatusBadRequest, "a meta precisa ficar entre 1 e 7 dias por semana")
 		return
 	}
-	agora := time.Now()
-	inicio := s.motor.InicioDaSemana(agora)
-	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
-		q := s.q.WithTx(tx)
-		if err := q.SalvarMetaSemanal(r.Context(), db.SalvarMetaSemanalParams{
-			UserID: uid, ValidFrom: pgtype.Date{Time: time.Date(inicio.Year(), inicio.Month(), inicio.Day(), 0, 0, 0, 0, time.UTC), Valid: true},
-			Days: int16(pedido.Dias),
-		}); err != nil {
-			return err
-		}
-		_, err := s.motor.AvaliarSemana(r.Context(), q, uid, agora)
-		return err
-	})
-	if err != nil {
+	if err := s.MudarMeta(r.Context(), uid, pedido.Dias, time.Now()); err != nil {
 		jsonhttp.ErroInterno(w, "mudar meta", err)
 		return
 	}
 	s.resumo(w, r)
+}
+
+// MudarMeta troca a meta de dias de treino por semana a partir desta semana e reavalia a
+// semana atual. Quem chama confere que dias está entre 1 e 7.
+func (s *Servico) MudarMeta(ctx context.Context, uid pgtype.UUID, dias int, agora time.Time) error {
+	if dias < 1 || dias > 7 {
+		return errors.New("meta fora de 1 a 7 dias")
+	}
+	inicio := s.motor.InicioDaSemana(agora)
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.SalvarMetaSemanal(ctx, db.SalvarMetaSemanalParams{
+			UserID: uid, ValidFrom: pgtype.Date{Time: time.Date(inicio.Year(), inicio.Month(), inicio.Day(), 0, 0, 0, 0, time.UTC), Valid: true},
+			Days: int16(dias),
+		}); err != nil {
+			return err
+		}
+		_, err := s.motor.AvaliarSemana(ctx, q, uid, agora)
+		return err
+	})
 }

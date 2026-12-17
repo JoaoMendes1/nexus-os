@@ -284,11 +284,19 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 - `internal/servidormcp`, com o SDK oficial em Go. Rota `/mcp` (fora de `/api`: o cliente é
   o Claude, não o navegador), Streamable HTTP sem estado.
 - **Mesmas regras do app:** as ferramentas chamam as funções do pacote `academia`
-  (`dominio.go`), as mesmas que a API usa. Nenhuma regra de treino mora no MCP.
+  (`dominio.go`, `planodominio.go`) e do `xp` (`Resumo`, `MudarMeta`), as mesmas que a API
+  usa. Nenhuma regra de treino mora no MCP.
 - **Ferramentas:** `treino_do_dia`, `historico`, `agenda`, `ultima_vez` e `listar_exercicios`
   (escopo `ler`); `comecar_treino`, `registrar_serie`, `registrar_treino_feito`,
   `corrigir_treino` e `registrar_cardio` (escopo `registrar`). `corrigir_treino` usa a regra do
   `PUT /api/academia/treinos-feitos/{id}`, com o `sessao_id` que o `historico` devolve.
+- **O resto do app** (`ferramentasapp.go`): `ver_plano` e `meu_xp` (escopo `ler`);
+  `editar_treino_do_plano`, `cadastrar_exercicio`, `concluir_treino`, `descartar_treino`,
+  `corrigir_serie`, `apagar_ultima_serie`, `trocar_exercicio`, `marcar_descanso`,
+  `desmarcar_descanso`, `apagar_cardio` e `mudar_meta_semanal` (escopo `registrar`).
+  `editar_treino_do_plano` recebe o treino inteiro como deve ficar e troca a lista numa
+  transação; para exercício que já estava, campo vazio mantém o valor atual, e exercício novo
+  no treino exige séries e repetições. `corrigir_serie` também mantém o que não veio.
 - **Cada ferramenta vê uma parte:** `treino_do_dia` traz a semana atual (`semana`) e a contagem
   de tudo o que existe (`tudo_registrado`); `historico` traz um período (30 dias por padrão)
   série por série, com as notas, o cardio e os descansos marcados; `agenda` é a tela Agenda de
@@ -296,8 +304,8 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
   que algo não foi registrado (ver `docs/PITFALLS.md`).
   `registrar_treino_feito` grava o treino inteiro contado depois, pela mesma regra da rota
   `POST /api/academia/treinos-feitos`; a descrição manda o Claude mostrar as séries e pedir
-  confirmação antes, e nunca inventar carga ou reps. Concluir o treino ao vivo fica no app,
-  onde o XP aparece.
+  confirmação antes, e nunca inventar carga ou reps. Toda ferramenta que grava pede o mesmo:
+  mostrar o que vai ficar e confirmar.
 - **Nome em vez de id:** o Claude diz "supino"; o servidor acha o exercício sem ligar para
   maiúsculas e acentos, e nome parcial vale quando só um combina. Ambíguo volta como erro com
   a lista, para o Claude perguntar. Exercício fora do treino entra no fim, como no app.
