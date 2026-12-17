@@ -65,7 +65,7 @@ Academia:
 - [x] Cardio (bicicleta, corrida...) com tipo e duração, na agenda como atividade e pelo MCP `registrar_cardio` (#23)
 - [x] Histórico e agenda pelo Claude: ferramentas `historico` (período) e `agenda` (mês) no MCP (#28)
 - [x] Editar treino já registrado (séries, peso, reps, exercícios, dia), pela Agenda e pelo MCP `corrigir_treino` (#31)
-- [ ] Marcar descanso pelo Claude, pelo MCP
+- [x] Pelo Claude, tudo o que o app faz: editar o plano, cadastrar exercício, concluir e descartar treino, corrigir série, marcar descanso, XP e meta (#38)
 - [ ] Fotos de referência por exercício, tiradas pelo próprio celular (#17)
 - [x] Treino do dia recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela e no MCP (#14)
 - [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
