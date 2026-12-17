@@ -82,59 +82,16 @@ func (s *Servico) RegistrarTreinoFeito(ctx context.Context, uid pgtype.UUID, p T
 	if err != nil {
 		return r, err
 	}
-	notas, msg := textoOpcional(p.Notas, notasMaximas, "notas")
-	if msg != "" {
-		return r, invalido(msg)
+	conteudo, err := s.validarConteudo(ctx, uid, p)
+	if err != nil {
+		return r, err
 	}
-	if len(p.Exercicios) == 0 {
-		return r, invalido("conte pelo menos um exercício com uma série")
-	}
-	if len(p.Exercicios) > exerciciosPorTreinoMax {
-		return r, invalido("exercícios demais num treino só")
-	}
-	type serieValida struct {
-		carga     pgtype.Float8
-		reps, rir pgtype.Int4
-	}
-	validas := make([][]serieValida, len(p.Exercicios))
-	for i, ex := range p.Exercicios {
-		if len(ex.Series) == 0 {
-			return r, invalido(fmt.Sprintf("o %dº exercício está sem séries", i+1))
-		}
-		if len(ex.Series) > seriesPorExercicioMax {
-			return r, invalido(fmt.Sprintf("séries demais no %dº exercício", i+1))
-		}
-		for _, se := range ex.Series {
-			carga, reps, rir, msg := valoresDaSerie(pedidoSerie{CargaKg: se.CargaKg, Reps: se.Reps, RIR: se.RIR})
-			if msg != "" {
-				return r, invalido(fmt.Sprintf("%dº exercício: %s", i+1, msg))
-			}
-			validas[i] = append(validas[i], serieValida{carga, reps, rir})
-		}
-	}
-
-	var treino pgtype.Int8
-	if p.TreinoID != nil {
-		existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: *p.TreinoID, UserID: uid})
-		if err != nil {
-			return r, err
-		}
-		if !existe {
-			return r, naoEncontrado("treino do plano não encontrado")
-		}
-		treino = pgtype.Int8{Int64: *p.TreinoID, Valid: true}
-	}
+	notas, validas, treino := conteudo.notas, conteudo.series, conteudo.treino
 
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		for _, ex := range p.Exercicios {
-			existe, err := q.ExercicioExiste(ctx, db.ExercicioExisteParams{ID: ex.ExercicioID, UserID: uid})
-			if err != nil {
-				return err
-			}
-			if !existe {
-				return naoEncontrado("exercício não encontrado")
-			}
+		if err := exerciciosExistem(ctx, q, uid, p.Exercicios); err != nil {
+			return err
 		}
 		sessao, err := q.CriarSessaoConcluida(ctx, db.CriarSessaoConcluidaParams{
 			UserID: uid, PlanWorkoutID: treino, Quando: pgtype.Timestamptz{Time: quando, Valid: true}, Notes: notas,
@@ -167,6 +124,76 @@ func (s *Servico) RegistrarTreinoFeito(ctx context.Context, uid pgtype.UUID, p T
 	}
 	r.Data = data
 	return r, nil
+}
+
+// serieValida é uma série do pedido já conferida, nos tipos do banco.
+type serieValida struct {
+	carga     pgtype.Float8
+	reps, rir pgtype.Int4
+}
+
+// conteudoValido é o pedido de treino feito conferido: o mesmo vale para registrar e editar.
+type conteudoValido struct {
+	notas  pgtype.Text
+	series [][]serieValida // uma lista por exercício, na ordem do pedido
+	treino pgtype.Int8     // treino do plano; inválido quando é treino livre
+}
+
+// validarConteudo confere tudo o que não depende de data: notas, exercícios, séries e o
+// treino do plano. Os exercícios em si se conferem dentro da transação (exerciciosExistem).
+func (s *Servico) validarConteudo(ctx context.Context, uid pgtype.UUID, p TreinoFeitoPedido) (conteudoValido, error) {
+	var c conteudoValido
+	notas, msg := textoOpcional(p.Notas, notasMaximas, "notas")
+	if msg != "" {
+		return c, invalido(msg)
+	}
+	c.notas = notas
+	if len(p.Exercicios) == 0 {
+		return c, invalido("conte pelo menos um exercício com uma série")
+	}
+	if len(p.Exercicios) > exerciciosPorTreinoMax {
+		return c, invalido("exercícios demais num treino só")
+	}
+	c.series = make([][]serieValida, len(p.Exercicios))
+	for i, ex := range p.Exercicios {
+		if len(ex.Series) == 0 {
+			return c, invalido(fmt.Sprintf("o %dº exercício está sem séries", i+1))
+		}
+		if len(ex.Series) > seriesPorExercicioMax {
+			return c, invalido(fmt.Sprintf("séries demais no %dº exercício", i+1))
+		}
+		for _, se := range ex.Series {
+			carga, reps, rir, msg := valoresDaSerie(pedidoSerie{CargaKg: se.CargaKg, Reps: se.Reps, RIR: se.RIR})
+			if msg != "" {
+				return c, invalido(fmt.Sprintf("%dº exercício: %s", i+1, msg))
+			}
+			c.series[i] = append(c.series[i], serieValida{carga, reps, rir})
+		}
+	}
+	if p.TreinoID != nil {
+		existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: *p.TreinoID, UserID: uid})
+		if err != nil {
+			return c, err
+		}
+		if !existe {
+			return c, naoEncontrado("treino do plano não encontrado")
+		}
+		c.treino = pgtype.Int8{Int64: *p.TreinoID, Valid: true}
+	}
+	return c, nil
+}
+
+func exerciciosExistem(ctx context.Context, q *db.Queries, uid pgtype.UUID, lista []ExercicioFeitoPedido) error {
+	for _, ex := range lista {
+		existe, err := q.ExercicioExiste(ctx, db.ExercicioExisteParams{ID: ex.ExercicioID, UserID: uid})
+		if err != nil {
+			return err
+		}
+		if !existe {
+			return naoEncontrado("exercício não encontrado")
+		}
+	}
+	return nil
 }
 
 // ModeloDoTreino são os exercícios de um treino do plano com a meta e a última vez: o que

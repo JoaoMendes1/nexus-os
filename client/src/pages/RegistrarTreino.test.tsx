@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Estado, ItemDoDia } from '../academia/tipos'
 import { RegistrarTreino } from './RegistrarTreino'
@@ -70,4 +70,67 @@ it('não salva exercício sem repetições nem peso; "Não fiz" tira ele do trei
   fireEvent.click(screen.getByRole('button', { name: 'Salvar treino' }))
   await screen.findByText('7 séries registradas')
   expect((enviado as { exercicios: unknown[] }).exercicios).toHaveLength(1)
+})
+
+it('edita um treino já registrado: vem preenchido, guarda o RIR que já existia e salva com PUT', async () => {
+  const gravado = {
+    sessao_id: 42,
+    data: '2026-12-09',
+    treino_id: 3,
+    treino: 'Legs A',
+    importado: false,
+    notas: 'nota de teste',
+    exercicios: [
+      { exercicio: agachamento, notas: null, series: [1, 2, 3].map((n) => ({ numero: n, carga_kg: 60, reps: 10, rir: null })) },
+      {
+        exercicio: legPress,
+        notas: null,
+        series: [
+          { numero: 1, carga_kg: 180, reps: 12, rir: 2 },
+          { numero: 2, carga_kg: 180, reps: 10, rir: null },
+        ],
+      },
+    ],
+  }
+  let metodo = ''
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    let corpo: unknown = estado
+    if (url === '/api/academia/treinos-feitos/42') {
+      if (init?.method === 'PUT') {
+        metodo = 'PUT'
+        enviado = JSON.parse(String(init.body))
+        corpo = { sessao_id: 42, data: '2026-12-09', series: 5 }
+      } else corpo = gravado
+    }
+    if (url.startsWith('/api/academia/treinos-feitos/modelo')) throw new Error('a edição não carrega o modelo')
+    return new Response(JSON.stringify(corpo), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  render(
+    <MemoryRouter initialEntries={['/treino/editar/42']}>
+      <Routes>
+        <Route path="/treino/editar/:sessao" element={<RegistrarTreino />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByRole('heading', { name: 'Editar treino' })).toBeInTheDocument()
+  expect(await screen.findByText('Agachamento de teste')).toBeInTheDocument()
+  expect(screen.getByLabelText('Outro dia')).toHaveValue('2026-12-09')
+  expect(screen.getByLabelText('Observações')).toHaveValue('nota de teste')
+  // Séries iguais: "3 × 10 com 60"; o leg press, com séries diferentes, vem série por série.
+  expect(screen.getByRole('textbox', { name: 'Séries' })).toHaveValue('3')
+  expect(screen.getAllByRole('textbox', { name: 'Kg de cada lado' })[0]).toHaveValue('90')
+
+  fireEvent.change(screen.getAllByRole('textbox', { name: 'Peso (kg)' })[0], { target: { value: '62,5' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+  expect(await screen.findByText('5 séries gravadas')).toBeInTheDocument()
+  expect(metodo).toBe('PUT')
+  const pedido = enviado as { data: string; treino_id: number; exercicios: { series: unknown[] }[] }
+  expect(pedido.data).toBe('2026-12-09')
+  expect(pedido.treino_id).toBe(3)
+  expect(pedido.exercicios[0].series).toEqual(Array(3).fill({ carga_kg: 62.5, reps: 10 }))
+  expect(pedido.exercicios[1].series).toEqual([
+    { carga_kg: 180, reps: 12, rir: 2 },
+    { carga_kg: 180, reps: 10 },
+  ])
 })

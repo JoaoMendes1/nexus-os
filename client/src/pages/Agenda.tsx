@@ -1,4 +1,4 @@
-import { Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Pencil, Trash2, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { lerDia } from '../academia/formato'
@@ -305,7 +305,17 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
 
       {dia.treinos.map((t) => (
         <div key={t.id} className="mt-4 rounded-xl border border-border bg-surface-2 p-3">
-          <p className="font-semibold">{t.treino ?? 'Treino livre'}</p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-semibold">{t.treino ?? 'Treino livre'}</p>
+            <Link
+              to={`/treino/editar/${t.id}`}
+              className="flex shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-sm font-semibold"
+              aria-label={`Editar ${t.treino ?? 'treino livre'}`}
+            >
+              <Pencil aria-hidden="true" className="size-3.5" />
+              Editar
+            </Link>
+          </div>
           <p className="text-sm text-text-muted">
             {[
               `${t.exercicios.length} ${t.exercicios.length === 1 ? 'exercício' : 'exercícios'}`,

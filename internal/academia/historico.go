@@ -31,7 +31,8 @@ type Historico struct {
 }
 
 type TreinoDoHistorico struct {
-	Data       string                 `json:"data"` // AAAA-MM-DD no fuso do usuário
+	SessaoID   int64                  `json:"sessao_id"` // para corrigir o treino (corrigir_treino)
+	Data       string                 `json:"data"`      // AAAA-MM-DD no fuso do usuário
 	Treino     *string                `json:"treino"`
 	Importado  bool                   `json:"importado"`
 	Notas      *string                `json:"notas"`
@@ -168,7 +169,8 @@ func montarTreinosDoHistorico(linhas []db.SeriesDoPeriodoRow, fuso *time.Locatio
 		if l.SessaoID != sessaoAtual {
 			sessaoAtual, itemAtual = l.SessaoID, -1
 			treinos = append(treinos, TreinoDoHistorico{
-				Data: diaLocal(l.StartedAt.Time, fuso).Format(formatoData), Treino: texto(l.Treino),
+				SessaoID: l.SessaoID,
+				Data:     diaLocal(l.StartedAt.Time, fuso).Format(formatoData), Treino: texto(l.Treino),
 				Importado: l.Imported, Notas: texto(l.NotasTreino), Exercicios: []ExercicioDoHistorico{},
 			})
 		}

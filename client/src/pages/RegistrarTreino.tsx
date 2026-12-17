@@ -1,10 +1,10 @@
 import { Check, ListPlus, Minus, Plus, Trash2, Trophy } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { academia } from '../academia/api'
 import { dataRelativa, ehHalter, formatarMeta, formatarNumero, lerNumero, resumirSerie } from '../academia/formato'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
-import type { Estado, Exercicio, ItemDoDia, SerieFeita, TreinoFeito } from '../academia/tipos'
+import type { Estado, Exercicio, ItemDoDia, SerieFeita, TreinoEditado, TreinoFeito, TreinoParaEditar } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
@@ -14,8 +14,11 @@ import { botao, botaoPasso, botaoSecundario, campo } from '../components/ui/clas
 // vem com o peso da última vez; o usuário diz quantas séries, quantas repetições e ajusta o
 // que mudou. "4 × 10 com 60 kg" vira quatro séries iguais; "Variar por série" abre uma linha
 // por série, para "12, depois 10, depois 10".
+// Em /treino/editar/:sessao a mesma tela abre um treino já registrado, preenchido com o que
+// foi gravado, e salvar troca o treino inteiro pelo que está na tela.
 
-type Linha = { carga: string; reps: string }
+// rir não aparece na tela: só passa adiante o que já estava gravado, para a edição não apagá-lo.
+type Linha = { carga: string; reps: string; rir?: number | null }
 
 type Item = {
   exercicio: Exercicio
@@ -58,6 +61,29 @@ function novoItem(ex: Exercicio, base?: ItemDoDia): Item {
   }
 }
 
+// Exercício de um treino gravado: séries todas iguais viram "N × reps com peso"; senão, uma
+// linha por série.
+function itemGravado(e: TreinoParaEditar['exercicios'][number]): Item {
+  const ex = e.exercicio
+  const linhas: Linha[] = e.series.map((s) => ({
+    carga: cargaNaTela(s.carga_kg, ex),
+    reps: s.reps === null ? '' : String(s.reps),
+    rir: s.rir,
+  }))
+  const compacto = linhas.length > 0 && linhas.every((l) => l.carga === linhas[0].carga && l.reps === linhas[0].reps && l.rir == null)
+  return {
+    exercicio: ex,
+    meta: null,
+    ultima: null,
+    feito: true,
+    porSerie: !compacto,
+    quantas: String(Math.max(linhas.length, 1)),
+    carga: linhas[0]?.carga ?? '',
+    reps: linhas[0]?.reps ?? '',
+    linhas: compacto ? [] : linhas,
+  }
+}
+
 function rotuloCarga(ex: Exercicio): string {
   if (!ex.por_lado) return 'Peso (kg)'
   return ehHalter(ex) ? 'Kg em cada halter' : 'Kg de cada lado'
@@ -72,6 +98,7 @@ function dicaCarga(ex: Exercicio): string | undefined {
 
 export function RegistrarTreino() {
   const [parametros] = useSearchParams()
+  const sessaoEditada = Number(useParams().sessao) || null
   const [estado, setEstado] = useState<Estado | null>(null)
   const [treinoId, setTreinoId] = useState<number | null>(() => Number(parametros.get('treino')) || null)
   const [itens, setItens] = useState<Item[]>([])
@@ -87,19 +114,42 @@ export function RegistrarTreino() {
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
   const [salvo, setSalvo] = useState<TreinoFeito | null>(null)
+  const [editado, setEditado] = useState<TreinoEditado | null>(null)
+  const [gravado, setGravado] = useState<TreinoParaEditar | null>(null)
 
   useEffect(() => {
     academia
       .estado()
       .then((e) => {
         setEstado(e)
-        setTreinoId((atual) => atual ?? e.proximo?.id ?? null)
+        if (!sessaoEditada) setTreinoId((atual) => atual ?? e.proximo?.id ?? null)
       })
       .catch((e: unknown) => setErro(mensagemDeErro(e)))
-  }, [])
+  }, [sessaoEditada])
+
+  // Edição: a tela vem com o treino como foi gravado, e trocar o treino do plano não recarrega
+  // os exercícios (só muda a qual treino ele pertence).
+  useEffect(() => {
+    if (!sessaoEditada) return
+    let vivo = true
+    academia
+      .treinoFeito(sessaoEditada)
+      .then((t) => {
+        if (!vivo) return
+        setGravado(t)
+        setTreinoId(t.treino_id)
+        setData(t.data)
+        setNotas(t.notas ?? '')
+        setItens(t.exercicios.map(itemGravado))
+      })
+      .catch((e: unknown) => vivo && setErro(mensagemDeErro(e)))
+    return () => {
+      vivo = false
+    }
+  }, [sessaoEditada])
 
   useEffect(() => {
-    if (treinoId === null) return
+    if (treinoId === null || sessaoEditada) return
     let vivo = true
     academia
       .modeloDoTreino(treinoId)
@@ -112,7 +162,7 @@ export function RegistrarTreino() {
     return () => {
       vivo = false
     }
-  }, [treinoId])
+  }, [treinoId, sessaoEditada])
 
   function mudar(i: number, parte: Partial<Item>) {
     setItens((lista) => lista.map((it, j) => (j === i ? { ...it, ...parte } : it)))
@@ -137,7 +187,9 @@ export function RegistrarTreino() {
       if (l.carga.trim() && c === null) return `${it.exercicio.nome}: o peso precisa ser um número, como 37,5.`
       if (l.reps.trim() && (r === null || !Number.isInteger(r))) return `${it.exercicio.nome}: as repetições precisam ser um número inteiro.`
       if (c === null && r === null) return `${it.exercicio.nome}: informe as repetições ou o peso, ou marque "Não fiz".`
-      return { carga_kg: c === null ? null : Math.round(c * divisor * 100) / 100, reps: r }
+      const serie: SerieFeita = { carga_kg: c === null ? null : Math.round(c * divisor * 100) / 100, reps: r }
+      if (l.rir != null) serie.rir = l.rir
+      return serie
     }
     if (it.porSerie) {
       const lidas = it.linhas.map(ler)
@@ -165,7 +217,9 @@ export function RegistrarTreino() {
     setErro('')
     setEnviando(true)
     try {
-      setSalvo(await academia.registrarFeito({ treino_id: treinoId, data, notas, exercicios }))
+      const pedido = { treino_id: treinoId, data, notas, exercicios }
+      if (sessaoEditada) setEditado(await academia.editarFeito(sessaoEditada, pedido))
+      else setSalvo(await academia.registrarFeito(pedido))
     } catch (err) {
       setErro(mensagemDeErro(err))
     } finally {
@@ -174,12 +228,20 @@ export function RegistrarTreino() {
   }
 
   if (salvo) return <TreinoSalvo salvo={salvo} />
+  if (editado) return <TreinoAtualizado editado={editado} />
 
   const treinos = estado?.treinos ?? []
-  const carregando = treinoId !== null && carregadoDe !== treinoId
+  const carregando = sessaoEditada ? gravado === null && !erro : treinoId !== null && carregadoDe !== treinoId
   return (
     <>
-      <CabecalhoPagina titulo="Registrar treino que já fiz" subtitulo="Conte o treino todo de uma vez. O peso da última vez já vem preenchido." />
+      {sessaoEditada ? (
+        <CabecalhoPagina
+          titulo="Editar treino"
+          subtitulo={`Mude o que precisar e salve. Os pontos que o treino rendeu continuam os mesmos.${gravado?.importado ? ' Este treino veio da importação.' : ''}`}
+        />
+      ) : (
+        <CabecalhoPagina titulo="Registrar treino que já fiz" subtitulo="Conte o treino todo de uma vez. O peso da última vez já vem preenchido." />
+      )}
       <form onSubmit={salvar} className="mx-auto flex max-w-3xl flex-col gap-4">
         <Cartao titulo="Qual treino e quando">
           {treinos.length > 0 && (
@@ -197,6 +259,16 @@ export function RegistrarTreino() {
                   {t.nome}
                 </button>
               ))}
+              {sessaoEditada && (
+                <button
+                  type="button"
+                  aria-pressed={treinoId === null}
+                  onClick={() => setTreinoId(null)}
+                  className={`rounded-full border px-4 py-2 font-semibold ${treinoId === null ? 'border-xp bg-xp text-bg' : 'border-border bg-surface-2'}`}
+                >
+                  Treino livre
+                </button>
+              )}
             </div>
           )}
           <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Dia">
@@ -225,7 +297,7 @@ export function RegistrarTreino() {
           </div>
         </Cartao>
 
-        {carregando && <p className="text-text-muted">Carregando os exercícios…</p>}
+        {carregando && <p className="text-text-muted">{sessaoEditada ? 'Carregando o treino…' : 'Carregando os exercícios…'}</p>}
 
         {itens.map((it, i) => (
           <Cartao key={`${it.exercicio.id}-${i}`} className={it.feito ? '' : 'opacity-60'}>
@@ -297,7 +369,11 @@ export function RegistrarTreino() {
                   <button
                     type="button"
                     className="flex items-center gap-1 text-sm font-semibold"
-                    onClick={() => mudar(i, { linhas: [...it.linhas, it.linhas.at(-1) ?? { carga: it.carga, reps: it.reps }] })}
+                    onClick={() => {
+                      // A série nova copia peso e reps da anterior, nunca o RIR, que só o usuário informa.
+                      const anterior = it.linhas.at(-1) ?? { carga: it.carga, reps: it.reps }
+                      mudar(i, { linhas: [...it.linhas, { carga: anterior.carga, reps: anterior.reps }] })
+                    }}
                   >
                     <Plus aria-hidden="true" className="size-4" /> Mais uma série
                   </button>
@@ -336,7 +412,7 @@ export function RegistrarTreino() {
         )}
         <button type="submit" className={botao} disabled={enviando || itens.length === 0}>
           <Check aria-hidden="true" className="size-5" />
-          Salvar treino
+          {sessaoEditada ? 'Salvar alterações' : 'Salvar treino'}
         </button>
       </form>
 
@@ -426,6 +502,20 @@ function TreinoSalvo({ salvo }: { salvo: TreinoFeito }) {
         )}
         <Link to="/" className={`${botao} mt-4`}>
           Voltar ao início
+        </Link>
+      </Cartao>
+    </div>
+  )
+}
+
+function TreinoAtualizado({ editado }: { editado: TreinoEditado }) {
+  return (
+    <div className="mx-auto max-w-xl">
+      <Cartao titulo="Treino atualizado" destaque>
+        <p className="font-display text-2xl font-bold">{editado.series === 1 ? '1 série gravada' : `${editado.series} séries gravadas`}</p>
+        <p className="text-text-muted">{dataRelativa(editado.data)}</p>
+        <Link to="/agenda" className={`${botao} mt-4`}>
+          Voltar à agenda
         </Link>
       </Cartao>
     </div>

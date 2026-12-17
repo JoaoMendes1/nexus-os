@@ -184,3 +184,51 @@ SELECT started_at FROM workout_sessions WHERE id = $1 AND user_id = $2 AND finis
 INSERT INTO workout_sessions (user_id, plan_workout_id, started_at, finished_at, notes)
 VALUES (@user_id, sqlc.narg(plan_workout_id), @quando, @quando, sqlc.narg(notes))
 RETURNING id;
+
+-- Editar treino já registrado. Só treino concluído: o aberto se corrige na tela do
+-- treino ao vivo. FOR UPDATE segura o treino até o fim da transação da edição.
+-- name: BuscarTreinoConcluido :one
+SELECT ws.id, ws.started_at, ws.finished_at, ws.plan_workout_id, pw.name AS treino, ws.imported, ws.notes
+FROM workout_sessions ws
+LEFT JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
+WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NOT NULL
+FOR UPDATE OF ws;
+
+-- name: ItensDoTreinoConcluido :many
+SELECT se.id, se.exercise_id, se.notes,
+       e.name, e.muscle_group, e.equipment, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
+FROM session_exercises se
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE se.session_id = $1 AND se.user_id = $2
+ORDER BY se.position;
+
+-- Afasta as posições antes de reordenar: UNIQUE (session_id, position) não é adiável, e
+-- trocar 1 com 2 direto bateria na regra. O que ficar afastado no fim saiu do treino.
+-- name: AfastarPosicoesDaSessao :exec
+UPDATE session_exercises SET position = position + 100000
+WHERE session_id = $1 AND user_id = $2;
+
+-- name: PosicionarItemDaSessao :exec
+UPDATE session_exercises SET position = @position
+WHERE id = @id AND user_id = @user_id;
+
+-- name: InserirExercicioNaPosicao :one
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position)
+VALUES (@user_id, @session_id, @exercise_id, @position)
+RETURNING id;
+
+-- name: ApagarItensAfastados :exec
+DELETE FROM session_exercises
+WHERE session_id = $1 AND user_id = $2 AND position > 100000;
+
+-- name: ApagarSeriesDaSessao :exec
+DELETE FROM set_logs sl
+USING session_exercises se
+WHERE se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+  AND se.session_id = $1 AND sl.user_id = $2;
+
+-- name: AtualizarTreinoConcluido :exec
+UPDATE workout_sessions
+SET plan_workout_id = sqlc.narg(plan_workout_id), notes = sqlc.narg(notes),
+    started_at = @started_at, finished_at = @finished_at
+WHERE id = @id AND user_id = @user_id AND finished_at IS NOT NULL;
