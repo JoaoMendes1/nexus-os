@@ -25,6 +25,7 @@ export function Ajustes() {
   const { preferencia, escolher } = useTema()
   const { usuario, sair } = useUsuario()
   const [aviso, setAviso] = useState('')
+  const [claudeConectado, setClaudeConectado] = useState(false)
   // Os atalhos "Falar com o Claude" abrem esta tela já no cartão do Claude (#claude). Depende do
   // hash, e não só da montagem: clicado com Ajustes já aberto, o atalho só troca o hash.
   const { hash } = useLocation()
@@ -99,10 +100,10 @@ export function Ajustes() {
         </Cartao>
       </div>
       <div className="mt-4">
-        <Cartao titulo="Claude (MCP)" id="claude">
-          <ConectarApp />
+        <Cartao titulo="Claude" id="claude">
+          <ConectarApp conectado={claudeConectado} />
           <div className="mt-6 border-t border-border pt-4">
-            <TokensMCP />
+            <TokensMCP aoCarregar={(tokens) => setClaudeConectado(tokens.some((t) => t.app_claude))} />
           </div>
         </Cartao>
       </div>

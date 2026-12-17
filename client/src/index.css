@@ -55,6 +55,20 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Caixas de seleção na cor do app, não no azul padrão do navegador. */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--color-xp);
+}
+
+/* Faixa que rola de lado (abas no celular): rola com o dedo, sem barra cinza à vista. */
+.sem-barra {
+  scrollbar-width: none;
+}
+.sem-barra::-webkit-scrollbar {
+  display: none;
+}
+
 /* Números de carga, reps e XP com largura fixa: a coluna não dança quando o valor muda. */
 .numero {
   font-family: var(--font-mono);

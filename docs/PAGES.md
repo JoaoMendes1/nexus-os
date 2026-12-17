@@ -18,7 +18,7 @@
 | Progresso | ✅ | 1 | Resumo (exercícios, quantos subiram, maior subida), lista por grupo muscular com a melhor marca por extenso; detalhe com gráfico, melhores marcas e últimos treinos | Lista e detalhe lado a lado, o primeiro já aberto |
 | Plano | ✅ | 1 | Só leitura por padrão, treinos por extenso e prioridades; "Editar plano" mostra setas, editar e remover | Treinos e prioridades à esquerda, exercícios à direita (arrastar e soltar ainda não) |
 | Conectar o Claude | ✅ | 1 | Tela de consentimento do OAuth, sem menu: quem pede, o que poderá fazer, para onde volta; Permitir ou Recusar. Aviso extra quando o retorno é do próprio computador | Igual, centralizada |
-| Ajustes | 🧱 | 1 | Tema (pronto); sugestão de carga e passkeys depois | Igual |
+| Ajustes | 🧱 | 1 | Tema, conta, códigos de recuperação, importação e Claude. Com o app do Claude conectado, o cartão mostra "Abrir o Claude" e recolhe o passo a passo; o token do Claude Code fica recolhido em "Avançado" | Igual |
 
 ## Atalho "Falar com o Claude"
 
