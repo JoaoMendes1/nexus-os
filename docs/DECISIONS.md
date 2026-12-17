@@ -40,6 +40,7 @@
 | 15/12/2026 | Token do MCP próprio (não a sessão do app), com escopo `ler`/`registrar` e servidor MCP sem estado | Revogar o Claude não pode derrubar o login do app; sem estado, não há sessão MCP para sequestrar | Cada pedido confere o token no banco |
 | 15/12/2026 | Gráfico do Progresso em SVG próprio, sem biblioteca | Uma linha por exercício não justifica 50–100 KB de biblioteca no PWA | Dica, eixos e teclado escritos e mantidos aqui; se vierem gráficos variados, reavaliar |
 | 15/12/2026 | Documentação e fluxo herdados do `modelo-projeto` | Projeto retomado sem registro exige reler o código para lembrar o que foi decidido | Documentos para manter desde o primeiro dia |
+| 17/12/2026 | Atividade fora do plano: qualquer coisa escrita ("abdominal") vira tipo `outro` com a descrição; a primeira atividade de cada dia rende +20 XP (Força), também em dia com treino | Pedido do João (#39): abdominal de manhã num dia de Pull B não tinha onde entrar, e "Outro cardio" não dizia o quê. XP pequeno e um por dia, para premiar o hábito e não o volume | Duas atividades no mesmo dia rendem o mesmo que uma; apagar a atividade não tira o XP (o crédito fica, como nos treinos) |
 
 ## Decisões pendentes
 
