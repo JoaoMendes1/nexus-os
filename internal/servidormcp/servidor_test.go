@@ -290,8 +290,12 @@ func TestRegistrarCardioPelaConversa(t *testing.T) {
 	if erro || !strings.Contains(txt, `"tipo":"bicicleta"`) || !strings.Contains(txt, `"minutos":60`) || !strings.Contains(txt, "dia_da_semana") {
 		t.Fatalf("registrar cardio: %s", txt)
 	}
-	if txt, erro := chamar(t, s, "registrar_cardio", map[string]any{"tipo": "futebol", "minutos": 60}); !erro || !strings.Contains(txt, "tipo de cardio") {
-		t.Fatalf("tipo desconhecido: %s", txt)
+	// Atividade que não é cardio conhecido entra como "outro", com o nome dito (#39).
+	if txt, erro := chamar(t, s, "registrar_cardio", map[string]any{"tipo": "abdominal", "minutos": 15, "dia": "ontem"}); erro || !strings.Contains(txt, `"tipo":"outro"`) || !strings.Contains(txt, `"notas":"abdominal"`) {
+		t.Fatalf("atividade livre: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "registrar_cardio", map[string]any{"tipo": "outro", "minutos": 15}); !erro || !strings.Contains(txt, "escreva o que você fez") {
+		t.Fatalf("outro sem descrição: %s", txt)
 	}
 	var n int
 	a.pool.QueryRow(context.Background(), "SELECT count(*) FROM cardio_sessions WHERE kind = 'bicicleta' AND minutes = 60").Scan(&n)

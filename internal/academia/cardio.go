@@ -23,7 +23,8 @@ const (
 	notasCardioMaxim = 200
 )
 
-// TiposDeCardio são os tipos aceitos, na ordem da tela. "outro" cobre o resto (com nota).
+// TiposDeCardio são os tipos aceitos, na ordem da tela. "outro" cobre o resto, com a
+// descrição (o que o usuário escreveu) nas notas.
 var TiposDeCardio = []string{"bicicleta", "corrida", "caminhada", "natacao", "eliptico", "remo", "outro"}
 
 // apelidosDeCardio traduz o jeito de falar para o tipo guardado ("bike" -> bicicleta).
@@ -68,22 +69,48 @@ func TipoDeCardio(dito string) (string, bool) {
 	return "", false
 }
 
+// tipoENotas resolve o tipo e as notas de uma atividade. Atividade que não é um dos tipos
+// conhecidos ("abdominal", "futebol", "alongamento") vira "outro", com o que o usuário disse
+// como descrição nas notas (#39). "outro" sem descrição não é aceito: na agenda, a descrição
+// é o nome da atividade, e "Outra atividade" sozinho não diz nada.
+func tipoENotas(dito string, notasDitas *string) (string, pgtype.Text, error) {
+	notas, msg := textoOpcional(notasDitas, notasCardioMaxim, "descrição")
+	if msg != "" {
+		return "", pgtype.Text{}, invalido(msg)
+	}
+	tipo, ok := TipoDeCardio(dito)
+	if !ok {
+		d := strings.TrimSpace(dito)
+		if d == "" {
+			return "", pgtype.Text{}, invalido("diga qual foi a atividade")
+		}
+		if notas.Valid {
+			d = d + " · " + notas.String
+		}
+		notas, msg = textoOpcional(&d, notasCardioMaxim, "descrição")
+		if msg != "" {
+			return "", pgtype.Text{}, invalido(msg)
+		}
+		tipo = "outro"
+	}
+	if tipo == "outro" && !notas.Valid {
+		return "", pgtype.Text{}, invalido("escreva o que você fez (ex.: abdominal, alongamento)")
+	}
+	return tipo, notas, nil
+}
+
 // RegistrarCardio grava uma atividade num dia de hoje para trás.
 func (s *Servico) RegistrarCardio(ctx context.Context, uid pgtype.UUID, p CardioPedido, agora time.Time) (Cardio, error) {
 	_, data, err := horaDoTreino(p.Data, agora, s.emissor.Fuso())
 	if err != nil {
 		return Cardio{}, err
 	}
-	tipo, ok := TipoDeCardio(p.Tipo)
-	if !ok {
-		return Cardio{}, invalido("tipo de cardio desconhecido; use um de " + strings.Join(TiposDeCardio, ", ") + " (outro + nota para o resto)")
+	tipo, notas, err := tipoENotas(p.Tipo, p.Notas)
+	if err != nil {
+		return Cardio{}, err
 	}
 	if p.Minutos < 1 || p.Minutos > minutosMaximos {
 		return Cardio{}, invalido("duração fora do intervalo (1 a 1440 minutos)")
-	}
-	notas, msg := textoOpcional(p.Notas, notasCardioMaxim, "notas")
-	if msg != "" {
-		return Cardio{}, invalido(msg)
 	}
 	dia, _ := time.Parse(formatoData, data)
 	l, err := s.q.RegistrarCardio(ctx, db.RegistrarCardioParams{

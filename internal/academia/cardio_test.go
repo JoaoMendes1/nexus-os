@@ -108,7 +108,9 @@ func TestCardioPelaAPI(t *testing.T) {
 
 	ruins := []map[string]any{
 		{"data": amanha, "tipo": "bicicleta", "minutos": 30},
-		{"data": ontem, "tipo": "futebol", "minutos": 30},
+		{"data": ontem, "tipo": "outro", "minutos": 30},
+		{"data": ontem, "tipo": "outro", "minutos": 30, "notas": "  "},
+		{"data": ontem, "tipo": " ", "minutos": 30},
 		{"data": ontem, "tipo": "bicicleta", "minutos": 0},
 		{"data": ontem, "tipo": "bicicleta", "minutos": 1441},
 		{"data": "13/12/2026", "tipo": "bicicleta", "minutos": 30},
@@ -116,6 +118,29 @@ func TestCardioPelaAPI(t *testing.T) {
 	for _, p := range ruins {
 		if st := a.pedir(uid, "POST", "/cardio", p, nil); st != http.StatusBadRequest {
 			t.Errorf("%v: %d", p, st)
+		}
+	}
+
+	// Atividade livre (#39): "outro" com o que a pessoa escreveu, ou um tipo que o app não
+	// conhece, que vira "outro" com o nome dito como descrição.
+	livres := []struct {
+		pedido map[string]any
+		notas  string
+	}{
+		{map[string]any{"data": ontem, "tipo": "outro", "minutos": 15, "notas": " Abdominal "}, "Abdominal"},
+		{map[string]any{"data": ontem, "tipo": "futebol", "minutos": 90}, "futebol"},
+		{map[string]any{"data": ontem, "tipo": "Alongamento", "minutos": 10, "notas": "de manhã"}, "Alongamento · de manhã"},
+	}
+	for _, l := range livres {
+		var r Cardio
+		if st := a.pedir(uid, "POST", "/cardio", l.pedido, &r); st != http.StatusCreated {
+			t.Fatalf("%v: %d", l.pedido, st)
+		}
+		if r.Tipo != "outro" || r.Notas == nil || *r.Notas != l.notas {
+			t.Fatalf("%v: %+v", l.pedido, r)
+		}
+		if st := a.pedir(uid, "DELETE", "/cardio/"+itoa(r.ID), nil, nil); st != http.StatusNoContent {
+			t.Fatalf("apagar livre: %d", st)
 		}
 	}
 
