@@ -316,7 +316,7 @@ func (s *Servidor) registrarFerramentas() {
 		"Registra uma atividade fora do treino do plano que o usuário fez: cardio (\"domingo fiz 1h de bicicleta\") "+
 			"ou qualquer outra coisa (\"fiz 15 min de abdominal de manhã\"), com tipo, minutos e dia. Pode ser num dia "+
 			"que já tem treino: a atividade entra junto. Num dia sem musculação, a agenda mostra atividade (descanso "+
-			"ativo), não falta; não dá XP nem muda a recomendação de musculação. Passe o dia como o usuário disse (\"domingo\", \"ontem\") e confirme com ele a data que "+
+			"ativo), não falta. A primeira atividade de cada dia rende um XP pequeno (volta em \"creditos\"); não muda a recomendação de musculação. Passe o dia como o usuário disse (\"domingo\", \"ontem\") e confirme com ele a data que "+
 			"voltar. Não invente duração: sem ela, pergunte.",
 		func(ctx context.Context, c chamador, in entradaCardio) (string, error) {
 			agora := time.Now()

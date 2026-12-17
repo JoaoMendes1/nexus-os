@@ -501,6 +501,7 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
   const [tipo, setTipo] = useState<TipoDeCardio>('bicicleta')
   const [descricao, setDescricao] = useState('')
   const [minutos, setMinutos] = useState('')
+  const [ganho, setGanho] = useState<number | null>(null)
   const { enviando, erro, agir } = useAcao(aoMudar)
   const valor = Number(minutos)
   const livre = tipo === 'outro'
@@ -509,7 +510,13 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
   async function registrar(ev: FormEvent) {
     ev.preventDefault()
     if (!valido) return
-    if (await agir(() => apiAgenda.registrarCardio(dia.data, tipo, valor, livre ? descricao : undefined))) {
+    let xp = 0
+    const ok = await agir(async () => {
+      const c = await apiAgenda.registrarCardio(dia.data, tipo, valor, livre ? descricao : undefined)
+      xp = (c?.creditos ?? []).reduce((soma, cr) => soma + cr.xp, 0)
+    })
+    if (ok) {
+      setGanho(xp)
       setMinutos('')
       setDescricao('')
     }
@@ -570,6 +577,17 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
         {livre ? <Activity aria-hidden="true" className="size-4" /> : <Bike aria-hidden="true" className="size-4" />}
         Registrar atividade
       </button>
+      {ganho !== null && !erro && (
+        <p role="status" className="text-sm text-text-muted">
+          {ganho > 0 ? (
+            <>
+              Registrada · <span className="font-semibold text-xp">+{ganho} XP</span>
+            </>
+          ) : (
+            'Registrada · o XP de atividade é um por dia'
+          )}
+        </p>
+      )}
       {erro && (
         <p role="alert" className="text-sm text-forca">
           {erro}

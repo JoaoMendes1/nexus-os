@@ -8,14 +8,17 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/jsonhttp"
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 // Cardio (#23): bicicleta, corrida, caminhada... com tipo, duração e dia. Não é treino do
-// plano: não tem séries nem grupos musculares, então não entra na recomendação nem no XP.
+// plano: não tem séries nem grupos musculares, então não entra na recomendação. Rende um XP
+// pequeno, uma vez por dia (#39), e qualquer atividade escrita (abdominal...) também vale.
 // Na agenda, o dia só com cardio é "atividade" (descanso ativo), e não "faltou".
 
 const (
@@ -45,6 +48,8 @@ type Cardio struct {
 	Tipo    string  `json:"tipo"`
 	Minutos int     `json:"minutos"`
 	Notas   *string `json:"notas"`
+	// XP que o registro rendeu: só a primeira atividade de cada dia rende (#39).
+	Creditos []xp.Credito `json:"creditos,omitempty"`
 }
 
 type CardioPedido struct {
@@ -101,7 +106,7 @@ func tipoENotas(dito string, notasDitas *string) (string, pgtype.Text, error) {
 
 // RegistrarCardio grava uma atividade num dia de hoje para trás.
 func (s *Servico) RegistrarCardio(ctx context.Context, uid pgtype.UUID, p CardioPedido, agora time.Time) (Cardio, error) {
-	_, data, err := horaDoTreino(p.Data, agora, s.emissor.Fuso())
+	quando, data, err := horaDoTreino(p.Data, agora, s.emissor.Fuso())
 	if err != nil {
 		return Cardio{}, err
 	}
@@ -113,13 +118,21 @@ func (s *Servico) RegistrarCardio(ctx context.Context, uid pgtype.UUID, p Cardio
 		return Cardio{}, invalido("duração fora do intervalo (1 a 1440 minutos)")
 	}
 	dia, _ := time.Parse(formatoData, data)
-	l, err := s.q.RegistrarCardio(ctx, db.RegistrarCardioParams{
-		UserID: uid, Day: pgtype.Date{Time: dia, Valid: true}, Kind: tipo, Minutes: int32(p.Minutos), Notes: notas,
+	var c Cardio
+	// A atividade e o XP dela entram juntos, ou nenhum dos dois.
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		l, err := q.RegistrarCardio(ctx, db.RegistrarCardioParams{
+			UserID: uid, Day: pgtype.Date{Time: dia, Valid: true}, Kind: tipo, Minutes: int32(p.Minutos), Notes: notas,
+		})
+		if err != nil {
+			return err
+		}
+		c = cardioDaLinha(l.ID, l.Day, l.Kind, l.Minutes, l.Notes)
+		c.Creditos, err = s.emissor.Emitir(ctx, q, uid, xp.AtividadeRegistrada, "dia:"+data, quando, map[string]any{"cardio_id": l.ID, "tipo": tipo})
+		return err
 	})
-	if err != nil {
-		return Cardio{}, err
-	}
-	return cardioDaLinha(l.ID, l.Day, l.Kind, l.Minutes, l.Notes), nil
+	return c, err
 }
 
 // ApagarCardio apaga uma atividade do usuário. Sem ela, 404.

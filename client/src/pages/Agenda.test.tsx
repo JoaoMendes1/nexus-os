@@ -136,6 +136,23 @@ it('registra atividade escrita num dia com treino feito', async () => {
   expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-14', tipo: 'outro', minutos: 15, notas: 'Abdominal' })
 })
 
+it('mostra o XP que a atividade rendeu', async () => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body as string | undefined })
+    const corpo =
+      init?.method === 'POST'
+        ? { id: 8, data: '2026-12-15', tipo: 'corrida', minutos: 30, notas: null, creditos: [{ atributo: 'forca', xp: 20, motivo: 'atividade_extra' }] }
+        : agenda
+    return new Response(JSON.stringify(corpo), { status: init?.method === 'POST' ? 201 : 200, headers: { 'Content-Type': 'application/json' } })
+  })
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro/ }))
+  fireEvent.change(screen.getByLabelText('Tipo de atividade'), { target: { value: 'corrida' } })
+  fireEvent.change(screen.getByLabelText('Duração em minutos'), { target: { value: '30' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar atividade' }))
+  expect(await screen.findByText('+20 XP')).toBeInTheDocument()
+})
+
 it('atividade escrita aparece com o nome que a pessoa deu', async () => {
   const comAbdominal = {
     ...agenda,

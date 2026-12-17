@@ -36,10 +36,10 @@ export function Shell() {
               <span className="font-semibold text-xp">Nível {xp.geral.nivel}</span>
             </span>
             <span className="my-2 block">
-              <BarraXP nivel={xp.geral} rotulo="Pontos para o próximo nível" />
+              <BarraXP nivel={xp.geral} rotulo="XP para o próximo nível" />
             </span>
             <span className="text-text-muted">
-              <span className="numero">{xp.geral.xp_no_nivel}</span> de <span className="numero">{xp.geral.xp_do_nivel}</span> pontos
+              <span className="numero">{xp.geral.xp_no_nivel}</span> de <span className="numero">{xp.geral.xp_do_nivel}</span> XP
             </span>
           </Link>
         )}

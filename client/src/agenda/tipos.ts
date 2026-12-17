@@ -11,6 +11,8 @@ export type Cardio = {
   tipo: TipoDeCardio
   minutos: number
   notas: string | null
+  // Só na resposta do registro: XP que rendeu (a 1ª atividade do dia rende).
+  creditos?: { atributo: string; xp: number; motivo: string }[]
 }
 
 export type TreinoDaAgenda = {

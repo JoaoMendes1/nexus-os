@@ -9,6 +9,10 @@
     "recorde_pessoal": 50,
     "recordes_por_treino": 3
   },
+  "atividade": {
+    "atributo": "forca",
+    "xp": 20
+  },
   "patentes": [
     { "rank": "F", "titulo": "Iniciante", "nivel_minimo": 1 },
     { "rank": "E", "titulo": "Aprendiz", "nivel_minimo": 5 },

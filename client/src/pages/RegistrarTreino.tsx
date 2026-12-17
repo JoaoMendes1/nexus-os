@@ -237,7 +237,7 @@ export function RegistrarTreino() {
       {sessaoEditada ? (
         <CabecalhoPagina
           titulo="Editar treino"
-          subtitulo={`Mude o que precisar e salve. Os pontos que o treino rendeu continuam os mesmos.${gravado?.importado ? ' Este treino veio da importação.' : ''}`}
+          subtitulo={`Mude o que precisar e salve. O XP que o treino rendeu continua o mesmo.${gravado?.importado ? ' Este treino veio da importação.' : ''}`}
         />
       ) : (
         <CabecalhoPagina titulo="Registrar treino que já fiz" subtitulo="Conte o treino todo de uma vez. O peso da última vez já vem preenchido." />
@@ -487,7 +487,7 @@ function TreinoSalvo({ salvo }: { salvo: TreinoFeito }) {
         </p>
         <p className="text-text-muted">
           {dataRelativa(salvo.data)}
-          {xp > 0 ? ` · +${xp} pontos` : ' · esse dia já tinha um treino com pontos'}
+          {xp > 0 ? ` · +${xp} XP` : ' · esse dia já tinha um treino com XP'}
         </p>
         {recordes.length > 0 && (
           <ul className="mt-3 flex flex-col gap-1">

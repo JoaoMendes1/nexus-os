@@ -35,6 +35,11 @@ type Regras struct {
 		RecordePessoal    int32  `json:"recorde_pessoal"`
 		RecordesPorTreino int    `json:"recordes_por_treino"`
 	} `json:"treino"`
+	// Atividade fora do plano (cardio, abdominal...): um bônus pequeno por dia (#39).
+	Atividade struct {
+		Atributo string `json:"atributo"`
+		XP       int32  `json:"xp"`
+	} `json:"atividade"`
 	Patentes []FaixaPatente `json:"patentes"`
 	Semana   RegrasSemana   `json:"semana"`
 	Liga     RegrasLiga     `json:"liga"`
@@ -44,6 +49,9 @@ type Regras struct {
 // Tipos de evento conhecidos.
 const (
 	TreinoConcluido = "workout.session_finished"
+	// Atividade fora do plano registrada num dia. A chave é o dia ("dia:AAAA-MM-DD"), então só
+	// a primeira atividade de cada dia rende: mais atividades não dão mais XP.
+	AtividadeRegistrada = "activity.logged"
 	// Gravados pelo próprio motor, quando um treino fecha a meta ou uma missão da semana.
 	MissaoCumprida = "mission.completed"
 	MetaCumprida   = "week.goal_met"
@@ -56,6 +64,7 @@ const (
 	MotivoRecorde         = "recorde_pessoal"
 	MotivoMissao          = "missao_semanal"
 	MotivoMeta            = "meta_semanal"
+	MotivoAtividade       = "atividade_extra"
 )
 
 // Credito é um lançamento de XP, devolvido ao módulo para ele mostrar o que rendeu.
@@ -168,6 +177,10 @@ func (m *Motor) Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo
 		creditos, err = m.treinoConcluido(ctx, q, uid, quando, p)
 		if err != nil {
 			return nil, err
+		}
+	case AtividadeRegistrada:
+		if a := m.regras.Atividade; a.XP > 0 {
+			creditos = []Credito{{Atributo: a.Atributo, XP: a.XP, Motivo: MotivoAtividade}}
 		}
 	}
 	if err := creditar(ctx, q, uid, evento, creditos); err != nil {
