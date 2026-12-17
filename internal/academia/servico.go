@@ -135,29 +135,12 @@ func (s *Servico) criarExercicio(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	v, msg := validarExercicio(p)
-	if msg != "" {
-		jsonhttp.Erro(w, http.StatusBadRequest, msg)
-		return
-	}
-
-	id, err := s.q.CriarExercicio(r.Context(), db.CriarExercicioParams{
-		UserID: uid, Name: v.nome, MuscleGroup: v.grupo, Equipment: v.equipamento,
-		LoadUnit: v.unidadeCarga, RepsUnit: v.unidadeReps, LoadStepKg: v.incremento, PerSide: v.porLado,
-	})
-	if violouUnico(err) {
-		jsonhttp.Erro(w, http.StatusConflict, "já existe um exercício com esse nome")
-		return
-	}
+	ex, err := s.CriarExercicio(r.Context(), uid, p)
 	if err != nil {
-		jsonhttp.ErroInterno(w, "criar exercício", err)
+		responderErro(w, err, "criar exercício")
 		return
 	}
-	jsonhttp.Escrever(w, http.StatusCreated, map[string]any{"exercicio": Exercicio{
-		ID: id, Nome: v.nome, Grupo: texto(v.grupo), Equipamento: texto(v.equipamento),
-		UnidadeCarga: v.unidadeCarga, UnidadeReps: v.unidadeReps, IncrementoKg: decimal(v.incremento),
-		PorLado: v.porLado,
-	}})
+	jsonhttp.Escrever(w, http.StatusCreated, map[string]any{"exercicio": ex})
 }
 
 // Sessão
@@ -234,18 +217,8 @@ func (s *Servico) trocarExercicio(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	atual, ok := s.exercicioDaSessao(w, r, uid, sessao, item)
-	if !ok || !s.exercicioExiste(w, r, uid, p.ExercicioID) {
-		return
-	}
-	if atual.TotalSeries > 0 {
-		jsonhttp.Erro(w, http.StatusConflict, "esse exercício já tem séries; adicione o substituto como exercício novo")
-		return
-	}
-	if err := s.q.TrocarExercicioDaSessao(r.Context(), db.TrocarExercicioDaSessaoParams{
-		ExerciseID: p.ExercicioID, ID: item, UserID: uid,
-	}); err != nil {
-		jsonhttp.ErroInterno(w, "trocar exercício", err)
+	if err := s.TrocarNoTreinoAberto(r.Context(), uid, sessao, item, p.ExercicioID); err != nil {
+		responderErro(w, err, "trocar exercício")
 		return
 	}
 	s.responderEstado(w, r, uid, http.StatusOK)
@@ -288,15 +261,8 @@ func (s *Servico) corrigirSerie(w http.ResponseWriter, r *http.Request) {
 		jsonhttp.Erro(w, http.StatusBadRequest, "a série não muda de exercício")
 		return
 	}
-	carga, reps, rir, msg := valoresDaSerie(p)
-	if msg != "" {
-		jsonhttp.Erro(w, http.StatusBadRequest, msg)
-		return
-	}
-	if err := s.q.CorrigirSerie(r.Context(), db.CorrigirSerieParams{
-		LoadKg: carga, Reps: reps, Rir: rir, ID: serie.ID, UserID: uid,
-	}); err != nil {
-		jsonhttp.ErroInterno(w, "corrigir série", err)
+	if err := s.CorrigirSerie(r.Context(), uid, serie.ID, p.CargaKg, p.Reps, p.RIR); err != nil {
+		responderErro(w, err, "corrigir série")
 		return
 	}
 	s.responderEstado(w, r, uid, http.StatusOK)
@@ -309,12 +275,8 @@ func (s *Servico) apagarSerie(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !serie.IsLast {
-		jsonhttp.Erro(w, http.StatusConflict, "só a última série do exercício pode ser apagada; corrija as outras")
-		return
-	}
-	if err := s.q.ApagarSerie(r.Context(), db.ApagarSerieParams{ID: serie.ID, UserID: uid}); err != nil {
-		jsonhttp.ErroInterno(w, "apagar série", err)
+	if err := s.ApagarSerie(r.Context(), uid, serie.ID); err != nil {
+		responderErro(w, err, "apagar série")
 		return
 	}
 	s.responderEstado(w, r, uid, http.StatusOK)
@@ -333,23 +295,9 @@ func (s *Servico) concluir(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	notas, msg := textoOpcional(p.Notas, notasMaximas, "notas")
-	if msg != "" {
-		jsonhttp.Erro(w, http.StatusBadRequest, msg)
-		return
-	}
-	var conclusao Conclusao
-	err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
-		var err error
-		conclusao, err = s.fecharTreino(r.Context(), s.q.WithTx(tx), uid, sessao, notas)
-		return err
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		jsonhttp.Erro(w, http.StatusNotFound, "treino em andamento não encontrado")
-		return
-	}
+	conclusao, err := s.Concluir(r.Context(), uid, sessao, p.Notas)
 	if err != nil {
-		jsonhttp.ErroInterno(w, "concluir treino", err)
+		responderErro(w, err, "concluir treino")
 		return
 	}
 	estado, err := s.montarEstado(r.Context(), uid)
@@ -449,13 +397,8 @@ func (s *Servico) descartar(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	n, err := s.q.DescartarSessaoDeTreino(r.Context(), db.DescartarSessaoDeTreinoParams{ID: sessao, UserID: uid})
-	if err != nil {
-		jsonhttp.ErroInterno(w, "descartar treino", err)
-		return
-	}
-	if n == 0 {
-		jsonhttp.Erro(w, http.StatusConflict, "o treino já tem séries; conclua em vez de descartar")
+	if err := s.Descartar(r.Context(), uid, sessao); err != nil {
+		responderErro(w, err, "descartar treino")
 		return
 	}
 	s.responderEstado(w, r, uid, http.StatusOK)
@@ -492,19 +435,6 @@ func (s *Servico) sessaoAberta(w http.ResponseWriter, r *http.Request) (pgtype.U
 		return uid, 0, false
 	}
 	return uid, id, true
-}
-
-func (s *Servico) exercicioDaSessao(w http.ResponseWriter, r *http.Request, uid pgtype.UUID, sessao, item int64) (db.BuscarExercicioDaSessaoRow, bool) {
-	linha, err := s.q.BuscarExercicioDaSessao(r.Context(), db.BuscarExercicioDaSessaoParams{ID: item, UserID: uid})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && linha.SessionID != sessao) {
-		jsonhttp.Erro(w, http.StatusNotFound, "exercício não encontrado neste treino")
-		return linha, false
-	}
-	if err != nil {
-		jsonhttp.ErroInterno(w, "buscar exercício do treino", err)
-		return linha, false
-	}
-	return linha, true
 }
 
 func (s *Servico) exercicioExiste(w http.ResponseWriter, r *http.Request, uid pgtype.UUID, id int64) bool {
