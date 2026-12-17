@@ -141,7 +141,7 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	s := a.conectar(token)
 
 	lista, err := s.ListTools(context.Background(), nil)
-	if err != nil || len(lista.Tools) != 7 {
+	if err != nil || len(lista.Tools) != 9 {
 		t.Fatalf("ferramentas: %v %+v", err, lista)
 	}
 
@@ -287,5 +287,51 @@ func TestRegistrarCardioPelaConversa(t *testing.T) {
 	a.pool.QueryRow(context.Background(), "SELECT count(*) FROM cardio_sessions WHERE kind = 'bicicleta' AND minutes = 60").Scan(&n)
 	if n != 1 {
 		t.Fatalf("cardio gravado: %d", n)
+	}
+}
+
+// O Claude precisa enxergar o histórico além da semana atual: treinos antigos com notas,
+// exercício sem série e cardio. Dados inventados, com datas relativas a hoje.
+func TestHistoricoPelaConversa(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario()
+	a.exec("INSERT INTO exercises (user_id, name, per_side) VALUES ($1, 'Elevação de teste', true), ($1, 'Voador de teste', false)", uid)
+	a.exec(`INSERT INTO workout_sessions (user_id, started_at, finished_at, imported)
+	        VALUES ($1, now() - interval '12 days', now() - interval '12 days', true)`, uid)
+	a.exec(`INSERT INTO session_exercises (user_id, session_id, exercise_id, position, notes)
+	        SELECT $1, ws.id, e.id, CASE WHEN e.name LIKE 'Elevação%' THEN 1 ELSE 2 END,
+	               CASE WHEN e.name LIKE 'Elevação%' THEN 'carga de teste ambígua' ELSE 'pulado no teste' END
+	        FROM workout_sessions ws, exercises e`, uid)
+	a.exec(`INSERT INTO set_logs (user_id, session_exercise_id, set_number, reps)
+	        SELECT $1, se.id, n, 8 FROM session_exercises se JOIN exercises e ON e.id = se.exercise_id,
+	        generate_series(1, 3) n WHERE e.name LIKE 'Elevação%'`, uid)
+	a.exec("INSERT INTO cardio_sessions (user_id, day, kind, minutes) VALUES ($1, (now() - interval '11 days')::date, 'bicicleta', 60)", uid)
+
+	token, _ := a.criarToken(uid, EscopoLer)
+	s := a.conectar(token)
+
+	// O treino do dia conta tudo o que existe, mesmo fora da semana.
+	if txt, erro := chamar(t, s, "treino_do_dia", nil); erro || !strings.Contains(txt, `"tudo_registrado":{"treinos":1`) || !strings.Contains(txt, `"cardios":1`) {
+		t.Fatalf("treino do dia sem o resumo: %s", txt)
+	}
+	// Sem datas: últimos 30 dias, com notas, exercício sem série e o cardio.
+	txt, erro := chamar(t, s, "historico", nil)
+	if erro || !strings.Contains(txt, "carga de teste ambígua") || !strings.Contains(txt, `"nome":"Voador de teste","por_lado":false,"notas":"pulado no teste","series":[]`) ||
+		!strings.Contains(txt, `"reps":8`) || !strings.Contains(txt, `"importado":true`) || !strings.Contains(txt, `"tipo":"bicicleta"`) {
+		t.Fatalf("histórico: %s", txt)
+	}
+	// Período sem nada: vazio, mas o resumo geral continua dizendo que há treino.
+	if txt, erro := chamar(t, s, "historico", map[string]any{"de": "ontem", "ate": "hoje"}); erro ||
+		!strings.Contains(txt, `"treinos":[]`) || !strings.Contains(txt, `"tudo_registrado":{"treinos":1`) {
+		t.Fatalf("histórico de ontem: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "historico", map[string]any{"de": "hoje", "ate": "ontem"}); !erro || !strings.Contains(txt, "depois do fim") {
+		t.Fatalf("período invertido: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "agenda", map[string]any{}); erro || !strings.Contains(txt, `"dias"`) {
+		t.Fatalf("agenda: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "agenda", map[string]any{"mes": "dezembro"}); !erro || !strings.Contains(txt, "AAAA-MM") {
+		t.Fatalf("mês inválido: %s", txt)
 	}
 }

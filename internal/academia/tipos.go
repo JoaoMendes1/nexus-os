@@ -39,6 +39,11 @@ type SerieAnterior struct {
 type UltimaVez struct {
 	Data   time.Time       `json:"data"`
 	Series []SerieAnterior `json:"series"`
+	// Importado diz se o treino veio da importação do histórico (antes do app).
+	Importado bool `json:"importado"`
+	// Notas do exercício naquele treino: explicam, por exemplo, uma carga que ficou sem
+	// número porque o registro original era ambíguo.
+	Notas *string `json:"notas"`
 }
 
 // Alvo é o que o plano pede para o exercício.

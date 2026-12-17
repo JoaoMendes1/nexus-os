@@ -370,7 +370,7 @@ func (s *Servico) exerciciosDoTreino(ctx context.Context, uid pgtype.UUID, trein
 	for _, l := range anteriores {
 		u := ultima[l.ExerciseID]
 		if u == nil {
-			u = &UltimaVez{Data: l.StartedAt.Time}
+			u = &UltimaVez{Data: l.StartedAt.Time, Importado: l.Imported, Notas: texto(l.NotasExercicio)}
 			ultima[l.ExerciseID] = u
 		}
 		u.Series = append(u.Series, SerieAnterior{Numero: l.SetNumber, CargaKg: decimal(l.LoadKg), Reps: inteiro(l.Reps), RIR: inteiro(l.Rir)})

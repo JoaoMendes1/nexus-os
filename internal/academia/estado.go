@@ -76,7 +76,7 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 	for _, l := range anteriores {
 		u := ultimaPorExercicio[l.ExerciseID]
 		if u == nil {
-			u = &UltimaVez{Data: l.StartedAt.Time}
+			u = &UltimaVez{Data: l.StartedAt.Time, Importado: l.Imported, Notas: texto(l.NotasExercicio)}
 			ultimaPorExercicio[l.ExerciseID] = u
 		}
 		u.Series = append(u.Series, SerieAnterior{

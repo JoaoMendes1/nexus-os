@@ -44,3 +44,22 @@
   ou só da montagem?
 - **Conferência:** `grep -rn "window.location.hash" client/src` não acha nada; o hash vem de
   `useLocation()`.
+
+## Claude afirma que um dado não existe quando só não o vê
+
+- **Resolvida em 17/12/2026**, com a ferramenta `historico`, a `agenda` e o
+  `tudo_registrado` no `treino_do_dia` (issue #28).
+- **Incidente (16/12/2026):** no app do Claude, no meio do treino, o Claude disse que o
+  histórico só tinha 14 e 15/12, que o cardio de domingo não estava lá e ofereceu lançar de
+  novo os treinos antigos. A Agenda do app mostrava tudo.
+- **Causa:** o `treino_do_dia` trazia `semana` (só desde segunda) e nenhuma ferramenta lia dias
+  anteriores ou o cardio. "Última vez" nula (exercício nunca feito) e carga nula (registro
+  ambíguo, explicado nas notas, que não vinham) pareciam dado perdido.
+- **O que torna isso silencioso:** nenhum erro: a ferramenta responde certo, só que pouco, e o
+  modelo preenche a lacuna com uma conclusão segura demais. Os testes conferem o que vem, não
+  o que falta.
+- **Pergunta obrigatória:** ao criar ou mudar uma ferramenta do MCP, o Claude consegue saber
+  pelo retorno o que ficou de fora (período, limite, campo nulo) e qual ferramenta consultar
+  para ver o resto?
+- **Conferência:** `go test -p 1 ./internal/servidormcp/ -run Historico` com
+  `TEST_DATABASE_URL` definida.
