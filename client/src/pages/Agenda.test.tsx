@@ -71,6 +71,7 @@ it('tocar num dia feito mostra o resumo do treino', async () => {
   fireEvent.click(await screen.findByRole('gridcell', { name: /14 de dezembro/ }))
   expect(screen.getByText('Supino de teste')).toBeInTheDocument()
   expect(screen.getByText('2 exercícios · 8 séries · 62 min')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Editar Push A' })).toHaveAttribute('href', '/treino/editar/9')
 })
 
 it('dia que faltou leva a registrar o treino daquele dia', async () => {

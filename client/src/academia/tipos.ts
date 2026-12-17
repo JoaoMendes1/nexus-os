@@ -100,7 +100,8 @@ export type Progressao = {
 }
 
 // Treino contado depois de feito (POST /treinos-feitos).
-export type SerieFeita = { carga_kg: number | null; reps: number | null }
+// rir só vai quando já existia (edição): a tela não pede, mas também não apaga.
+export type SerieFeita = { carga_kg: number | null; reps: number | null; rir?: number | null }
 export type PedidoTreinoFeito = {
   treino_id: number | null
   data: string
@@ -113,3 +114,15 @@ export type TreinoFeito = {
   series: number
   concluido: { creditos: Credito[]; recordes: Recorde[] }
 }
+
+// Treino concluído aberto para editar (GET /treinos-feitos/{id}).
+export type TreinoParaEditar = {
+  sessao_id: number
+  data: string
+  treino_id: number | null
+  treino: string | null
+  importado: boolean
+  notas: string | null
+  exercicios: { exercicio: Exercicio; notas: string | null; series: SerieAnterior[] }[]
+}
+export type TreinoEditado = { sessao_id: number; data: string; series: number }
