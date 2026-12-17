@@ -123,7 +123,7 @@ it('registra cardio num dia que faltou', async () => {
 it('registra atividade escrita num dia com treino feito', async () => {
   abrir()
   fireEvent.click(await screen.findByRole('gridcell', { name: /14 de dezembro/ }))
-  expect(screen.getByText('Fiz mais alguma coisa nesse dia')).toBeInTheDocument()
+  expect(screen.getByText('Cardio ou outra atividade por tempo')).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Tipo de atividade'), { target: { value: 'outro' } })
   fireEvent.change(screen.getByLabelText('Duração em minutos'), { target: { value: '15' } })
   const botao = screen.getByRole('button', { name: 'Registrar atividade' })
@@ -134,6 +134,12 @@ it('registra atividade escrita num dia com treino feito', async () => {
   await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
   const post = chamadas.find((c) => c.metodo === 'POST')!
   expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-14', tipo: 'outro', minutos: 15, notas: 'Abdominal' })
+})
+
+it('dia com treino feito oferece exercícios avulsos', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /14 de dezembro/ }))
+  expect(screen.getByRole('link', { name: /Exercícios avulsos/ })).toHaveAttribute('href', '/treino/registrar?data=2026-12-14&avulso=1')
 })
 
 it('mostra o XP que a atividade rendeu', async () => {

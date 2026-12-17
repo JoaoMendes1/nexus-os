@@ -62,7 +62,7 @@ type entradaExercicioFeito struct {
 }
 
 type entradaTreinoFeito struct {
-	Treino     string                  `json:"treino,omitempty" jsonschema:"nome do treino do plano que foi feito (ex.: Legs A); vazio se foi treino livre"`
+	Treino     string                  `json:"treino,omitempty" jsonschema:"nome do treino do plano que foi feito (ex.: Legs A); vazio se foi treino livre ou exercícios avulsos"`
 	Data       string                  `json:"data,omitempty" jsonschema:"dia do treino, AAAA-MM-DD; vazio é hoje"`
 	Notas      string                  `json:"notas,omitempty" jsonschema:"observações do usuário sobre o treino (execução, dor, aparelho), com as palavras dele"`
 	Exercicios []entradaExercicioFeito `json:"exercicios"`
@@ -77,7 +77,7 @@ type entradaCorrigirTreino struct {
 }
 
 type entradaCardio struct {
-	Tipo    string `json:"tipo" jsonschema:"bicicleta, corrida, caminhada, natacao, eliptico, remo; apelidos como bike, esteira e spinning também valem. Qualquer outra atividade (abdominal, alongamento, futebol): o nome dela, como o usuário disse"`
+	Tipo    string `json:"tipo" jsonschema:"bicicleta, corrida, caminhada, natacao, eliptico, remo; apelidos como bike, esteira e spinning também valem. Outra atividade medida em tempo (alongamento, futebol, yoga): o nome dela, como o usuário disse"`
 	Minutos int    `json:"minutos" jsonschema:"duração em minutos (1h = 60)"`
 	Dia     string `json:"dia,omitempty" jsonschema:"o dia como o usuário disse: AAAA-MM-DD, hoje, ontem, anteontem ou o nome do dia da semana (domingo = o mais recente, hoje incluído); vazio é hoje"`
 	Notas   string `json:"notas,omitempty" jsonschema:"detalhes que o usuário disse (distância, intensidade), com as palavras dele"`
@@ -256,7 +256,10 @@ func (s *Servidor) registrarFerramentas() {
 			"O treino entra já concluído, com recordes e XP no dia informado. Grave só o que o usuário disse: série sem carga "+
 			"anotada vai sem carga_kg; série sem carga e sem repetições não entra, e você avisa. \"O mesmo\" repete o esquema "+
 			"do exercício anterior só se isso ficar claro; na dúvida, pergunte. Antes de chamar, mostre ao usuário a lista "+
-			"série por série que vai gravar e peça confirmação. Não serve para o treino em andamento: aí use registrar_serie.",
+			"série por série que vai gravar e peça confirmação. Não serve para o treino em andamento: aí use registrar_serie. Também serve para exercícios avulsos feitos "+
+			"fora do treino do dia (\"fiz 3x20 de abdominal de manhã\"): sem treino, com os exercícios e a data; o treino "+
+			"que já existe naquele dia não muda. Exercício de força (abdominal, flexão) vai aqui, com séries e repetições; "+
+			"registrar_cardio é só para atividade medida em tempo.",
 		func(ctx context.Context, c chamador, in entradaTreinoFeito) (string, error) {
 			p := academia.TreinoFeitoPedido{Data: in.Data}
 			if in.Notas != "" {
@@ -314,8 +317,9 @@ func (s *Servidor) registrarFerramentas() {
 		})
 
 	ferramenta(s, "registrar_cardio", EscopoRegistrar,
-		"Registra uma atividade fora do treino do plano que o usuário fez: cardio (\"domingo fiz 1h de bicicleta\") "+
-			"ou qualquer outra coisa (\"fiz 15 min de abdominal de manhã\"), com tipo, minutos e dia. Pode ser num dia "+
+		"Registra uma atividade medida em tempo, fora do treino do plano: cardio (\"domingo fiz 1h de bicicleta\") "+
+			"ou outra (\"40 min de futebol\"), com tipo, minutos e dia. Exercício de força com séries e repetições "+
+			"(abdominal, flexão) não vai aqui: use registrar_treino_feito sem treino. Pode ser num dia "+
 			"que já tem treino: a atividade entra junto. Num dia sem musculação, a agenda mostra atividade (descanso "+
 			"ativo), não falta. A primeira atividade de cada dia rende um XP pequeno (volta em \"creditos\"); não muda a recomendação de musculação. Passe o dia como o usuário disse (\"domingo\", \"ontem\") e confirme com ele a data que "+
 			"voltar. Não invente duração: sem ela, pergunte.",

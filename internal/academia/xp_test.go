@@ -3,6 +3,8 @@ package academia
 import (
 	"context"
 	"testing"
+
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 func TestConcluirRendeXPEUmPorDia(t *testing.T) {
@@ -36,10 +38,16 @@ func TestConcluirRendeXPEUmPorDia(t *testing.T) {
 		t.Fatalf("primeiro treino: %+v", e.Concluido)
 	}
 
-	// Segundo treino no mesmo dia, com recorde: registra o recorde, mas não rende XP.
+	// Segundo treino no mesmo dia, com recorde: registra o recorde, mas não rende o XP de
+	// treino; conta só como a atividade extra do dia (+20, #39).
 	e = treinar([]pedidoSerie{{CargaKg: f(62.5), Reps: n(8)}})
-	if soma(e) != 0 || len(e.Concluido.Recordes) != 1 || e.Concluido.Recordes[0].Exercicio != "Supino de teste" {
+	if !temMotivo(e.Concluido.Creditos, xp.MotivoAtividade) || temMotivo(e.Concluido.Creditos, xp.MotivoTreinoConcluido) || len(e.Concluido.Recordes) != 1 || e.Concluido.Recordes[0].Exercicio != "Supino de teste" {
 		t.Fatalf("segundo treino do dia: %+v", e.Concluido)
+	}
+
+	// Terceiro no mesmo dia: a atividade extra já foi.
+	if e = treinar([]pedidoSerie{{CargaKg: f(40), Reps: n(8)}}); temMotivo(e.Concluido.Creditos, xp.MotivoAtividade) {
+		t.Fatalf("terceiro treino do dia: %+v", e.Concluido)
 	}
 
 	// Muda o primeiro crédito para ontem: o próximo treino volta a render, com o recorde.
@@ -54,7 +62,7 @@ func TestConcluirRendeXPEUmPorDia(t *testing.T) {
 
 	var total int64
 	a.pool.QueryRow(context.Background(), "SELECT sum(amount) FROM xp_ledger WHERE attribute = 'forca'").Scan(&total)
-	if total != 270 {
+	if total != 290 {
 		t.Fatalf("extrato: %d", total)
 	}
 }

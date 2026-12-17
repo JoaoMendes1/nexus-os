@@ -41,6 +41,7 @@
 | 15/12/2026 | Gráfico do Progresso em SVG próprio, sem biblioteca | Uma linha por exercício não justifica 50–100 KB de biblioteca no PWA | Dica, eixos e teclado escritos e mantidos aqui; se vierem gráficos variados, reavaliar |
 | 15/12/2026 | Documentação e fluxo herdados do `modelo-projeto` | Projeto retomado sem registro exige reler o código para lembrar o que foi decidido | Documentos para manter desde o primeiro dia |
 | 17/12/2026 | Atividade fora do plano: qualquer coisa escrita ("abdominal") vira tipo `outro` com a descrição; a primeira atividade de cada dia rende +20 XP (Força), também em dia com treino | Pedido do João (#39): abdominal de manhã num dia de Pull B não tinha onde entrar, e "Outro cardio" não dizia o quê. XP pequeno e um por dia, para premiar o hábito e não o volume | Duas atividades no mesmo dia rendem o mesmo que uma; apagar a atividade não tira o XP (o crédito fica, como nos treinos) |
+| 17/12/2026 | Exercício de força fora do treino (abdominal) se registra com séries e reps como "exercícios avulsos": treino sem plano no mesmo dia, pela Agenda (`/treino/registrar?avulso=1`) ou MCP `registrar_treino_feito` sem treino. O tempo fica só para cardio e atividades por tempo | João: "abdominal não é por tempo e sim por série e repetições" (#39). Reaproveita o registro de treino feito, com recordes e "última vez" | Na agenda, o dia continua com o treino do plano; o avulso aparece junto ("Pull B +1"). O 2º treino do dia rende a atividade extra (+20), não o XP de treino |
 
 ## Decisões pendentes
 

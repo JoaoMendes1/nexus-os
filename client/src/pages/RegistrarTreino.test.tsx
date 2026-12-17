@@ -13,6 +13,7 @@ const modelo: ItemDoDia[] = [
   { exercicio: agachamento, alvo: { ...alvo, series: 4 }, ultima_vez: { data: '2026-12-08', series: [{ numero: 1, carga_kg: 60, reps: 10, rir: null }] }, progressao: null },
   { exercicio: legPress, alvo, ultima_vez: null, progressao: null },
 ]
+const abdominal = { ...base, id: 9, nome: 'Abdominal de teste', grupo: 'Abdômen', unidade_carga: 'peso_corporal' as const, por_lado: false }
 const treino = { id: 3, nome: 'Legs A', plano: 'Plano de teste' }
 const estado: Estado = { sessao: null, proximo: treino, recomendacao: null, semana: [], treinos: [treino] }
 
@@ -23,6 +24,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     let corpo: unknown = estado
     if (url.startsWith('/api/academia/treinos-feitos/modelo')) corpo = { exercicios: modelo }
+    if (url === '/api/academia/exercicios') corpo = { exercicios: [abdominal] }
     if (url === '/api/academia/treinos-feitos') {
       enviado = JSON.parse(String(init?.body))
       corpo = { sessao_id: 1, data: '2026-12-16', series: 7, concluido: { creditos: [{ atributo: 'forca', xp: 120, motivo: 'treino' }], recordes: [] } }
@@ -133,4 +135,25 @@ it('edita um treino já registrado: vem preenchido, guarda o RIR que já existia
     { carga_kg: 180, reps: 12, rir: 2 },
     { carga_kg: 180, reps: 10 },
   ])
+})
+
+// #39: abdominal feito de manhã num dia que já tem treino. Sem treino do plano, só o que foi escolhido.
+it('exercícios avulsos: sem treino do plano, escolhendo do catálogo', async () => {
+  render(
+    <MemoryRouter initialEntries={['/treino/registrar?data=2026-12-10&avulso=1']}>
+      <RegistrarTreino />
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole('heading', { name: 'Exercícios avulsos' })).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: /Abdominal de teste/ }))
+  expect(screen.queryByRole('button', { name: 'Legs A' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Agachamento de teste')).not.toBeInTheDocument()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Séries' }), { target: { value: '3' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Repetições' }), { target: { value: '20' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar exercícios' }))
+  expect(await screen.findByText('7 séries registradas')).toBeInTheDocument()
+  const pedido = enviado as { treino_id: number | null; data: string; exercicios: { exercicio_id: number; series: { carga_kg: number | null; reps: number }[] }[] }
+  expect(pedido.treino_id).toBeNull()
+  expect(pedido.data).toBe('2026-12-10')
+  expect(pedido.exercicios).toEqual([{ exercicio_id: 9, series: Array(3).fill({ carga_kg: null, reps: 20 }) }])
 })

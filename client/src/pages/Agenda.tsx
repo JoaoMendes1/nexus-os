@@ -1,4 +1,4 @@
-import { Activity, Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Pencil, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Activity, Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Pencil, Plus, Trash2, X, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { lerDia } from '../academia/formato'
@@ -46,10 +46,17 @@ const ESTILO: Record<EstadoDoDia, { celula: string; texto: string; Icone: Lucide
   vazio: { celula: 'border-transparent bg-transparent', texto: 'text-text-muted', Icone: null, nome: '' },
 }
 
+// Treino sem plano num dia que também tem treino do plano é exercício avulso (abdominal de
+// manhã no dia do Pull B); sozinho, é treino livre.
+function nomeDoTreino(t: DiaDaAgenda['treinos'][number], d: DiaDaAgenda): string {
+  if (t.treino) return t.treino
+  return d.treinos.some((o) => o.treino) ? 'Avulsos' : 'Treino livre'
+}
+
 // O que a célula escreve: o treino feito ou previsto, ou o nome do estado.
 function rotuloDoDia(d: DiaDaAgenda): string {
   if (d.estado === 'feito') {
-    const nomes = d.treinos.map((t) => t.treino ?? 'Livre')
+    const nomes = d.treinos.map((t) => nomeDoTreino(t, d))
     return nomes.length > 1 ? `${nomes[0]} +${nomes.length - 1}` : nomes[0]
   }
   if (d.estado === 'atividade') {
@@ -306,7 +313,7 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
       {dia.treinos.map((t) => (
         <div key={t.id} className="mt-4 rounded-xl border border-border bg-surface-2 p-3">
           <div className="flex items-start justify-between gap-2">
-            <p className="font-semibold">{t.treino ?? 'Treino livre'}</p>
+            <p className="font-semibold">{t.treino ?? (dia.treinos.some((o) => o.treino) ? 'Exercícios avulsos' : 'Treino livre')}</p>
             <Link
               to={`/treino/editar/${t.id}`}
               className="flex shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-sm font-semibold"
@@ -361,6 +368,14 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
         <Link to={`/treino/registrar?data=${dia.data}`} className={`${botaoSecundario} mt-4`}>
           <NotebookPen aria-hidden="true" className="size-4" />
           Treinei nesse dia: registrar
+        </Link>
+      )}
+      {passouOuHoje && (
+        // Exercício de força fora do treino (abdominal, flexão): séries e repetições, sem mexer
+        // no treino do dia. O que é medido em tempo vai no formulário de atividade, abaixo.
+        <Link to={`/treino/registrar?data=${dia.data}&avulso=1`} className={`${botaoSecundario} ${dia.estado === 'faltou' || dia.estado === 'atividade' ? 'mt-2' : 'mt-4'}`}>
+          <Plus aria-hidden="true" className="size-4" />
+          Exercícios avulsos (ex.: abdominal)
         </Link>
       )}
       {dia.estado === 'vazio' && !dia.previsto && (
@@ -522,9 +537,8 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
     }
   }
 
-  // Num dia com treino feito, o título deixa claro que a atividade entra junto, sem mexer no treino.
-  const titulo =
-    dia.cardio.length > 0 ? 'Registrar mais uma atividade' : dia.estado === 'feito' ? 'Fiz mais alguma coisa nesse dia' : 'Fiz outra atividade nesse dia'
+  // Aqui é o que se mede em tempo; exercício com séries vai em "Exercícios avulsos".
+  const titulo = dia.cardio.length > 0 ? 'Registrar mais uma atividade' : 'Cardio ou outra atividade por tempo'
 
   return (
     <form onSubmit={(ev) => void registrar(ev)} className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
@@ -565,7 +579,7 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
           <input
             id="descricao-atividade"
             className={`${campo} w-full`}
-            placeholder="O que você fez? Ex.: abdominal, alongamento"
+            placeholder="O que você fez? Ex.: alongamento, futebol"
             maxLength={200}
             autoFocus
             value={descricao}
