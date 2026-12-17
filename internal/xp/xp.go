@@ -167,7 +167,7 @@ func (m *Motor) Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo
 		return nil, err
 	}
 
-	var creditos []Credito
+	var creditos, extra []Credito
 	switch tipo {
 	case TreinoConcluido:
 		var p TreinoConcluidoPayload
@@ -178,6 +178,17 @@ func (m *Motor) Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo
 		if err != nil {
 			return nil, err
 		}
+		if creditos == nil && p.Series > 0 {
+			// Segundo treino do dia (ex.: abdominal avulso no dia do Pull B): não rende de novo
+			// o treino, mas conta como a atividade extra do dia, se ainda não houve uma (#39).
+			inicio, _ := m.dia(quando)
+			// Emitir já credita no evento da atividade; aqui só volta para a resposta.
+			extra, err = m.Emitir(ctx, q, uid, AtividadeRegistrada, "dia:"+inicio.Format(time.DateOnly), quando,
+				map[string]any{"sessao_id": p.SessaoID})
+			if err != nil {
+				return nil, err
+			}
+		}
 	case AtividadeRegistrada:
 		if a := m.regras.Atividade; a.XP > 0 {
 			creditos = []Credito{{Atributo: a.Atributo, XP: a.XP, Motivo: MotivoAtividade}}
@@ -186,6 +197,7 @@ func (m *Motor) Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo
 	if err := creditar(ctx, q, uid, evento, creditos); err != nil {
 		return nil, err
 	}
+	creditos = append(creditos, extra...)
 	if tipo == TreinoConcluido {
 		// O treino pode ter fechado a meta ou uma missão da semana dele.
 		daSemana, err := m.AvaliarSemana(ctx, q, uid, quando)

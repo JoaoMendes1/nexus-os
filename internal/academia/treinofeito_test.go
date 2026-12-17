@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 func TestHoraDoTreino(t *testing.T) {
@@ -71,9 +73,28 @@ func TestRegistrarTreinoFeito(t *testing.T) {
 		t.Fatalf("horário: %v %v", inicio, fim)
 	}
 	var quando time.Time
-	a.pool.QueryRow(ctx, "SELECT occurred_at FROM events").Scan(&quando)
+	a.pool.QueryRow(ctx, "SELECT occurred_at FROM events ORDER BY id LIMIT 1").Scan(&quando)
 	if !quando.Equal(inicio) {
 		t.Fatalf("evento em %v, treino em %v", quando, inicio)
+	}
+
+	// Exercícios avulsos no mesmo dia (abdominal de manhã, #39): sem treino do plano, o treino
+	// de ontem fica como está, e rendem o XP de atividade extra, uma vez só.
+	abdominal := a.exercicio(uid, pedidoExercicio{Nome: "Abdominal de teste", UnidadeCarga: "peso_corporal"})
+	avulso := TreinoFeitoPedido{Data: ontem, Exercicios: []ExercicioFeitoPedido{{ExercicioID: abdominal, Series: []SerieFeitaPedido{{Reps: n(20)}, {Reps: n(20)}}}}}
+	var extra TreinoFeito
+	if st := a.pedir(uid, "POST", "/treinos-feitos", avulso, &extra); st != 201 {
+		t.Fatalf("avulso: %d", st)
+	}
+	if len(extra.Concluido.Creditos) != 1 || extra.Concluido.Creditos[0].Motivo != xp.MotivoAtividade {
+		t.Fatalf("XP do avulso: %+v", extra.Concluido.Creditos)
+	}
+	extra = TreinoFeito{}
+	if st := a.pedir(uid, "POST", "/treinos-feitos", avulso, &extra); st != 201 || temMotivo(extra.Concluido.Creditos, xp.MotivoAtividade) {
+		t.Fatalf("segundo avulso: %d %+v", st, extra.Concluido.Creditos)
+	}
+	if _, err := a.pool.Exec(ctx, "DELETE FROM workout_sessions WHERE plan_workout_id IS NULL"); err != nil {
+		t.Fatal(err)
 	}
 
 	// Não atrapalha o treino ao vivo: hoje ainda dá para começar um e ele rende XP.
@@ -107,4 +128,13 @@ func TestRegistrarTreinoFeito(t *testing.T) {
 	if sessoes != 2 {
 		t.Fatalf("recusas gravaram algo: %d sessões", sessoes)
 	}
+}
+
+func temMotivo(creditos []xp.Credito, motivo string) bool {
+	for _, c := range creditos {
+		if c.Motivo == motivo {
+			return true
+		}
+	}
+	return false
 }
