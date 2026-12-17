@@ -10,8 +10,8 @@ import (
 	"github.com/JoaoMendes1/nexus-os/internal/academia"
 )
 
-// As ferramentas do MVP: consultar o treino do dia, o catálogo e a última vez de um
-// exercício, começar treino, registrar série, registrar um treino inteiro já feito e
+// As ferramentas do MVP: consultar o treino do dia, o histórico de um período, a agenda do
+// mês, o catálogo e a última vez de um exercício, começar treino, registrar série, registrar um treino inteiro já feito e
 // registrar cardio.
 // Concluir o treino ao vivo fica no app, onde o resumo de XP aparece.
 
@@ -19,6 +19,22 @@ type semEntrada struct{}
 
 type entradaExercicio struct {
 	Exercicio string `json:"exercicio" jsonschema:"nome do exercício como o usuário disse; maiúsculas e acentos não importam"`
+}
+
+type entradaHistorico struct {
+	De  string `json:"de,omitempty" jsonschema:"primeiro dia, incluído: AAAA-MM-DD, hoje, ontem ou nome do dia da semana; vazio é 30 dias antes do fim"`
+	Ate string `json:"ate,omitempty" jsonschema:"último dia, incluído, no mesmo formato; vazio é hoje. No máximo um ano entre os dois"`
+}
+
+type entradaAgenda struct {
+	Mes string `json:"mes,omitempty" jsonschema:"mês no formato AAAA-MM; vazio é o mês atual"`
+}
+
+// estadoComResumo é o treino do dia com a contagem de tudo o que existe, para o Claude não
+// tomar a semana atual pelo histórico inteiro.
+type estadoComResumo struct {
+	academia.Estado
+	TudoRegistrado academia.ResumoGeral `json:"tudo_registrado"`
 }
 
 type entradaComecar struct {
@@ -94,17 +110,54 @@ func (s *Servidor) registrarFerramentas() {
 			"ou, sem treino aberto, a recomendação de hoje: o treino, o motivo (mostre ao usuário) e cada exercício com "+
 			"a meta do plano, a última vez e a sugestão de carga. A recomendação olha há quanto tempo cada grupo muscular "+
 			"está parado, o treino de ontem e as prioridades do plano; o usuário pode escolher outro. "+
-			"Cargas em kg, no total; por_lado indica halter ou aparelho com carga por lado.",
+			"Cargas em kg, no total; por_lado indica halter ou aparelho com carga por lado. "+
+			"\"semana\" traz só os treinos desde a segunda-feira desta semana, não o histórico: para dias anteriores, "+
+			"cardio e o detalhe de cada treino, use historico. \"ultima_vez\" nula quer dizer que o exercício nunca teve "+
+			"série registrada (comum num treino feito pela primeira vez), não que o histórico sumiu; "+
+			"\"tudo_registrado\" conta todos os treinos e cardios que existem.",
 		func(ctx context.Context, c chamador, _ semEntrada) (string, error) {
 			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
 			if err != nil {
 				return "", err
 			}
-			return emJSON(e)
+			geral, err := s.academia.ResumoGeral(ctx, c.uid)
+			if err != nil {
+				return "", err
+			}
+			return emJSON(estadoComResumo{Estado: e, TudoRegistrado: geral})
+		})
+
+	ferramenta(s, "historico", EscopoLer,
+		"Histórico do usuário num período: cada treino concluído com exercícios, séries (carga, reps, RIR) e notas, "+
+			"o cardio e os descansos marcados. Use para \"o que eu fiz semana passada\", para conferir um dia "+
+			"específico ou antes de dizer que algo não foi registrado. Sem datas, traz os últimos 30 dias. "+
+			"Exercício com séries vazias ou carga nula aparece assim de propósito: as notas dizem o porquê (por exemplo, "+
+			"carga ambígua no registro original); conte isso ao usuário em vez de supor um número. "+
+			"\"importado\" é treino de antes do app, trazido pela importação.",
+		func(ctx context.Context, c chamador, in entradaHistorico) (string, error) {
+			h, err := s.academia.HistoricoDoPeriodo(ctx, c.uid, in.De, in.Ate, time.Now())
+			if err != nil {
+				return "", err
+			}
+			return emJSON(h)
+		})
+
+	ferramenta(s, "agenda", EscopoLer,
+		"A agenda de um mês, dia a dia, igual à tela Agenda do app: feito (treino de musculação), atividade (só cardio, "+
+			"descanso ativo), descanso, faltou, previsto (o treino que a recomendação daria naquele dia) e vazio. "+
+			"Cada dia traz os treinos (nome e exercícios) e o cardio. Sem mês, é o mês atual. Para o detalhe série "+
+			"por série, use historico.",
+		func(ctx context.Context, c chamador, in entradaAgenda) (string, error) {
+			a, err := s.academia.AgendaDoMes(ctx, c.uid, in.Mes, time.Now())
+			if err != nil {
+				return "", err
+			}
+			return emJSON(a)
 		})
 
 	ferramenta(s, "ultima_vez", EscopoLer,
-		"Histórico de um exercício: as séries do último treino em que foi feito e os recordes (maior carga por número de reps).",
+		"Histórico de um exercício: as séries do último treino em que foi feito, quantos "+
+			"treinos o tiveram e os recordes (maior carga por número de reps). ultima_vez nula = nunca registrado.",
 		func(ctx context.Context, c chamador, in entradaExercicio) (string, error) {
 			ex, err := s.academia.ExercicioPorNome(ctx, c.uid, in.Exercicio)
 			if err != nil {

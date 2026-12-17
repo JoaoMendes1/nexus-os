@@ -275,8 +275,14 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
   o Claude, não o navegador), Streamable HTTP sem estado.
 - **Mesmas regras do app:** as ferramentas chamam as funções do pacote `academia`
   (`dominio.go`), as mesmas que a API usa. Nenhuma regra de treino mora no MCP.
-- **Ferramentas:** `treino_do_dia`, `ultima_vez` e `listar_exercicios` (escopo `ler`);
-  `comecar_treino`, `registrar_serie` e `registrar_treino_feito` (escopo `registrar`).
+- **Ferramentas:** `treino_do_dia`, `historico`, `agenda`, `ultima_vez` e `listar_exercicios`
+  (escopo `ler`); `comecar_treino`, `registrar_serie`, `registrar_treino_feito` e
+  `registrar_cardio` (escopo `registrar`).
+- **Cada ferramenta vê uma parte:** `treino_do_dia` traz a semana atual (`semana`) e a contagem
+  de tudo o que existe (`tudo_registrado`); `historico` traz um período (30 dias por padrão)
+  série por série, com as notas, o cardio e os descansos marcados; `agenda` é a tela Agenda de
+  um mês. As instruções do servidor mandam o Claude consultar o período certo antes de dizer
+  que algo não foi registrado (ver `docs/PITFALLS.md`).
   `registrar_treino_feito` grava o treino inteiro contado depois, pela mesma regra da rota
   `POST /api/academia/treinos-feitos`; a descrição manda o Claude mostrar as séries e pedir
   confirmação antes, e nunca inventar carga ou reps. Concluir o treino ao vivo fica no app,

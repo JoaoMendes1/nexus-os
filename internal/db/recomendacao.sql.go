@@ -215,12 +215,12 @@ func (q *Queries) UltimaVezDeCadaTreinoDoPlano(ctx context.Context, userID pgtyp
 }
 
 const ultimaVezDosExerciciosDoTreino = `-- name: UltimaVezDosExerciciosDoTreino :many
-SELECT atual.exercise_id, ant.started_at, sl.set_number,
+SELECT atual.exercise_id, ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
        sl.load_kg AS load_kg, sl.reps, sl.rir
 FROM (SELECT DISTINCT pe.exercise_id FROM plan_exercises pe
        WHERE pe.plan_workout_id = $1 AND pe.user_id = $2) atual
 CROSS JOIN LATERAL (
-    SELECT ws.id, ws.started_at
+    SELECT ws.id, ws.started_at, ws.imported
     FROM workout_sessions ws
     JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
     WHERE ws.user_id = $2 AND ws.finished_at IS NOT NULL
@@ -241,12 +241,14 @@ type UltimaVezDosExerciciosDoTreinoParams struct {
 }
 
 type UltimaVezDosExerciciosDoTreinoRow struct {
-	ExerciseID int64
-	StartedAt  pgtype.Timestamptz
-	SetNumber  int32
-	LoadKg     pgtype.Float8
-	Reps       pgtype.Int4
-	Rir        pgtype.Int4
+	ExerciseID     int64
+	StartedAt      pgtype.Timestamptz
+	Imported       bool
+	NotasExercicio pgtype.Text
+	SetNumber      int32
+	LoadKg         pgtype.Float8
+	Reps           pgtype.Int4
+	Rir            pgtype.Int4
 }
 
 // As séries da última vez de cada exercício de um treino do plano (mesma regra da sessão).
@@ -262,6 +264,8 @@ func (q *Queries) UltimaVezDosExerciciosDoTreino(ctx context.Context, arg Ultima
 		if err := rows.Scan(
 			&i.ExerciseID,
 			&i.StartedAt,
+			&i.Imported,
+			&i.NotasExercicio,
 			&i.SetNumber,
 			&i.LoadKg,
 			&i.Reps,
