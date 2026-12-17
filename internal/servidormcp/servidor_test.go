@@ -48,7 +48,7 @@ func novoAmbiente(t *testing.T) *ambiente {
 	ac := academia.NovoServico(pool, usuarioDoTeste, motor)
 	oauth := NovoOAuth(pool, usuarioDoTeste, "https://nexus.teste")
 	r := chi.NewRouter()
-	r.Handle("/mcp", Novo(pool, ac, oauth))
+	r.Handle("/mcp", Novo(pool, ac, xp.NovoServico(pool, motor, usuarioDoTeste), oauth))
 	r.Mount("/.well-known", oauth.Descoberta())
 	r.Mount("/oauth", oauth.Fluxo())
 	srv := httptest.NewServer(r)
@@ -141,7 +141,7 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	s := a.conectar(token)
 
 	lista, err := s.ListTools(context.Background(), nil)
-	if err != nil || len(lista.Tools) != 10 {
+	if err != nil || len(lista.Tools) != 23 {
 		t.Fatalf("ferramentas: %v %+v", err, lista)
 	}
 

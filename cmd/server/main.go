@@ -76,15 +76,16 @@ func executar() error {
 	}
 
 	oauth := servidormcp.NovoOAuth(pool, auth.UsuarioDoContexto, cfg.URLPublica)
+	servicoXP := xp.NovoServico(pool, motorXP, auth.UsuarioDoContexto)
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Banco:       pool,
 			Auth:        servicoAuth,
 			Academia:    servicoAcademia,
-			XP:          xp.NovoServico(pool, motorXP, auth.UsuarioDoContexto),
+			XP:          servicoXP,
 			TokensMCP:   servidormcp.NovosTokens(pool, auth.UsuarioDoContexto),
-			MCP:         servidormcp.Novo(pool, servicoAcademia, oauth),
+			MCP:         servidormcp.Novo(pool, servicoAcademia, servicoXP, oauth),
 			OAuth:       oauth,
 			DirEstatico: cfg.StaticDir,
 		}),

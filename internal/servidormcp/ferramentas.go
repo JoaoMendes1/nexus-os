@@ -10,10 +10,10 @@ import (
 	"github.com/JoaoMendes1/nexus-os/internal/academia"
 )
 
-// As ferramentas do MVP: consultar o treino do dia, o histórico de um período, a agenda do
-// mês, o catálogo e a última vez de um exercício, começar treino, registrar série, registrar um treino inteiro já feito,
-// corrigir um treino concluído e registrar cardio.
-// Concluir o treino ao vivo fica no app, onde o resumo de XP aparece.
+// As ferramentas do registro: consultar o treino do dia, o histórico de um período, a agenda do
+// mês, o catálogo e a última vez de um exercício, começar treino, registrar série, registrar um
+// treino inteiro já feito, corrigir um treino concluído e registrar cardio. O plano, o catálogo,
+// o fim do treino, a agenda e o XP ficam em ferramentasapp.go.
 
 type semEntrada struct{}
 
@@ -113,6 +113,7 @@ func cargaTotal(total, porLado *float64) (*float64, error) {
 }
 
 func (s *Servidor) registrarFerramentas() {
+	defer s.registrarFerramentasDoApp()
 	ferramenta(s, "treino_do_dia", EscopoLer,
 		"Mostra o treino em andamento (exercícios, alvo do plano, séries feitas, última vez e sugestão de progressão) "+
 			"ou, sem treino aberto, a recomendação de hoje: o treino, o motivo (mostre ao usuário) e cada exercício com "+
