@@ -141,7 +141,7 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	s := a.conectar(token)
 
 	lista, err := s.ListTools(context.Background(), nil)
-	if err != nil || len(lista.Tools) != 6 {
+	if err != nil || len(lista.Tools) != 7 {
 		t.Fatalf("ferramentas: %v %+v", err, lista)
 	}
 
@@ -260,3 +260,23 @@ func TestTokenEscopoERevogacao(t *testing.T) {
 }
 
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
+
+func TestRegistrarCardioPelaConversa(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario()
+	token, _ := a.criarToken(uid, EscopoRegistrar)
+	s := a.conectar(token)
+
+	txt, erro := chamar(t, s, "registrar_cardio", map[string]any{"tipo": "bike", "minutos": 60, "dia": "ontem"})
+	if erro || !strings.Contains(txt, `"tipo":"bicicleta"`) || !strings.Contains(txt, `"minutos":60`) || !strings.Contains(txt, "dia_da_semana") {
+		t.Fatalf("registrar cardio: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "registrar_cardio", map[string]any{"tipo": "futebol", "minutos": 60}); !erro || !strings.Contains(txt, "tipo de cardio") {
+		t.Fatalf("tipo desconhecido: %s", txt)
+	}
+	var n int
+	a.pool.QueryRow(context.Background(), "SELECT count(*) FROM cardio_sessions WHERE kind = 'bicicleta' AND minutes = 60").Scan(&n)
+	if n != 1 {
+		t.Fatalf("cardio gravado: %d", n)
+	}
+}
