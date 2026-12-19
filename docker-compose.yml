@@ -1,5 +1,5 @@
-# Ambiente local: banco, migrate e app. No servidor, o projeto roda pelo compose do
-# repositório infra, com a mesma imagem.
+# Banco, migrate e app. O mesmo compose roda localmente e no servidor; lá, um
+# docker-compose.override.yml fora do Git acrescenta domínio e rede do proxy (docs/ARQUITETURA.md).
 #
 # Subir: docker compose up --build
 # Conferir: http://localhost:8080/health
