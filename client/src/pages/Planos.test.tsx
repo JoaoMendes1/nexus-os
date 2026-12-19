@@ -109,14 +109,15 @@ it('faixa invertida é barrada antes de ir ao servidor', async () => {
   expect(chamadas).toHaveLength(1)
 })
 
-it('remover pede confirmação', async () => {
+it('remover pede para segurar o botão', async () => {
   respostas = [{ planos: planoTeste(), grupos: ['Peito', 'Pernas'] }, { planos: planoTeste(), grupos: ['Peito', 'Pernas'] }]
   abrir()
   await screen.findByRole('heading', { name: 'Primeiro' })
   fireEvent.click(screen.getByRole('button', { name: 'Editar plano' }))
+  // Um toque rápido não apaga: só segurar (nos testes, sem animação, encher é instantâneo).
   fireEvent.click(screen.getByRole('button', { name: 'Remover Segundo' }))
   expect(chamadas).toHaveLength(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Remover do plano' }))
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Remover Segundo' }))
   await waitFor(() => expect(chamadas[1]).toEqual({ url: '/api/academia/plano-exercicios/2', metodo: 'DELETE', corpo: undefined }))
 })
 

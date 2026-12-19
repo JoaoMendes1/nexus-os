@@ -1,4 +1,5 @@
 import { KeyRound, LogOut, Monitor, Moon, Sun, type LucideIcon } from 'lucide-react'
+import { IndicadorAtivo } from '../components/movimento/IndicadorAtivo'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { ImportarDados } from '../academia/ImportarDados'
@@ -57,12 +58,13 @@ export function Ajustes() {
               role="radio"
               aria-checked={preferencia === valor}
               onClick={() => escolher(valor)}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                preferencia === valor ? 'bg-surface text-text shadow-sm' : 'text-text-muted hover:text-text'
+              className={`relative flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+                preferencia === valor ? 'text-text' : 'text-text-muted hover:text-text'
               }`}
             >
-              <Icone aria-hidden="true" className="size-4" />
-              {rotulo}
+              {preferencia === valor && <IndicadorAtivo grupo="tema" className="rounded-lg bg-surface shadow-sm" />}
+              <Icone aria-hidden="true" className="relative size-4" />
+              <span className="relative">{rotulo}</span>
             </button>
           ))}
         </div>

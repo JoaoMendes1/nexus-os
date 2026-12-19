@@ -1,3 +1,4 @@
+import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { Bot, Copy, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../api/cliente'
@@ -20,7 +21,6 @@ export function TokensMCP({ aoCarregar }: { aoCarregar?: (tokens: Token[]) => vo
   const [nome, setNome] = useState('Claude Code no PC')
   const [registrar, setRegistrar] = useState(true)
   const [novo, setNovo] = useState<string | null>(null)
-  const [revogando, setRevogando] = useState<number | null>(null)
   const [copiado, setCopiado] = useState(false)
   const [erro, setErro] = useState('')
 
@@ -56,7 +56,6 @@ export function TokensMCP({ aoCarregar }: { aoCarregar?: (tokens: Token[]) => vo
     setErro('')
     try {
       await api(`/api/mcp/tokens/${id}`, { metodo: 'DELETE' })
-      setRevogando(null)
       carregar()
     } catch (e) {
       setErro(mensagemDeErro(e))
@@ -78,20 +77,9 @@ export function TokensMCP({ aoCarregar }: { aoCarregar?: (tokens: Token[]) => vo
                   {t.usado_em ? `usado ${quando(t.usado_em)}` : 'nunca usado'}
                 </span>
               </span>
-              {revogando === t.id ? (
-                <span className="flex gap-2">
-                  <button type="button" className={botaoConta} onClick={() => setRevogando(null)}>
-                    Manter
-                  </button>
-                  <button type="button" className={`${botaoConta} border-text bg-text text-bg`} onClick={() => void revogar(t.id)}>
-                    Revogar
-                  </button>
-                </span>
-              ) : (
-                <button type="button" className={botaoConta} onClick={() => setRevogando(t.id)} aria-label={`Revogar ${t.nome}`}>
-                  <Trash2 aria-hidden="true" className="size-4" />
-                </button>
-              )}
+              <SegurarParaConfirmar rotulo={`Revogar ${t.nome}`} aoConfirmar={() => void revogar(t.id)} className={`${botaoConta} text-forca`}>
+                <Trash2 aria-hidden="true" className="size-4" />
+              </SegurarParaConfirmar>
             </li>
           ))}
         </ul>
