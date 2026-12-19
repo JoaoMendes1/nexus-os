@@ -1,4 +1,5 @@
 import { ArrowUpRight, ChartLine, ChevronLeft, ChevronRight, Trophy } from 'lucide-react'
+import { IndicadorAtivo } from '../components/movimento/IndicadorAtivo'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { cargaNaMao, dataRelativa, descreverSerie, formatarNumero, formatarReps, ondeVaiACarga, resumirSerie } from '../academia/formato'
@@ -84,11 +85,12 @@ export function Progresso() {
                 type="button"
                 aria-pressed={g === grupo}
                 onClick={() => setGrupo(g)}
-                className={`rounded-full border px-3 py-1.5 text-sm ${
-                  g === grupo ? 'border-xp bg-xp font-semibold text-bg' : 'border-border bg-surface-2'
+                className={`relative rounded-full border px-3 py-1.5 text-sm ${
+                  g === grupo ? 'border-xp font-semibold text-bg' : 'border-border bg-surface-2'
                 }`}
               >
-                {g}
+                {g === grupo && <IndicadorAtivo grupo="grupo-muscular" className="-m-px rounded-full bg-xp" />}
+                <span className="relative">{g}</span>
               </button>
             ))}
           </div>

@@ -53,7 +53,8 @@ Conferido por teste (`client/src/tema/contraste.test.ts`), direto no CSS:
 - **Tema:** segue o sistema por padrão (`prefers-color-scheme`) e pode ser fixado em
   Ajustes. A escolha fica no `localStorage` (`tema`), e um script no `index.html` aplica o
   tema antes de a página aparecer, para não piscar.
-- **Animação** só em `opacity` e `transform`, desligada com `prefers-reduced-motion`.
+- **Animação** só em `opacity` e `transform` (mais um blur curto na entrada), desligada com
+  `prefers-reduced-motion`. Regras em "Movimento", abaixo.
 
 ## Tipografia
 
@@ -66,6 +67,12 @@ Conferido por teste (`client/src/tema/contraste.test.ts`), direto no CSS:
 As fontes são servidas pelo próprio app (pacotes `@fontsource`, em `client/src/fontes.css`),
 sem pedido a terceiros. Números usam a classe `numero` (mono com `tabular-nums`).
 
+## Raio
+
+Em escala, e o elemento de dentro sempre com raio menor que o de fora: botão e campo 12 px
+(`rounded-xl`), cartão 20 px (`rounded-2xl`, redefinido no `@theme`), painel 28 px
+(`rounded-3xl`), etiqueta redonda `rounded-full`.
+
 ## Telas grandes
 
 | Largura | Navegação | Conteúdo |
@@ -73,3 +80,32 @@ sem pedido a terceiros. Números usam a classe `numero` (mono com `tabular-nums`
 | Até 640 px (celular) | Barra inferior | Uma coluna |
 | 640 a 1024 px (tablet) | Trilho lateral com ícones | Uma ou duas colunas |
 | Acima de 1024 px (notebook, PC) | Menu lateral com nomes | Duas ou três colunas |
+
+## Movimento
+
+Peças em `client/src/components/movimento/` e classes em `client/src/index.css`.
+
+| Peça | Onde | Como |
+|---|---|---|
+| Molas (`molas.ts`) | Tudo que usa `motion` | `padrao` 400/32, `deslize` 500/38 (abas), `elastica` 500/15 (ícone que liga). Em CSS, `--mola` (`linear()`) |
+| Toque físico | Todo `button` e `a` | Afunda para 97% no toque, volta com mola. Só CSS: responde antes do JavaScript |
+| Botão 3D (`.botao-3d`) | Botão principal (`botao` em `classes.ts`) | Base sólida `--color-xp-base`; apertou, desce 4 px e a base some. No mouse, brilho dourado, nunca sombra preta |
+| `IndicadorAtivo` | Menu lateral e inferior, tema, meta semanal, plano, treino do plano, grupo muscular | Fundo do item ativo com `layoutId`: desliza, nunca teleporta |
+| `NumeroAnimado` | Nível, XP, "+N XP" do treino | Conta do valor anterior (0 na primeira vez) com curva out expo |
+| `BotaoAcao` + `useAcao` | Salvar série, salvar treino | Faixa correndo enquanto envia, verde com check desenhado quando salva, tremida no erro. Nome acessível fixo. Sem porcentagem (um POST não informa progresso) e sem encolher (o alvo do dedo não muda de lugar) |
+| `SegurarParaConfirmar` | Apagar série, remover do plano, apagar atividade, revogar token | Segurar 1,2 s (dedo, mouse, Espaço ou Enter). Toque rápido mostra o balão "Segure para confirmar" |
+| `Esqueleto` | Início e Treino carregando | Forma do conteúdo com brilho diagonal; leitor de tela ouve "Carregando…" |
+| `.cascata`, `.entrar-pagina`, `.entrar-linha` | Blocos do Início e do Treino, troca de tela, série nova | Sobe 12 px e sai do borrado; na cascata, 50 ms entre blocos |
+| `.cartao-luz` + `seguirCursor` | Atalhos do Início | Só com mouse: sobe 4 px, sombra dourada difusa, borda acende onde o cursor está |
+| Painel (`SeletorExercicio`) | Adicionar ou trocar exercício | Fundo escurece e desfoca; painel sobe com mola e desce ao fechar (`AnimatePresence` em quem abre) |
+| `<details>` | Ajustes | Altura animada onde o navegador permite (`interpolate-size`), seta gira 180° |
+| `[role='alert']` | Todo aviso de erro | Chega deslizando e treme uma vez |
+
+Regras:
+
+- **Mola, não duração fixa,** em tudo que se move por causa do usuário.
+- **Animação nunca segura o clique:** o botão aceita outro toque enquanto mostra "salvo".
+- **Celular:** sem efeito de mouse (luz na borda, subir no hover). Toque, cascata e esqueleto ficam.
+- **Reduzir movimento:** `MotionConfig reducedMotion="user"` no `App.tsx` e a regra no fim do
+  `index.css` desligam deslocamento, escala e contagem.
+- **Teste:** `MotionGlobalConfig.skipAnimations` no `src/test/setup.ts`; segurar é instantâneo.

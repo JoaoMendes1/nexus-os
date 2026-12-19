@@ -103,7 +103,7 @@ it('dia só com cardio aparece como atividade, e dá para apagar', async () => {
   expect(screen.getByText('1 h')).toBeInTheDocument()
   // Atividade não é falta, mas ainda dá para registrar o treino do dia.
   expect(screen.getByRole('link', { name: /registrar/ })).toHaveAttribute('href', '/treino/registrar?data=2026-12-13')
-  fireEvent.click(screen.getByRole('button', { name: 'Apagar Bicicleta de 1 h' }))
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Apagar Bicicleta de 1 h' }))
   await waitFor(() => expect(chamadas.some((c) => c.metodo === 'DELETE' && c.url === '/api/academia/cardio/5')).toBe(true))
 })
 

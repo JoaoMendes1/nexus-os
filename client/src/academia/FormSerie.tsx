@@ -1,5 +1,10 @@
 import { Check, Minus, Plus, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { motion } from 'motion/react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { BotaoAcao } from '../components/movimento/BotaoAcao'
+import { useAcao } from '../components/movimento/useAcao'
+import { mola } from '../components/movimento/molas'
+import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { botao, botaoPasso, botaoSecundario, campo } from '../components/ui/classes'
 import { ehHalter, formatarNumero, lerNumero } from './formato'
 import type { Sugestao } from './sugestao'
@@ -16,6 +21,7 @@ export function FormSerie({
   corrigindo,
   podeApagar,
   ocupado,
+  acabouDeSalvar = false,
   aoEnviar,
   aoApagar,
   aoCancelar,
@@ -26,6 +32,7 @@ export function FormSerie({
   corrigindo?: Serie
   podeApagar?: boolean
   ocupado: boolean
+  acabouDeSalvar?: boolean
   aoEnviar: (v: ValoresSerie) => Promise<boolean>
   aoApagar?: () => void
   aoCancelar?: () => void
@@ -40,6 +47,11 @@ export function FormSerie({
   const [erro, setErro] = useState('')
   // "Repetições em reserva" é para quem quer: fica fechado até alguém pedir.
   const [detalhes, setDetalhes] = useState(corrigindo?.rir != null)
+  const acao = useAcao()
+  const { mostrarOk } = acao
+  useEffect(() => {
+    if (acabouDeSalvar) mostrarOk()
+  }, [acabouDeSalvar, mostrarOk])
 
   const passo = exercicio.incremento_kg ?? (exercicio.por_lado ? 1.25 : 2.5)
   const unidadeReps = exercicio.unidade_reps === 'segundos' ? 'Segundos' : 'Repetições'
@@ -57,11 +69,20 @@ export function FormSerie({
     e.preventDefault()
     const c = lerNumero(carga)
     const r = lerNumero(reps)
-    if (carga.trim() && c === null) return setErro('A carga precisa ser um número, como 37,5.')
-    if (reps.trim() && (r === null || !Number.isInteger(r))) return setErro('As repetições precisam ser um número inteiro.')
-    if (c === null && r === null) return setErro('Informe a carga ou as repetições.')
+    const invalido =
+      carga.trim() && c === null
+        ? 'A carga precisa ser um número, como 37,5.'
+        : reps.trim() && (r === null || !Number.isInteger(r))
+          ? 'As repetições precisam ser um número inteiro.'
+          : c === null && r === null
+            ? 'Informe a carga ou as repetições.'
+            : ''
+    if (invalido) {
+      acao.falhar()
+      return setErro(invalido)
+    }
     setErro('')
-    const ok = await aoEnviar({ carga_kg: c === null ? null : Math.round(c * divisor * 100) / 100, reps: r, rir })
+    const ok = await acao.rodar(() => aoEnviar({ carga_kg: c === null ? null : Math.round(c * divisor * 100) / 100, reps: r, rir }))
     if (ok && !corrigindo) setRir(null)
   }
 
@@ -108,7 +129,7 @@ export function FormSerie({
         </button>
       )}
       {detalhes && (
-      <fieldset>
+      <motion.fieldset initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={mola.padrao}>
         <legend className="mb-1 text-sm font-medium">Quantas repetições ainda sobravam? (opcional)</legend>
         <div className="flex gap-2">
           {OPCOES_RIR.map((v) => (
@@ -125,7 +146,7 @@ export function FormSerie({
             </button>
           ))}
         </div>
-      </fieldset>
+      </motion.fieldset>
       )}
 
       <div className="flex gap-2">
@@ -134,16 +155,24 @@ export function FormSerie({
             Cancelar
           </button>
         )}
-        <button type="submit" className={`${botao} flex-1`} disabled={ocupado}>
-          <Check aria-hidden="true" className="size-5" />
-          {corrigindo ? 'Salvar' : `Salvar série ${numero}`}
-        </button>
+        <BotaoAcao
+          className={`${botao} flex-1`}
+          disabled={ocupado}
+          estado={acao.estado}
+          textoOk={corrigindo ? 'Corrigida' : `Série ${numero - 1} salva`}
+          icone={<Check aria-hidden="true" className="size-5" />}
+          rotulo={corrigindo ? 'Salvar' : `Salvar série ${numero}`}
+        />
       </div>
-      {corrigindo && podeApagar && (
-        <button type="button" className="flex items-center justify-center gap-2 py-1 text-sm font-semibold text-forca" onClick={aoApagar}>
+      {corrigindo && podeApagar && aoApagar && (
+        <SegurarParaConfirmar
+          rotulo="Apagar esta série"
+          aoConfirmar={aoApagar}
+          className="rounded-xl border border-[color-mix(in_srgb,var(--color-forca)_35%,transparent)] py-2.5 text-sm font-semibold text-forca"
+        >
           <Trash2 aria-hidden="true" className="size-4" />
-          Apagar esta série
-        </button>
+          Segure para apagar a série
+        </SegurarParaConfirmar>
       )}
       {erro && (
         <p role="alert" className="text-sm">

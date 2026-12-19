@@ -1,3 +1,4 @@
+import { IndicadorAtivo } from '../components/movimento/IndicadorAtivo'
 import { useEffect, useState } from 'react'
 import { api } from '../api/cliente'
 import { mensagemDeErro } from '../auth/passkey'
@@ -48,11 +49,12 @@ export function MetaSemanal() {
             aria-label={`${d} ${d === 1 ? 'dia' : 'dias'}`}
             disabled={ocupado || meta === null}
             onClick={() => void escolher(d)}
-            className={`numero rounded-lg py-2 text-sm font-semibold transition-colors ${
-              meta === d ? 'bg-surface text-text shadow-sm' : 'text-text-muted hover:text-text'
+            className={`numero relative rounded-lg py-2 text-sm font-semibold ${
+              meta === d ? 'text-text' : 'text-text-muted hover:text-text'
             }`}
           >
-            {d}
+            {meta === d && <IndicadorAtivo grupo="meta-semanal" className="rounded-lg bg-surface shadow-sm" />}
+            <span className="relative">{d}</span>
           </button>
         ))}
       </div>

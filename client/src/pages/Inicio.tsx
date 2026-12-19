@@ -7,6 +7,9 @@ import { TreinoDoDia } from '../academia/TreinoDoDia'
 import type { Estado } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { SessaoContext } from '../auth/sessao'
+import { Esqueleto } from '../components/movimento/Esqueleto'
+import { NumeroAnimado } from '../components/movimento/NumeroAnimado'
+import { seguirCursor } from '../components/movimento/seguirCursor'
 import { Cartao } from '../components/ui/Cartao'
 import { useAppClaudeConectado } from '../mcp/conexaoClaude'
 import { LinkClaude } from '../mcp/LinkClaude'
@@ -48,7 +51,7 @@ export function Inicio() {
   )
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="cascata flex flex-col gap-4">
       <h1 className="sr-only">Início</h1>
       <Personagem xp={xp} semana={estado?.semana.length ?? null} />
       {erro && (
@@ -57,16 +60,20 @@ export function Inicio() {
         </p>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex flex-col gap-4">
-          {estado ? <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void comecar(id)} /> : <Cartao>Carregando…</Cartao>}
+        <div className="cascata flex flex-col gap-4">
+          {estado ? (
+            <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void comecar(id)} />
+          ) : (
+            !erro && <Esqueleto linhas={5} />
+          )}
           {xp && <CartaoSemana semana={xp.semana} liga={xp.liga} />}
         </div>
-        <div className="flex flex-col gap-4">
+        <div className="cascata flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-3">
             <Atalho para="/progresso" Icone={TrendingUp} titulo="Meu progresso" texto="Recordes e evolução" />
             <Atalho para="/planos" Icone={ClipboardList} titulo="Meu plano" texto="Treinos e prioridades" />
             <Atalho para="/treino/registrar" Icone={NotebookPen} titulo="Registrar treino feito" texto="Tudo de uma vez" />
-            <LinkClaude conectado={claudeConectado} className={classeAtalho}>
+            <LinkClaude conectado={claudeConectado} className={classeAtalho} onPointerMove={seguirCursor}>
               <ConteudoAtalho Icone={Sparkles} titulo="Falar com o Claude" texto="Registrar por conversa" />
             </LinkClaude>
           </div>
@@ -125,7 +132,7 @@ function Personagem({ xp, semana }: { xp: ResumoXP | null; semana: number | null
                 <BarraXP nivel={xp.geral} rotulo="XP para o próximo nível" />
               </span>
               <span className="text-sm whitespace-nowrap">
-                <span className="numero font-semibold text-xp">{xp.geral.xp_no_nivel}</span>
+                <NumeroAnimado className="numero font-semibold text-xp" valor={xp.geral.xp_no_nivel} />
                 <span className="text-text-muted"> de {xp.geral.xp_do_nivel} XP</span>
               </span>
             </div>
@@ -133,29 +140,30 @@ function Personagem({ xp, semana }: { xp: ResumoXP | null; semana: number | null
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2 md:flex">
-        <Numero valor={semana === null ? '—' : String(semana)} rotulo={semana === 1 ? 'treino na semana' : 'treinos na semana'} />
-        <Numero valor={xp ? String(xp.geral.nivel) : '—'} rotulo="nível" destaque />
-        <Numero valor={xp ? String(xp.geral.xp) : '—'} rotulo="XP no total" />
+        <Numero valor={semana} rotulo={semana === 1 ? 'treino na semana' : 'treinos na semana'} />
+        <Numero valor={xp ? xp.geral.nivel : null} rotulo="nível" destaque />
+        <Numero valor={xp ? xp.geral.xp : null} rotulo="XP no total" />
       </div>
     </section>
   )
 }
 
-function Numero({ valor, rotulo, destaque = false }: { valor: string; rotulo: string; destaque?: boolean }) {
+function Numero({ valor, rotulo, destaque = false }: { valor: number | null; rotulo: string; destaque?: boolean }) {
+  const classe = `numero block font-display text-xl font-bold ${destaque ? 'text-xp' : ''}`
   return (
     <div className="rounded-xl border border-border bg-surface-2 px-3 py-2 text-center md:min-w-28">
-      <span className={`numero block font-display text-xl font-bold ${destaque ? 'text-xp' : ''}`}>{valor}</span>
+      {valor === null ? <span className={classe}>—</span> : <NumeroAnimado className={classe} valor={valor} />}
       <span className="text-xs text-text-muted">{rotulo}</span>
     </div>
   )
 }
 
 const classeAtalho =
-  'flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface p-3 text-center text-sm font-semibold lg:flex-row lg:gap-3 lg:p-4 lg:text-left'
+  'cartao-luz flex flex-col items-center gap-2 rounded-2xl border border-border bg-surface p-3 text-center text-sm font-semibold lg:flex-row lg:gap-3 lg:p-4 lg:text-left'
 
 function Atalho({ para, Icone, titulo, texto }: { para: string; Icone: LucideIcon; titulo: string; texto: string }) {
   return (
-    <Link to={para} className={classeAtalho}>
+    <Link to={para} className={classeAtalho} onPointerMove={seguirCursor}>
       <ConteudoAtalho Icone={Icone} titulo={titulo} texto={texto} />
     </Link>
   )

@@ -1,3 +1,6 @@
+import { AnimatePresence, MotionGlobalConfig } from 'motion/react'
+import { BotaoAcao } from '../components/movimento/BotaoAcao'
+import { useAcao } from '../components/movimento/useAcao'
 import { Check, ListPlus, Minus, Plus, Trash2, Trophy } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
@@ -96,6 +99,9 @@ function dicaCarga(ex: Exercicio): string | undefined {
   return ehHalter(ex) ? 'em cada halter' : 'de cada lado'
 }
 
+// Tempo do "Salvo" no botão antes do resumo aparecer. Em teste, sem animação, é zero.
+const PAUSA_OK_MS = MotionGlobalConfig.skipAnimations ? 0 : 650
+
 export function RegistrarTreino() {
   const [parametros] = useSearchParams()
   const sessaoEditada = Number(useParams().sessao) || null
@@ -117,6 +123,7 @@ export function RegistrarTreino() {
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
   const [salvo, setSalvo] = useState<TreinoFeito | null>(null)
+  const acao = useAcao()
   const [editado, setEditado] = useState<TreinoEditado | null>(null)
   const [gravado, setGravado] = useState<TreinoParaEditar | null>(null)
 
@@ -211,23 +218,38 @@ export function RegistrarTreino() {
   async function salvar(e: FormEvent) {
     e.preventDefault()
     const exercicios = []
+    const recusar = (msg: string) => {
+      acao.falhar()
+      setErro(msg)
+    }
     for (const it of itens.filter((x) => x.feito)) {
       const s = seriesDe(it)
-      if (typeof s === 'string') return setErro(s)
+      if (typeof s === 'string') return recusar(s)
       exercicios.push({ exercicio_id: it.exercicio.id, series: s })
     }
-    if (exercicios.length === 0) return setErro('Marque pelo menos um exercício que você fez.')
+    if (exercicios.length === 0) return recusar('Marque pelo menos um exercício que você fez.')
     setErro('')
     setEnviando(true)
-    try {
-      const pedido = { treino_id: treinoId, data, notas, exercicios }
-      if (sessaoEditada) setEditado(await academia.editarFeito(sessaoEditada, pedido))
-      else setSalvo(await academia.registrarFeito(pedido))
-    } catch (err) {
-      setErro(mensagemDeErro(err))
-    } finally {
-      setEnviando(false)
-    }
+    const pedido = { treino_id: treinoId, data, notas, exercicios }
+    let mostrar = () => {}
+    const ok = await acao.rodar(async () => {
+      try {
+        if (sessaoEditada) {
+          const r = await academia.editarFeito(sessaoEditada, pedido)
+          mostrar = () => setEditado(r)
+        } else {
+          const r = await academia.registrarFeito(pedido)
+          mostrar = () => setSalvo(r)
+        }
+        return true
+      } catch (err) {
+        setErro(mensagemDeErro(err))
+        return false
+      }
+    })
+    setEnviando(false)
+    // O botão mostra o "salvo" por um instante antes de a tela trocar pelo resumo.
+    if (ok) setTimeout(mostrar, PAUSA_OK_MS)
   }
 
   if (salvo) return <TreinoSalvo salvo={salvo} />
@@ -418,12 +440,16 @@ export function RegistrarTreino() {
             {erro}
           </p>
         )}
-        <button type="submit" className={botao} disabled={enviando || itens.length === 0}>
-          <Check aria-hidden="true" className="size-5" />
-          {sessaoEditada ? 'Salvar alterações' : avulso ? 'Salvar exercícios' : 'Salvar treino'}
-        </button>
+        <BotaoAcao
+          className={botao}
+          disabled={enviando || itens.length === 0}
+          estado={acao.estado}
+          icone={<Check aria-hidden="true" className="size-5" />}
+          rotulo={sessaoEditada ? 'Salvar alterações' : avulso ? 'Salvar exercícios' : 'Salvar treino'}
+        />
       </form>
 
+      <AnimatePresence>
       {escolhendo && (
         <SeletorExercicio
           titulo="Adicionar exercício"
@@ -435,6 +461,7 @@ export function RegistrarTreino() {
           aoFechar={() => setEscolhendo(false)}
         />
       )}
+      </AnimatePresence>
     </>
   )
 }

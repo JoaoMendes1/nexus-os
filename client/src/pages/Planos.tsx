@@ -1,3 +1,7 @@
+import { AnimatePresence, motion } from 'motion/react'
+import { IndicadorAtivo } from '../components/movimento/IndicadorAtivo'
+import { mola } from '../components/movimento/molas'
+import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { ArrowDown, ArrowUp, Check, ClipboardList, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
@@ -108,9 +112,10 @@ export function Planos() {
               type="button"
               aria-pressed={p.id === atual.id}
               onClick={() => setPlanoId(p.id)}
-              className={`rounded-full border px-3 py-1.5 text-sm ${p.id === atual.id ? 'border-xp bg-xp font-semibold text-bg' : 'border-border bg-surface'}`}
+              className={`relative rounded-full border px-3 py-1.5 text-sm ${p.id === atual.id ? 'border-xp font-semibold text-bg' : 'border-border bg-surface'}`}
             >
-              {p.nome}
+              {p.id === atual.id && <IndicadorAtivo grupo="plano-escolhido" className="-m-px rounded-full bg-xp" />}
+              <span className="relative">{p.nome}</span>
             </button>
           ))}
           {!atual.ativo && (
@@ -219,6 +224,7 @@ export function Planos() {
         )}
       </div>
 
+      <AnimatePresence>
       {seletor && treino && (
         <SeletorExercicio
           titulo={`Adicionar a ${treino.nome}`}
@@ -229,6 +235,7 @@ export function Planos() {
           }}
         />
       )}
+      </AnimatePresence>
     </>
   )
 }
@@ -245,12 +252,11 @@ function BotaoTreino({ treino, ativo, aoEscolher }: { treino: TreinoComExercicio
       type="button"
       aria-pressed={ativo}
       onClick={aoEscolher}
-      className={`rounded-xl border px-4 py-2 text-left lg:w-full lg:py-3 ${
-        ativo ? 'border-xp bg-[color-mix(in_srgb,var(--color-xp)_12%,var(--color-surface))]' : 'border-border bg-surface'
-      }`}
+      className={`relative rounded-xl border bg-surface px-4 py-2 text-left lg:w-full lg:py-3 ${ativo ? 'border-xp' : 'border-border'}`}
     >
-      <span className="block font-semibold whitespace-nowrap">{treino.nome}</span>
-      <span className="hidden text-sm text-text-muted first-letter:uppercase lg:block">{resumoDoTreino(treino)}</span>
+      {ativo && <IndicadorAtivo grupo="treino-do-plano" className="-m-px rounded-xl border border-xp bg-[color-mix(in_srgb,var(--color-xp)_12%,var(--color-surface))]" />}
+      <span className="relative block font-semibold whitespace-nowrap">{treino.nome}</span>
+      <span className="relative hidden text-sm text-text-muted first-letter:uppercase lg:block">{resumoDoTreino(treino)}</span>
     </button>
   )
 }
@@ -286,7 +292,11 @@ function Prioridades({
                 ligado ? 'border-xp bg-xp font-semibold text-bg' : 'border-border bg-surface-2'
               }`}
             >
-              {ligado && <Star aria-hidden="true" className="size-3.5" />}
+              {ligado && (
+                <motion.span initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} transition={mola.elastica}>
+                  <Star aria-hidden="true" className="size-3.5" />
+                </motion.span>
+              )}
               {g}
             </button>
           )
@@ -317,7 +327,6 @@ function Item({
   aoMover: (d: 'cima' | 'baixo') => void
   aoRemover: () => void
 }) {
-  const [confirmando, setConfirmando] = useState(false)
   const ex = item.exercicio
   const carga = formatarCarga(item.carga_kg, ex)
   const icone = 'flex size-10 items-center justify-center rounded-xl border border-border text-text disabled:opacity-40'
@@ -349,25 +358,14 @@ function Item({
           <button type="button" className={`${icone} w-auto gap-1.5 px-3 text-sm`} onClick={aoEditar}>
             <Pencil aria-hidden="true" className="size-4" /> Editar
           </button>
-          {confirmando ? (
-            <span className="ml-auto flex gap-2">
-              <button type="button" className={`${icone} w-auto px-3 text-sm`} onClick={() => setConfirmando(false)}>
-                Manter
-              </button>
-              <button
-                type="button"
-                className={`${icone} w-auto border-forca bg-forca px-3 text-sm font-semibold text-bg`}
-                disabled={ocupado}
-                onClick={aoRemover}
-              >
-                Remover do plano
-              </button>
-            </span>
-          ) : (
-            <button type="button" className={`${icone} ml-auto`} onClick={() => setConfirmando(true)} aria-label={`Remover ${ex.nome}`}>
-              <Trash2 aria-hidden="true" className="size-4" />
-            </button>
-          )}
+          <SegurarParaConfirmar
+            rotulo={`Remover ${ex.nome}`}
+            aoConfirmar={aoRemover}
+            disabled={ocupado}
+            className={`${icone} ml-auto text-forca`}
+          >
+            <Trash2 aria-hidden="true" className="size-4" />
+          </SegurarParaConfirmar>
         </div>
       )}
     </div>

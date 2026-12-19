@@ -1,5 +1,7 @@
 import { Plus, Search, X } from 'lucide-react'
+import { motion } from 'motion/react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { mola } from '../components/movimento/molas'
 import { mensagemDeErro } from '../auth/passkey'
 import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import { academia } from './api'
@@ -37,12 +39,27 @@ export function SeletorExercicio({
   }, [lista, busca, ignorar])
 
   return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-[color-mix(in_srgb,var(--color-text)_40%,transparent)] sm:items-center">
-      <section
+    // O fundo escurece e desfoca aos poucos; o painel sobe com mola e, ao fechar, desce de volta
+    // (a saída depende do AnimatePresence de quem abre o painel).
+    <motion.div
+      className="fixed inset-0 z-20 flex items-end justify-center bg-[color-mix(in_srgb,var(--color-text)_40%,transparent)] sm:items-center"
+      initial={{ opacity: 0, backdropFilter: 'blur(0px)' }}
+      animate={{ opacity: 1, backdropFilter: 'blur(6px)' }}
+      exit={{ opacity: 0, backdropFilter: 'blur(0px)' }}
+      transition={{ duration: 0.25 }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) aoFechar()
+      }}
+    >
+      <motion.section
         role="dialog"
         aria-modal="true"
         aria-label={titulo}
-        className="flex max-h-[85dvh] w-full max-w-md flex-col gap-3 rounded-t-2xl border border-border bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-2xl"
+        initial={{ opacity: 0, y: 40, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 40, scale: 0.96 }}
+        transition={mola.padrao}
+        className="flex max-h-[85dvh] w-full max-w-md flex-col gap-3 rounded-t-3xl border border-border bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-3xl"
       >
         <header className="flex items-center justify-between">
           <h2 className="font-display text-lg font-semibold">{titulo}</h2>
@@ -77,7 +94,7 @@ export function SeletorExercicio({
                   <button
                     type="button"
                     onClick={() => aoEscolher(e)}
-                    className="w-full rounded-xl px-3 py-3 text-left hover:bg-surface-2"
+                    className="w-full rounded-xl px-3 py-3 text-left hover:bg-surface-2 active:scale-[0.98]"
                   >
                     <span className="block font-semibold">{e.nome}</span>
                     {(e.grupo || e.por_lado) && (
@@ -103,8 +120,8 @@ export function SeletorExercicio({
             {erro}
           </p>
         )}
-      </section>
-    </div>
+      </motion.section>
+    </motion.div>
   )
 }
 
