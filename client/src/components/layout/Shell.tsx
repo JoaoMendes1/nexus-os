@@ -6,6 +6,8 @@ import { NOME_APP } from '../../app/nome'
 import { SessaoContext } from '../../auth/sessao'
 import { useAppClaudeConectado } from '../../mcp/conexaoClaude'
 import { LinkClaude } from '../../mcp/LinkClaude'
+import { IndicadorAtivo } from '../movimento/IndicadorAtivo'
+import { NumeroAnimado } from '../movimento/NumeroAnimado'
 import { BarraXP } from '../../xp/BarraXP'
 import { useXP } from '../../xp/useXP'
 
@@ -39,7 +41,7 @@ export function Shell() {
               <BarraXP nivel={xp.geral} rotulo="XP para o próximo nível" />
             </span>
             <span className="text-text-muted">
-              <span className="numero">{xp.geral.xp_no_nivel}</span> de <span className="numero">{xp.geral.xp_do_nivel}</span> XP
+              <NumeroAnimado className="numero" valor={xp.geral.xp_no_nivel} /> de <span className="numero">{xp.geral.xp_do_nivel}</span> XP
             </span>
           </Link>
         )}
@@ -52,13 +54,18 @@ export function Shell() {
               end={para === '/'}
               title={rotulo}
               className={({ isActive }) =>
-                `flex items-center justify-center gap-3 rounded-xl px-3 py-2.5 font-medium transition-colors lg:justify-start ${
-                  isActive ? 'bg-[color-mix(in_srgb,var(--color-xp)_14%,transparent)] font-semibold text-xp' : 'text-text-muted hover:text-text'
+                `relative flex items-center justify-center gap-3 rounded-xl px-3 py-2.5 font-medium lg:justify-start ${
+                  isActive ? 'font-semibold text-xp' : 'text-text-muted hover:bg-surface-2 hover:text-text'
                 }`
               }
             >
-              <Icone aria-hidden="true" className="size-5 shrink-0" />
-              <span className="sr-only lg:not-sr-only">{rotulo}</span>
+              {({ isActive }) => (
+                <>
+                  {isActive && <IndicadorAtivo grupo="menu-lateral" className="rounded-xl bg-[color-mix(in_srgb,var(--color-xp)_14%,transparent)]" />}
+                  <Icone aria-hidden="true" className="relative size-5 shrink-0" />
+                  <span className="relative sr-only lg:not-sr-only">{rotulo}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -74,7 +81,10 @@ export function Shell() {
       </aside>
 
       <main className="w-full min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 sm:pb-8 lg:px-9 lg:pt-8 xl:max-w-[1440px]">
-        <Outlet />
+        {/* A tela nova entra subindo e saindo do borrado, em vez de trocar de uma vez. */}
+        <div key={pathname} className="entrar-pagina">
+          <Outlet />
+        </div>
       </main>
 
       <nav
@@ -92,8 +102,15 @@ export function Shell() {
               }`
             }
           >
-            <Icone aria-hidden="true" className="size-5" />
-            {rotulo}
+            {({ isActive }) => (
+              <>
+                <span className="relative flex h-7 w-12 items-center justify-center">
+                  {isActive && <IndicadorAtivo grupo="menu-inferior" className="rounded-full bg-[color-mix(in_srgb,var(--color-xp)_16%,transparent)]" />}
+                  <Icone aria-hidden="true" className="relative size-5" />
+                </span>
+                {rotulo}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>

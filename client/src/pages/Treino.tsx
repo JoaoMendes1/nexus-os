@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'motion/react'
 import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { academia } from '../academia/api'
@@ -9,6 +10,9 @@ import { TimerDescanso } from '../academia/TimerDescanso'
 import { TreinoDoDia } from '../academia/TreinoDoDia'
 import type { Estado, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
+import { CheckDesenhado } from '../components/movimento/BotaoAcao'
+import { Esqueleto } from '../components/movimento/Esqueleto'
+import { NumeroAnimado } from '../components/movimento/NumeroAnimado'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
@@ -47,7 +51,7 @@ export function Treino() {
       {estado === null && (
         <>
           <CabecalhoPagina titulo="Treino" />
-          {!erro && <p className="text-text-muted">Carregando…</p>}
+          {!erro && <Esqueleto linhas={5} className="max-w-5xl" />}
         </>
       )}
       {estado && !estado.sessao && <SemTreino estado={estado} ocupado={ocupado} executar={executar} />}
@@ -67,7 +71,7 @@ function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boo
   return (
     <>
       <CabecalhoPagina titulo="Treino" subtitulo={estado.proximo ? `Plano: ${estado.proximo.plano}` : undefined} />
-      <div className="flex max-w-5xl flex-col gap-4">
+      <div className="cascata flex max-w-5xl flex-col gap-4">
         {estado.concluido && <ResumoConcluido concluido={estado.concluido} />}
         <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void executar(() => academia.comecar(id))} />
       </div>
@@ -269,6 +273,7 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
         )}
       </div>
 
+      <AnimatePresence>
       {seletor && (
         <SeletorExercicio
           titulo={seletor === 'adicionar' ? 'Adicionar exercício' : `Trocar ${seletor.trocar.exercicio.nome}`}
@@ -289,6 +294,7 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
           }}
         />
       )}
+      </AnimatePresence>
     </>
   )
 }
@@ -414,10 +420,17 @@ function ResumoConcluido({ concluido }: { concluido: NonNullable<Estado['conclui
   const total = concluido.creditos.reduce((s, c) => s + c.xp, 0)
   return (
     <section role="status" aria-label="Treino concluído" className="rounded-2xl border border-xp bg-surface p-5">
-      <p className="font-display text-lg font-semibold">Treino concluído</p>
+      <p className="flex items-center gap-2 font-display text-lg font-semibold">
+        <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-riqueza text-bg">
+          <CheckDesenhado className="size-4" />
+        </span>
+        Treino concluído
+      </p>
       {total > 0 ? (
         <>
-          <p className="numero mt-1 text-3xl font-bold text-xp">+{total} XP</p>
+          <p className="numero mt-1 text-3xl font-bold text-xp">
+            +<NumeroAnimado valor={total} /> XP
+          </p>
           <ul className="mt-2 text-sm text-text-muted">
             {concluido.creditos.map((c, i) => (
               <li key={i}>

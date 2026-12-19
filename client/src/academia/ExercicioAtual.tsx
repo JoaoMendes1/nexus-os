@@ -1,5 +1,6 @@
-import { Check, History, Lightbulb, Pencil, Replace } from 'lucide-react'
+import { History, Lightbulb, Pencil, Replace } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { FormSerie } from './FormSerie'
 import { dataRelativa, descreverSerie, formatarCarga, formatarDescanso, formatarMeta, ondeVaiACarga, resumirSerie } from './formato'
 import { sugerir } from './sugestao'
@@ -22,6 +23,8 @@ export function ExercicioAtual({
   aoTrocar: () => void
 }) {
   const [corrigindo, setCorrigindo] = useState<Serie | null>(null)
+  // Número da série que acabou de ser salva: o formulário seguinte nasce mostrando "salva".
+  const [salvaAgora, setSalvaAgora] = useState<number | null>(null)
   const ex = item.exercicio
   const ultima = item.series.at(-1)
   const alvo = item.alvo
@@ -60,7 +63,7 @@ export function ExercicioAtual({
 
       <ol className="flex flex-col">
         {item.series.map((s) => (
-          <li key={s.id} className="border-t border-border first:border-t-0">
+          <li key={s.id} className="entrar-linha border-t border-border first:border-t-0">
             {corrigindo?.id === s.id ? (
               <div className="py-3">
                 <FormSerie
@@ -91,7 +94,7 @@ export function ExercicioAtual({
                 aria-label={`Série ${s.numero}: ${descreverSerie(s, ex)}. Toque para corrigir.`}
               >
                 <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-riqueza text-bg">
-                  <Check className="size-4" />
+                  <CheckDesenhado className="size-4" />
                 </span>
                 <span className="flex-1">
                   <span className="block font-semibold">Série {s.numero}</span>
@@ -120,7 +123,13 @@ export function ExercicioAtual({
               numero={proxima}
               sugestao={sugerir(item)}
               ocupado={ocupado}
-              aoEnviar={aoRegistrar}
+              acabouDeSalvar={salvaAgora === proxima - 1}
+              aoEnviar={async (v) => {
+                const numero = proxima
+                const ok = await aoRegistrar(v)
+                if (ok) setSalvaAgora(numero)
+                return ok
+              }}
             />
           </li>
         )}

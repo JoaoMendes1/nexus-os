@@ -20,6 +20,13 @@
   --color-mente: #5557d8;
   --color-aventura: #b43975;
 
+  /* Base do botão principal (a "sombra sólida" do botão 3D): o XP mais escuro. */
+  --color-xp-base: #5e3d05;
+
+  /* Raio em escala: botão e campo 12 px (xl), cartão 20 px (2xl), painel 28 px (3xl). */
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
+
   --font-display: 'Chakra Petch', system-ui, sans-serif;
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -40,6 +47,8 @@ html[data-tema='escuro'] {
   --color-riqueza: #4cd38a;
   --color-mente: #8b8cff;
   --color-aventura: #f07ab8;
+
+  --color-xp-base: #9c6a12;
 
   color-scheme: dark;
 }
@@ -75,7 +84,231 @@ input[type='radio'] {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Movimento (docs/DESIGN_TOKENS.md, "Movimento") ----------
+   Só transform e opacity (mais um blur curto na entrada). A mola em CSS é aproximada por
+   linear(): sobe rápido, passa um fio do ponto e assenta. */
+:root {
+  --mola: linear(0, 0.16 6%, 0.53 14%, 0.86 23%, 1.03 32%, 1.07 40%, 1.04 50%, 1.005 64%, 0.997 80%, 1);
+  --saida-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Toque físico: todo botão afunda um pouco ao ser apertado. Responde no próprio toque, sem
+   esperar JavaScript. */
+button,
+a {
+  transition:
+    transform 260ms var(--mola),
+    box-shadow 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease;
+}
+button:not(:disabled):active,
+a:active {
+  transform: scale(0.97);
+}
+
+/* Botão principal em 3D: uma base sólida embaixo (como uma tecla). Apertou, ele desce até a
+   base e ela some. No mouse, o brilho é da cor do próprio botão, nunca sombra preta. */
+.botao-3d {
+  box-shadow: 0 4px 0 var(--color-xp-base);
+  margin-bottom: 4px;
+}
+.botao-3d:not(:disabled):active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 var(--color-xp-base);
+}
+@media (hover: hover) and (pointer: fine) {
+  .botao-3d:not(:disabled):hover {
+    box-shadow:
+      0 4px 0 var(--color-xp-base),
+      0 10px 28px -6px color-mix(in srgb, var(--color-xp) 45%, transparent);
+  }
+}
+/* Deu certo: o botão fica verde (atributo riqueza = "ganho") e a base acompanha. */
+.botao-ok {
+  background-color: var(--color-riqueza);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--color-riqueza) 55%, var(--color-text));
+}
+.botao-3d.botao-ok {
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--color-riqueza) 60%, var(--color-bg));
+}
+
+/* Faixa que corre dentro do botão enquanto ele envia. */
+.faixa-enviando {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-bg) 35%, transparent), transparent);
+  animation: faixa 900ms ease-in-out infinite;
+}
+@keyframes faixa {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Cartão clicável no mouse: sobe, a sombra fica difusa e dourada, e a borda acende no ponto
+   onde o cursor está (--x/--y vêm de seguirCursor). No toque, nada disso: só o afundar. */
+.cartao-luz {
+  position: relative;
+  isolation: isolate;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cartao-luz::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(180px circle at var(--x, 50%) var(--y, 50%), var(--color-xp), transparent 70%);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 200ms ease;
+    pointer-events: none;
+  }
+  .cartao-luz:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 16px 36px -14px color-mix(in srgb, var(--color-xp) 40%, transparent);
+  }
+  .cartao-luz:hover::before {
+    opacity: 1;
+  }
+  .cartao-luz:active {
+    transform: translateY(-1px) scale(0.98);
+  }
+}
+
+/* Entrada em cascata: os blocos de uma tela chegam um depois do outro (50 ms), subindo e
+   saindo do borrado. Nunca todos juntos, nunca "pipocando". */
+.cascata > * {
+  animation: entrar 560ms var(--saida-expo) backwards;
+}
+.cascata > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.cascata > :nth-child(3) {
+  animation-delay: 100ms;
+}
+.cascata > :nth-child(4) {
+  animation-delay: 150ms;
+}
+.cascata > :nth-child(5) {
+  animation-delay: 200ms;
+}
+.cascata > :nth-child(n + 6) {
+  animation-delay: 250ms;
+}
+@keyframes entrar {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+    filter: blur(6px);
+  }
+}
+
+.entrar-linha {
+  animation: entrar 420ms var(--saida-expo) backwards;
+}
+.entrar-pagina {
+  animation: entrar 480ms var(--saida-expo) backwards;
+}
+
+/* Esqueleto: bloco com a forma do conteúdo e um brilho diagonal passando. */
+.esqueleto {
+  display: block;
+  border-radius: 0.5rem;
+  background:
+    linear-gradient(110deg, transparent 30%, color-mix(in srgb, var(--color-surface) 75%, transparent) 50%, transparent 70%) 0 0 / 250% 100%,
+    var(--color-surface-2);
+  animation: brilho 1.4s linear infinite;
+}
+@keyframes brilho {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Aviso de erro chega deslizando e treme uma vez: o olho vai até ele. */
+[role='alert'] {
+  animation: tremer 420ms ease backwards;
+}
+@keyframes tremer {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  30% {
+    opacity: 1;
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* Abre e fecha de <details> com altura animada, onde o navegador permite (Chrome 131+).
+   Nos outros, abre como antes, sem quebrar. */
+@supports (interpolate-size: allow-keywords) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    opacity: 0;
+    transition:
+      block-size 380ms var(--saida-expo),
+      opacity 280ms ease,
+      content-visibility 380ms allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+/* Seta do <details>: gira 180° com mola ao abrir. */
+summary::after {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 380ms var(--mola);
+}
+details[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .cartao-luz:hover {
+    transform: none;
+  }
+
   *,
   *::before,
   *::after {

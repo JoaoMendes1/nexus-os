@@ -1,4 +1,5 @@
 import { Activity, Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Pencil, Plus, Trash2, X, type LucideIcon } from 'lucide-react'
+import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { lerDia } from '../academia/formato'
@@ -492,15 +493,14 @@ function ListaCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }
             <p className="font-semibold break-words">{nomeDoCardio(c)}</p>
             <p className="text-sm text-text-muted">{detalheDoCardio(c)}</p>
           </div>
-          <button
-            type="button"
+          <SegurarParaConfirmar
+            rotulo={`Apagar ${nomeDoCardio(c)} de ${duracao(c.minutos)}`}
             disabled={enviando}
-            onClick={() => void agir(() => apiAgenda.apagarCardio(c.id))}
+            aoConfirmar={() => void agir(() => apiAgenda.apagarCardio(c.id))}
             className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border text-text-muted"
-            aria-label={`Apagar ${nomeDoCardio(c)} de ${duracao(c.minutos)}`}
           >
             <Trash2 aria-hidden="true" className="size-4" />
-          </button>
+          </SegurarParaConfirmar>
         </li>
       ))}
       {erro && (

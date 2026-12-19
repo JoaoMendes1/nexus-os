@@ -40,11 +40,11 @@ it('só consulta quando a caixa de registrar fica desmarcada', async () => {
   await waitFor(() => expect(chamadas[1]?.corpo).toEqual({ nome: 'Claude Code no PC', escopos: ['ler'] }))
 })
 
-it('revogar pede confirmação', async () => {
+it('revogar pede para segurar o botão', async () => {
   respostas = [{ tokens: [token], acoes: [] }, undefined, { tokens: [], acoes: [] }]
   render(<TokensMCP />)
   fireEvent.click(await screen.findByRole('button', { name: 'Revogar Claude Code no PC' }))
   expect(chamadas).toHaveLength(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Revogar' }))
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Revogar Claude Code no PC' }))
   await waitFor(() => expect(chamadas[1]).toEqual({ url: '/api/mcp/tokens/3', metodo: 'DELETE', corpo: undefined }))
 })
