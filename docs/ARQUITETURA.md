@@ -3,36 +3,36 @@
 > Como o sistema funciona **hoje**, por dentro. Mudou o funcionamento, muda este arquivo no
 > mesmo commit. O porquê de cada escolha está no [`DECISIONS.md`](DECISIONS.md).
 
-> 🚧 **Em construção.** Existem o servidor com `/health`, o `cmd/migrate`, o schema da
-> academia (`sql/001`), o login com passkey e o esqueleto do frontend (layout, temas e telas
-> vazias). O resto desta página é o plano.
-
 ## Visão geral
 
 ```
-celular ou navegador ──Tailscale──> proxy (HTTPS) ──rede interna──> nexus-os:8080 ──> PostgreSQL
-Claude ──MCP──> servidor MCP (mesmo binário, mesmas regras de domínio) ──> PostgreSQL
+celular ou navegador ──> proxy (HTTPS) ──rede interna──> nexus-os:8080 ──> PostgreSQL + MEDIA_DIR
+Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas regras) ──> PostgreSQL
 ```
 
 - **Monolito modular:** cada área da vida é um módulo do mesmo app (academia, depois
   tarefas, finanças...). Os módulos gravam eventos; o motor de gamificação transforma os
   eventos em XP ([`GAMIFICACAO.md`](GAMIFICACAO.md)).
-- **Um binário Go** serve a API e os arquivos do frontend (PWA), como no AniDeck.
+- **Um binário Go** serve a API, o servidor MCP e os arquivos do PWA (incluindo `sw.js` com
+  `Cache-Control: no-cache` para uso offline na academia).
 
 | Pasta | O que guarda |
 |---|---|
-| `cmd/server/` | O servidor HTTP: lê a configuração, abre o pool do banco e desliga com calma no `SIGTERM` |
+| `cmd/server/` | O servidor HTTP: lê a configuração, abre o pool do banco, sincroniza pendências de XP/memória e desliga com calma no `SIGTERM` |
 | `cmd/migrate/` | Aplica os arquivos de `sql/` que faltam, um por transação, com checksum e trava |
-| `internal/academia/` | Módulo de treino: catálogo de exercícios e treino ao vivo |
+| `internal/academia/` | Módulo de treino: catálogo, fotos próprias (`MEDIA_DIR`), planos, treino ao vivo, agenda com compensação semanal, cardio, progresso e análise geral |
+| `internal/xp/` | Motor de eventos, XP, níveis, patentes, missões semanais, liga pessoal e conquistas |
+| `internal/ia/` | Cascata gratuita de IA (`Groq` → `OpenRouter` → `Gemini`) + parser local, comandos por voz/texto, RAG híbrido (RRF), revisão semanal em cache e AI Evals |
+| `internal/servidormcp/` | Servidor MCP (25 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
 | `internal/testebanco/` | Banco de teste zerado e com o schema aplicado |
 | `internal/config/` | Lê as variáveis de ambiente; obrigatória faltando derruba o boot com o nome dela |
-| `internal/httpapi/` | Rotas e middlewares (chi) |
+| `internal/httpapi/` | Rotas, middlewares (`somenteJSON`), `/health` e estáticos |
 | `internal/jsonhttp/` | Ler pedido e escrever resposta JSON, erros no formato `{"erro": "..."}` |
-| `sql/` | Schema versionado |
-| `client/` | Frontend: React 19, Vite, Tailwind 4. `src/app/` (nome, rotas, navegação), `src/tema/`, `src/components/`, `src/pages/` |
+| `sql/` | Schema versionado (`001` a `013`) e consultas do `sqlc` |
+| `client/` | Frontend: React 19, Vite, Tailwind 4, PWA com `sw.js` e fila offline de séries |
 
 **Frontend no servidor:** o build (`client/dist`) vai para a imagem, e o Go o serve quando
 `STATIC_DIR` está preenchida. Caminho que não é arquivo recebe o `index.html`, porque quem
@@ -349,7 +349,17 @@ e o login continua sendo a passkey.
 
 ## Integrações externas
 
-Nenhuma no MVP.
+Todas opcionais — o app funciona integralmente sem nenhuma chave configurada (parser local +
+busca lexical em português no PostgreSQL):
+
+- **Groq (plano gratuito, `GROQ_API_KEY`):** transcrição de voz (`whisper-large-v3-turbo`) e
+  interpretação JSON rápida (`openai/gpt-oss-120b` / `llama-3.3-70b-versatile`).
+- **OpenRouter (modelos `:free`, `OPENROUTER_API_KEY`):** fallback gratuito para geração JSON.
+- **Google Gemini (plano gratuito, `GEMINI_API_KEY`):** cascata `gemini-3.8-flash`..`3.5-flash-lite`,
+  fallback multimodal de áudio, Google Search Grounding para referências de exercícios e
+  embeddings (`gemini-embedding-001`, 768 dimensões) para o RAG híbrido.
+- Falha ou indisponibilidade de qualquer provedor externo responde `503` (nunca `500`), com
+  o motivo no corpo.
 
 ## Variáveis de ambiente
 

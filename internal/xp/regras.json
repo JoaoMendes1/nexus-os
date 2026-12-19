@@ -43,5 +43,20 @@
     { "id": "corpo", "tipo": "grupos_do_plano", "meta": 0, "xp": 80, "titulo": "Corpo inteiro", "descricao": "Treine todos os grupos musculares do seu plano" },
     { "id": "risca", "tipo": "treinos_completos", "meta": 2, "xp": 60, "titulo": "Plano à risca", "descricao": "Faça todas as séries previstas em 2 treinos do plano" },
     { "id": "sem_atalho", "tipo": "treinos_completos", "meta": 3, "xp": 80, "titulo": "Sem cortar caminho", "descricao": "Faça todas as séries previstas em 3 treinos do plano" }
+  ],
+  "conquistas": [
+    { "id": "primeiro_treino", "tipo": "treinos", "meta": 1, "icone": "🏁", "titulo": "Primeiro passo", "descricao": "Conclua o primeiro treino" },
+    { "id": "dez_treinos", "tipo": "treinos", "meta": 10, "icone": "🔟", "titulo": "Pegando o ritmo", "descricao": "Conclua 10 treinos" },
+    { "id": "cinquenta_treinos", "tipo": "treinos", "meta": 50, "icone": "🏋️", "titulo": "Frequentador", "descricao": "Conclua 50 treinos" },
+    { "id": "cem_treinos", "tipo": "treinos", "meta": 100, "icone": "💯", "titulo": "Centenário", "descricao": "Conclua 100 treinos" },
+    { "id": "registro_impecavel", "tipo": "treinos_exatos", "meta": 10, "icone": "📝", "titulo": "Registro impecável", "descricao": "Anote carga e repetições de todas as séries em 10 treinos" },
+    { "id": "plano_cumprido", "tipo": "treinos_completos", "meta": 10, "icone": "✅", "titulo": "Plano cumprido", "descricao": "Faça todas as séries previstas em 10 treinos do plano" },
+    { "id": "primeiro_recorde", "tipo": "recordes", "meta": 1, "icone": "📈", "titulo": "Primeiro recorde", "descricao": "Bata o primeiro recorde pessoal" },
+    { "id": "vinte_recordes", "tipo": "recordes", "meta": 20, "icone": "🚀", "titulo": "Colecionador de recordes", "descricao": "Bata 20 recordes pessoais" },
+    { "id": "primeira_meta", "tipo": "metas_semanais", "meta": 1, "icone": "🎯", "titulo": "Semana fechada", "descricao": "Cumpra a meta de dias de uma semana" },
+    { "id": "mes_de_metas", "tipo": "metas_semanais", "meta": 4, "icone": "📅", "titulo": "Mês consistente", "descricao": "Cumpra a meta semanal 4 vezes" },
+    { "id": "trimestre_de_metas", "tipo": "metas_semanais", "meta": 12, "icone": "🔥", "titulo": "Trimestre de ferro", "descricao": "Cumpra a meta semanal 12 vezes" },
+    { "id": "missoes_dez", "tipo": "missoes_cumpridas", "meta": 10, "icone": "🧭", "titulo": "Caçador de missões", "descricao": "Cumpra 10 missões semanais" },
+    { "id": "nivel_dez", "tipo": "nivel", "meta": 10, "icone": "⭐", "titulo": "Nível 10", "descricao": "Chegue ao nível 10" }
   ]
 }

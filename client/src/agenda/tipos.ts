@@ -28,6 +28,7 @@ export type Descanso = {
   motivo: string | null
   automatico: boolean
   marcado: boolean
+  compensado?: boolean
 }
 
 export type DiaDaAgenda = {

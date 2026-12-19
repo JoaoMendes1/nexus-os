@@ -4,26 +4,27 @@ App pessoal gamificado que reúne a vida inteira num lugar só: treino, tarefas,
 estudos e viagens. Cada área é um atributo de RPG e tudo rende XP, níveis e conquistas. O
 primeiro módulo é a academia.
 
-🌐 **No ar:** ainda não. Uso privado, só pela rede do dono, até estar pronto.
+🌐 **No ar:** `nexus.joaomendes.dev.br`, em produção desde 16/12/2026.
 
 ## 🛠 Stack
 
 | Camada | O que é |
 |---|---|
 | **Backend** | Go com chi |
-| **Banco** | PostgreSQL em container |
-| **Frontend** | React 19, TypeScript, Vite e Tailwind 4, como PWA servido pelo Go |
-| **IA** | Servidor MCP próprio, com o SDK oficial em Go |
-| **Hospedagem** | VPS própria (planejado), em container Docker, acessível só pelo Tailscale |
+| **Banco** | PostgreSQL 18 em container (`sqlc` + `pgx`) |
+| **Frontend** | React 19, TypeScript, Vite e Tailwind 4, como PWA offline-ready servido pelo Go |
+| **IA & MCP** | Cascata 100% gratuita (Groq → OpenRouter → Gemini) com fallback local, RAG híbrido (RRF) e servidor MCP oficial em Go (25 ferramentas, 3 Resources, 2 Prompts) |
+| **Hospedagem** | VPS própria em container Docker |
 
 ## ✨ O que ele faz hoje
 
-- **Treino ao vivo:** série por série, com o alvo do plano, a última vez, o timer de
-  descanso e a sugestão de carga por progressão dupla.
-- **Planos:** treinos editáveis, com grupos prioritários. O treino do dia é recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela.
-- **Progresso:** gráfico por exercício, recordes e histórico.
-- **XP e níveis:** treino concluído, registro completo e recorde pessoal rendem XP de Força.
-- **Claude pelo MCP:** consultar o treino e registrar séries por conversa no Claude Code.
+- **Treino ao vivo (celular e desktop):** série por série, aquecimento isolado da progressão/recordes/volume, chips clicáveis para pular aparelho ocupado, calculadora de anilhas, Screen Wake Lock, timer de descanso com som (Web Audio API) e fila offline com sincronização automática.
+- **Referências visuais em 3 camadas:** mapa muscular SVG original, link de vídeo sob demanda com assistente de IA e foto própria do aparelho salva fora do banco (`MEDIA_DIR`) + notas de regulagem.
+- **Planos completos:** criar planos do zero, renomear/apagar planos e treinos, arrastar-e-soltar no computador, prioridades e recomendação inteligente do treino do dia.
+- **Agenda inteligente:** feito, cardio, faltou, descanso manual/automático e compensação automática de falta quando a meta semanal é cumprida no dia de descanso.
+- **Progresso e análise:** gráficos por exercício (Maior peso, 1RM estimado, Volume) com filtros de período, painel de volume semanal por grupo vs plano, detector de platôs cruzado com RIR, mapa anual de 52 semanas e revisão semanal em cache.
+- **Voz, RAG e MCP:** comandos por voz/texto com confirmação em 1 toque, busca híbrida nas notas de treino e integração completa com o Claude (desktop e celular via OAuth).
+- **Gamificação:** XP por constância e registro, patentes F → SS, missões semanais, liga pessoal e conquistas da academia.
 - **Entrada com passkey**, com códigos de recuperação.
 
 O escopo e o que falta estão no [`docs/ROADMAP.md`](docs/ROADMAP.md).

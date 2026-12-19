@@ -22,3 +22,5 @@ Thumbs.db
 !.vscode/extensions.json
 # Dados pessoais do piloto (perfil, plano real, histórico): nunca no Git.
 dados-piloto/
+# Fotos próprias dos aparelhos da academia (salvas fora do banco): nunca no Git.
+dados-midia/

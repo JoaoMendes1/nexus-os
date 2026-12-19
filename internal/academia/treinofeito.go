@@ -27,9 +27,10 @@ const (
 
 // SerieFeitaPedido é uma série contada depois: carga e reps (pelo menos um dos dois).
 type SerieFeitaPedido struct {
-	CargaKg *float64 `json:"carga_kg"`
-	Reps    *int32   `json:"reps"`
-	RIR     *int32   `json:"rir"`
+	CargaKg     *float64 `json:"carga_kg"`
+	Reps        *int32   `json:"reps"`
+	RIR         *int32   `json:"rir"`
+	Aquecimento bool     `json:"aquecimento,omitempty"`
 }
 
 type ExercicioFeitoPedido struct {
@@ -108,7 +109,7 @@ func (s *Servico) RegistrarTreinoFeito(ctx context.Context, uid pgtype.UUID, p T
 			}
 			for _, v := range validas[i] {
 				if _, err := q.RegistrarSerie(ctx, db.RegistrarSerieParams{
-					UserID: uid, SessionExerciseID: item, LoadKg: v.carga, Reps: v.reps, Rir: v.rir,
+					UserID: uid, SessionExerciseID: item, LoadKg: v.carga, Reps: v.reps, Rir: v.rir, Warmup: v.aquecimento,
 				}); err != nil {
 					return err
 				}
@@ -116,6 +117,9 @@ func (s *Servico) RegistrarTreinoFeito(ctx context.Context, uid pgtype.UUID, p T
 			}
 		}
 		r.SessaoID = sessao
+		if err := s.gravarMemoriaSessaoTx(ctx, q, uid, sessao, notas, quando); err != nil {
+			return err
+		}
 		r.Concluido, err = s.contabilizar(ctx, q, uid, sessao, quando)
 		return err
 	})
@@ -128,8 +132,9 @@ func (s *Servico) RegistrarTreinoFeito(ctx context.Context, uid pgtype.UUID, p T
 
 // serieValida é uma série do pedido já conferida, nos tipos do banco.
 type serieValida struct {
-	carga     pgtype.Float8
-	reps, rir pgtype.Int4
+	carga       pgtype.Float8
+	reps, rir   pgtype.Int4
+	aquecimento bool
 }
 
 // conteudoValido é o pedido de treino feito conferido: o mesmo vale para registrar e editar.
@@ -167,7 +172,7 @@ func (s *Servico) validarConteudo(ctx context.Context, uid pgtype.UUID, p Treino
 			if msg != "" {
 				return c, invalido(fmt.Sprintf("%dº exercício: %s", i+1, msg))
 			}
-			c.series[i] = append(c.series[i], serieValida{carga, reps, rir})
+			c.series[i] = append(c.series[i], serieValida{carga, reps, rir, se.Aquecimento})
 		}
 	}
 	if p.TreinoID != nil {

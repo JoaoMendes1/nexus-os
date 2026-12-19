@@ -79,6 +79,8 @@ type Resumo struct {
 	Semana    SemanaResumo     `json:"semana"`
 	Liga      LigaResumo       `json:"liga"`
 	Extrato   []Lancamento     `json:"extrato"`
+	// Conquistas aparecem todas, bloqueadas ou não, na ordem de regras.json.
+	Conquistas []ConquistaResumo `json:"conquistas"`
 }
 
 func (s *Servico) Rotas() http.Handler {
@@ -133,6 +135,9 @@ func (s *Servico) Resumo(ctx context.Context, uid pgtype.UUID, agora time.Time) 
 		return Resumo{}, err
 	}
 	if resumo.Liga, err = s.liga(ctx, uid, agora); err != nil {
+		return Resumo{}, err
+	}
+	if resumo.Conquistas, err = s.conquistas(ctx, uid, int(resumo.Geral.Nivel)); err != nil {
 		return Resumo{}, err
 	}
 	return resumo, nil

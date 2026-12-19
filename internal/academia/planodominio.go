@@ -113,8 +113,9 @@ func (s *Servico) CriarExercicio(ctx context.Context, uid pgtype.UUID, p Exercic
 		}
 	}
 	id, err := s.q.CriarExercicio(ctx, db.CriarExercicioParams{
-		UserID: uid, Name: v.nome, MuscleGroup: v.grupo, Equipment: v.equipamento,
+		UserID: uid, Name: v.nome, MuscleGroup: v.grupo, SecondaryMuscles: v.secundarios, Equipment: v.equipamento,
 		LoadUnit: v.unidadeCarga, RepsUnit: v.unidadeReps, LoadStepKg: v.incremento, PerSide: v.porLado,
+		VideoUrl: v.videoURL, SetupNotes: v.notasSetup, Instructions: v.instrucoes,
 	})
 	if violouUnico(err) {
 		return Exercicio{}, conflito("já existe um exercício com esse nome")
@@ -122,10 +123,12 @@ func (s *Servico) CriarExercicio(ctx context.Context, uid pgtype.UUID, p Exercic
 	if err != nil {
 		return Exercicio{}, err
 	}
+	s.sincronizarMemoriaSetup(ctx, uid, id, v.nome, v.notasSetup)
 	return Exercicio{
-		ID: id, Nome: v.nome, Grupo: texto(v.grupo), Equipamento: texto(v.equipamento),
-		UnidadeCarga: v.unidadeCarga, UnidadeReps: v.unidadeReps, IncrementoKg: decimal(v.incremento),
-		PorLado: v.porLado,
+		ID: id, Nome: v.nome, Grupo: texto(v.grupo), MusculosSecundarios: v.secundarios,
+		Equipamento: texto(v.equipamento), UnidadeCarga: v.unidadeCarga, UnidadeReps: v.unidadeReps,
+		IncrementoKg: decimal(v.incremento), PorLado: v.porLado, VideoURL: texto(v.videoURL),
+		NotasSetup: texto(v.notasSetup), Instrucoes: texto(v.instrucoes), TemFoto: false,
 	}, nil
 }
 
@@ -180,8 +183,13 @@ func (s *Servico) serieDoTreinoAberto(ctx context.Context, uid pgtype.UUID, seri
 	return l, err
 }
 
-// CorrigirSerie conserta carga, reps ou RIR de uma série do treino em andamento.
+// CorrigirSerie conserta carga, reps ou RIR de uma série do treino em andamento, mantendo o estado de aquecimento.
 func (s *Servico) CorrigirSerie(ctx context.Context, uid pgtype.UUID, serie int64, carga *float64, reps, rir *int32) error {
+	return s.CorrigirSerieComAquecimento(ctx, uid, serie, carga, reps, rir, nil)
+}
+
+// CorrigirSerieComAquecimento conserta carga, reps, RIR e opcionalmente a marca de aquecimento.
+func (s *Servico) CorrigirSerieComAquecimento(ctx context.Context, uid pgtype.UUID, serie int64, carga *float64, reps, rir *int32, aquecimento *bool) error {
 	l, err := s.serieDoTreinoAberto(ctx, uid, serie)
 	if err != nil {
 		return err
@@ -190,7 +198,11 @@ func (s *Servico) CorrigirSerie(ctx context.Context, uid pgtype.UUID, serie int6
 	if msg != "" {
 		return invalido(msg)
 	}
-	return s.q.CorrigirSerie(ctx, db.CorrigirSerieParams{LoadKg: c, Reps: r, Rir: ri, ID: l.ID, UserID: uid})
+	aq := l.Warmup
+	if aquecimento != nil {
+		aq = *aquecimento
+	}
+	return s.q.CorrigirSerie(ctx, db.CorrigirSerieParams{LoadKg: c, Reps: r, Rir: ri, Warmup: aq, ID: l.ID, UserID: uid})
 }
 
 // ApagarSerie desfaz a última série de um exercício do treino em andamento. Só a última:
@@ -227,4 +239,218 @@ func (s *Servico) TrocarNoTreinoAberto(ctx context.Context, uid pgtype.UUID, ses
 		return conflito("esse exercício já tem séries; registre o substituto como exercício novo")
 	}
 	return s.q.TrocarExercicioDaSessao(ctx, db.TrocarExercicioDaSessaoParams{ExerciseID: exercicioID, ID: item, UserID: uid})
+}
+
+// CriarPlano cria um plano do zero (com treinos iniciais opcionais) e o ativa caso o usuário
+// ainda não tenha nenhum plano ativo.
+func (s *Servico) CriarPlano(ctx context.Context, uid pgtype.UUID, nome string, treinos []string) (int64, error) {
+	limpo, msg := textoOpcional(&nome, nomeMaximo, "nome do plano")
+	if msg != "" || !limpo.Valid {
+		if msg == "" {
+			msg = "dê um nome ao plano"
+		}
+		return 0, invalido(msg)
+	}
+	if len(treinos) > 14 {
+		return 0, invalido("no máximo 14 treinos por plano")
+	}
+	nomesTreinos := make([]string, 0, len(treinos))
+	for _, t := range treinos {
+		nt, m := textoOpcional(&t, nomeMaximo, "nome do treino")
+		if m != "" {
+			return 0, invalido(m)
+		}
+		if nt.Valid {
+			nomesTreinos = append(nomesTreinos, nt.String)
+		}
+	}
+	if len(nomesTreinos) == 0 {
+		nomesTreinos = []string{"Treino A"}
+	}
+
+	var id int64
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		atuais, err := q.ListarPlanos(ctx, uid)
+		if err != nil {
+			return err
+		}
+		temAtivo := false
+		for _, p := range atuais {
+			if p.Active {
+				temAtivo = true
+			}
+		}
+		id, err = q.CriarPlano(ctx, db.CriarPlanoParams{UserID: uid, Name: limpo.String})
+		if err != nil {
+			return err
+		}
+		for i, nt := range nomesTreinos {
+			if _, err := q.AdicionarTreinoAoPlano(ctx, db.AdicionarTreinoAoPlanoParams{
+				UserID: uid, PlanID: id, Name: nt, Sequence: int32(i + 1),
+			}); err != nil {
+				return err
+			}
+		}
+		if !temAtivo {
+			return q.AtivarPlano(ctx, db.AtivarPlanoParams{ID: id, UserID: uid})
+		}
+		return nil
+	})
+	return id, err
+}
+
+func (s *Servico) RenomearPlano(ctx context.Context, uid pgtype.UUID, planoID int64, nome string) error {
+	limpo, msg := textoOpcional(&nome, nomeMaximo, "nome do plano")
+	if msg != "" || !limpo.Valid {
+		if msg == "" {
+			msg = "dê um nome ao plano"
+		}
+		return invalido(msg)
+	}
+	n, err := s.q.RenomearPlano(ctx, db.RenomearPlanoParams{ID: planoID, UserID: uid, Name: limpo.String})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return naoEncontrado("plano não encontrado")
+	}
+	return nil
+}
+
+func (s *Servico) ApagarPlano(ctx context.Context, uid pgtype.UUID, planoID int64) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		n, err := q.ApagarPlano(ctx, db.ApagarPlanoParams{ID: planoID, UserID: uid})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return naoEncontrado("plano não encontrado")
+		}
+		restantes, err := q.ListarPlanos(ctx, uid)
+		if err != nil || len(restantes) == 0 {
+			return err
+		}
+		for _, r := range restantes {
+			if r.Active {
+				return nil
+			}
+		}
+		return q.AtivarPlano(ctx, db.AtivarPlanoParams{ID: restantes[0].ID, UserID: uid})
+	})
+}
+
+func (s *Servico) AdicionarTreinoAoPlano(ctx context.Context, uid pgtype.UUID, planoID int64, nome string) (int64, error) {
+	limpo, msg := textoOpcional(&nome, nomeMaximo, "nome do treino")
+	if msg != "" || !limpo.Valid {
+		if msg == "" {
+			msg = "dê um nome ao treino"
+		}
+		return 0, invalido(msg)
+	}
+	var id int64
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if _, err := q.PlanoDoUsuario(ctx, db.PlanoDoUsuarioParams{ID: planoID, UserID: uid}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return naoEncontrado("plano não encontrado")
+			}
+			return err
+		}
+		seq, err := q.ProximaSequenciaDeTreino(ctx, db.ProximaSequenciaDeTreinoParams{PlanID: planoID, UserID: uid})
+		if err != nil {
+			return err
+		}
+		if seq > 14 {
+			return invalido("no máximo 14 treinos por plano")
+		}
+		id, err = q.AdicionarTreinoAoPlano(ctx, db.AdicionarTreinoAoPlanoParams{
+			UserID: uid, PlanID: planoID, Name: limpo.String, Sequence: seq,
+		})
+		return err
+	})
+	return id, err
+}
+
+func (s *Servico) RenomearTreinoDoPlano(ctx context.Context, uid pgtype.UUID, treinoID int64, nome string) error {
+	limpo, msg := textoOpcional(&nome, nomeMaximo, "nome do treino")
+	if msg != "" || !limpo.Valid {
+		if msg == "" {
+			msg = "dê um nome ao treino"
+		}
+		return invalido(msg)
+	}
+	n, err := s.q.RenomearTreinoDoPlano(ctx, db.RenomearTreinoDoPlanoParams{ID: treinoID, UserID: uid, Name: limpo.String})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return naoEncontrado("treino do plano não encontrado")
+	}
+	return nil
+}
+
+func (s *Servico) ApagarTreinoDoPlano(ctx context.Context, uid pgtype.UUID, treinoID int64) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		apagado, err := q.ApagarTreinoDoPlano(ctx, db.ApagarTreinoDoPlanoParams{ID: treinoID, UserID: uid})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return naoEncontrado("treino do plano não encontrado")
+		}
+		if err != nil {
+			return err
+		}
+		if err := q.AfastarSequenciaDeTreinosDepoisDe(ctx, db.AfastarSequenciaDeTreinosDepoisDeParams{
+			PlanID: apagado.PlanID, UserID: uid, Sequence: apagado.Sequence,
+		}); err != nil {
+			return err
+		}
+		return q.TrazerSequenciaDeTreinosAfastados(ctx, db.TrazerSequenciaDeTreinosAfastadosParams{
+			PlanID: apagado.PlanID, UserID: uid,
+		})
+	})
+}
+
+// ReordenarExerciciosDoTreino aplica a nova ordem inteira de uma vez (arrastar e soltar no desktop).
+func (s *Servico) ReordenarExerciciosDoTreino(ctx context.Context, uid pgtype.UUID, treinoID int64, ordem []int64) error {
+	if len(ordem) == 0 {
+		return invalido("informe os exercícios do treino")
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if _, err := q.TreinoDoPlanoDoUsuario(ctx, db.TreinoDoPlanoDoUsuarioParams{ID: treinoID, UserID: uid}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return naoEncontrado("treino do plano não encontrado")
+			}
+			return err
+		}
+		atuais, err := q.ExerciciosDoTreinoDoPlano(ctx, db.ExerciciosDoTreinoDoPlanoParams{PlanWorkoutID: treinoID, UserID: uid})
+		if err != nil {
+			return err
+		}
+		if len(atuais) != len(ordem) {
+			return invalido("a lista precisa conter exatamente os exercícios atuais do treino")
+		}
+		pertence := map[int64]bool{}
+		for _, a := range atuais {
+			pertence[a.ID] = true
+		}
+		vistos := map[int64]bool{}
+		for _, id := range ordem {
+			if !pertence[id] || vistos[id] {
+				return invalido("lista de exercícios inválida para este treino")
+			}
+			vistos[id] = true
+		}
+		if err := q.AfastarTodosExerciciosDoTreino(ctx, db.AfastarTodosExerciciosDoTreinoParams{PlanWorkoutID: treinoID, UserID: uid}); err != nil {
+			return err
+		}
+		for i, id := range ordem {
+			if err := q.MudarPosicao(ctx, db.MudarPosicaoParams{ID: id, UserID: uid, Position: int32(i + 1)}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

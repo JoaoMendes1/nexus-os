@@ -18,6 +18,8 @@ export type TreinoDoExercicio = {
   importado: boolean
   series: SerieFeita[]
   melhor: SerieFeita
+  um_rm_estimado?: number
+  volume_kg?: number
   recorde: Recorde | null
 }
 
@@ -27,4 +29,53 @@ export type ProgressoDoExercicio = {
   exercicio: Exercicio
   treinos: TreinoDoExercicio[]
   recordes: MarcaAtual[]
+}
+
+export type ResumoDaSemana = {
+  inicio: string
+  treinos: number
+  meta: number
+  series_validas: number
+  volume_kg: number
+}
+
+export type VolumeDoGrupo = {
+  grupo: string
+  series: number
+  series_semana_anterior: number
+  volume_kg: number
+  previsto_no_plano: number
+  prioridade: boolean
+}
+
+export type Plato = {
+  exercicio_id: number
+  exercicio: string
+  metrica: '1rm_estimado' | 'reps'
+  melhor: number
+  ultima: number
+  sessoes: number
+  rir_medio: number | null
+  sugestao: string
+}
+
+export type DiaDoMapa = {
+  data: string
+  treinos: number
+  series: number
+  cardio_min: number
+  descanso: boolean
+}
+
+export type MapaAnual = {
+  inicio: string
+  fim: string
+  dias: DiaDoMapa[]
+}
+
+export type Analise = {
+  semana: ResumoDaSemana
+  volume: VolumeDoGrupo[]
+  platos: Plato[]
+  mapa: MapaAnual
 }

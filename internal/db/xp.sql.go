@@ -183,6 +183,44 @@ func (q *Queries) MomentosDeTreino(ctx context.Context, userID pgtype.UUID) ([]p
 	return items, nil
 }
 
+const resumoDeEventosDoUsuario = `-- name: ResumoDeEventosDoUsuario :one
+SELECT
+    count(*) FILTER (WHERE type = 'workout.session_finished' AND COALESCE((payload->>'series')::int, 0) > 0)::int AS treinos,
+    count(*) FILTER (WHERE type = 'workout.session_finished' AND COALESCE((payload->>'registro_exato')::boolean, false))::int AS treinos_exatos,
+    count(*) FILTER (WHERE type = 'workout.session_finished' AND COALESCE((payload->>'completo')::boolean, false))::int AS treinos_completos,
+    COALESCE(sum((payload->>'recordes')::int) FILTER (WHERE type = 'workout.session_finished'), 0)::int AS recordes,
+    count(*) FILTER (WHERE type = 'week.goal_met')::int AS metas_semanais,
+    count(*) FILTER (WHERE type = 'mission.completed')::int AS missoes_cumpridas,
+    count(*) FILTER (WHERE type = 'activity.logged')::int AS dias_atividade
+FROM events
+WHERE user_id = $1
+`
+
+type ResumoDeEventosDoUsuarioRow struct {
+	Treinos          int32
+	TreinosExatos    int32
+	TreinosCompletos int32
+	Recordes         int32
+	MetasSemanais    int32
+	MissoesCumpridas int32
+	DiasAtividade    int32
+}
+
+func (q *Queries) ResumoDeEventosDoUsuario(ctx context.Context, userID pgtype.UUID) (ResumoDeEventosDoUsuarioRow, error) {
+	row := q.db.QueryRow(ctx, resumoDeEventosDoUsuario, userID)
+	var i ResumoDeEventosDoUsuarioRow
+	err := row.Scan(
+		&i.Treinos,
+		&i.TreinosExatos,
+		&i.TreinosCompletos,
+		&i.Recordes,
+		&i.MetasSemanais,
+		&i.MissoesCumpridas,
+		&i.DiasAtividade,
+	)
+	return i, err
+}
+
 const salvarMetaSemanal = `-- name: SalvarMetaSemanal :exec
 INSERT INTO weekly_goals (user_id, valid_from, days) VALUES ($1, $2, $3)
 ON CONFLICT (user_id, valid_from) DO UPDATE SET days = EXCLUDED.days

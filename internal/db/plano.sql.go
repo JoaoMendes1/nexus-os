@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const adicionarTreinoAoPlano = `-- name: AdicionarTreinoAoPlano :one
+INSERT INTO plan_workouts (user_id, plan_id, name, sequence)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type AdicionarTreinoAoPlanoParams struct {
+	UserID   pgtype.UUID
+	PlanID   int64
+	Name     string
+	Sequence int32
+}
+
+func (q *Queries) AdicionarTreinoAoPlano(ctx context.Context, arg AdicionarTreinoAoPlanoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, adicionarTreinoAoPlano,
+		arg.UserID,
+		arg.PlanID,
+		arg.Name,
+		arg.Sequence,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const afastarPosicoesDepoisDe = `-- name: AfastarPosicoesDepoisDe :exec
 
 UPDATE plan_exercises SET position = position + 100000
@@ -30,6 +55,37 @@ func (q *Queries) AfastarPosicoesDepoisDe(ctx context.Context, arg AfastarPosico
 	return err
 }
 
+const afastarSequenciaDeTreinosDepoisDe = `-- name: AfastarSequenciaDeTreinosDepoisDe :exec
+UPDATE plan_workouts SET sequence = sequence + 100000
+WHERE plan_id = $1 AND user_id = $2 AND sequence > $3
+`
+
+type AfastarSequenciaDeTreinosDepoisDeParams struct {
+	PlanID   int64
+	UserID   pgtype.UUID
+	Sequence int32
+}
+
+func (q *Queries) AfastarSequenciaDeTreinosDepoisDe(ctx context.Context, arg AfastarSequenciaDeTreinosDepoisDeParams) error {
+	_, err := q.db.Exec(ctx, afastarSequenciaDeTreinosDepoisDe, arg.PlanID, arg.UserID, arg.Sequence)
+	return err
+}
+
+const afastarTodosExerciciosDoTreino = `-- name: AfastarTodosExerciciosDoTreino :exec
+UPDATE plan_exercises SET position = position + 100000
+WHERE plan_workout_id = $1 AND user_id = $2
+`
+
+type AfastarTodosExerciciosDoTreinoParams struct {
+	PlanWorkoutID int64
+	UserID        pgtype.UUID
+}
+
+func (q *Queries) AfastarTodosExerciciosDoTreino(ctx context.Context, arg AfastarTodosExerciciosDoTreinoParams) error {
+	_, err := q.db.Exec(ctx, afastarTodosExerciciosDoTreino, arg.PlanWorkoutID, arg.UserID)
+	return err
+}
+
 const apagarExercicioDoPlano = `-- name: ApagarExercicioDoPlano :exec
 DELETE FROM plan_exercises WHERE id = $1 AND user_id = $2
 `
@@ -42,6 +98,46 @@ type ApagarExercicioDoPlanoParams struct {
 func (q *Queries) ApagarExercicioDoPlano(ctx context.Context, arg ApagarExercicioDoPlanoParams) error {
 	_, err := q.db.Exec(ctx, apagarExercicioDoPlano, arg.ID, arg.UserID)
 	return err
+}
+
+const apagarPlano = `-- name: ApagarPlano :execrows
+DELETE FROM workout_plans WHERE id = $1 AND user_id = $2
+`
+
+type ApagarPlanoParams struct {
+	ID     int64
+	UserID pgtype.UUID
+}
+
+func (q *Queries) ApagarPlano(ctx context.Context, arg ApagarPlanoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarPlano, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarTreinoDoPlano = `-- name: ApagarTreinoDoPlano :one
+DELETE FROM plan_workouts
+WHERE id = $1 AND user_id = $2
+RETURNING plan_id, sequence
+`
+
+type ApagarTreinoDoPlanoParams struct {
+	ID     int64
+	UserID pgtype.UUID
+}
+
+type ApagarTreinoDoPlanoRow struct {
+	PlanID   int64
+	Sequence int32
+}
+
+func (q *Queries) ApagarTreinoDoPlano(ctx context.Context, arg ApagarTreinoDoPlanoParams) (ApagarTreinoDoPlanoRow, error) {
+	row := q.db.QueryRow(ctx, apagarTreinoDoPlano, arg.ID, arg.UserID)
+	var i ApagarTreinoDoPlanoRow
+	err := row.Scan(&i.PlanID, &i.Sequence)
+	return i, err
 }
 
 const atualizarExercicioDoPlano = `-- name: AtualizarExercicioDoPlano :exec
@@ -124,7 +220,9 @@ func (q *Queries) ExercicioNaPosicao(ctx context.Context, arg ExercicioNaPosicao
 const listarExerciciosDoPlano = `-- name: ListarExerciciosDoPlano :many
 SELECT pe.id, pe.plan_workout_id, pe.position, pe.sets, pe.reps_min, pe.reps_max,
        pe.target_load_kg AS target_load_kg, pe.rest_seconds, pe.suggest_progression, pe.notes,
-       e.id AS exercise_id, e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
+       e.id AS exercise_id, e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit,
+       e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes,
+       e.instructions, (e.photo_mime IS NOT NULL)::boolean AS has_photo
 FROM plan_exercises pe
 JOIN plan_workouts pw ON pw.id = pe.plan_workout_id AND pw.user_id = pe.user_id
 JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
@@ -151,10 +249,16 @@ type ListarExerciciosDoPlanoRow struct {
 	ExerciseID         int64
 	Name               string
 	MuscleGroup        pgtype.Text
+	SecondaryMuscles   []string
+	Equipment          pgtype.Text
 	LoadUnit           string
 	RepsUnit           string
 	LoadStepKg         pgtype.Float8
 	PerSide            bool
+	VideoUrl           pgtype.Text
+	SetupNotes         pgtype.Text
+	Instructions       pgtype.Text
+	HasPhoto           bool
 }
 
 func (q *Queries) ListarExerciciosDoPlano(ctx context.Context, arg ListarExerciciosDoPlanoParams) ([]ListarExerciciosDoPlanoRow, error) {
@@ -180,10 +284,16 @@ func (q *Queries) ListarExerciciosDoPlano(ctx context.Context, arg ListarExercic
 			&i.ExerciseID,
 			&i.Name,
 			&i.MuscleGroup,
+			&i.SecondaryMuscles,
+			&i.Equipment,
 			&i.LoadUnit,
 			&i.RepsUnit,
 			&i.LoadStepKg,
 			&i.PerSide,
+			&i.VideoUrl,
+			&i.SetupNotes,
+			&i.Instructions,
+			&i.HasPhoto,
 		); err != nil {
 			return nil, err
 		}
@@ -316,6 +426,58 @@ func (q *Queries) ProximaPosicaoNoTreino(ctx context.Context, arg ProximaPosicao
 	return column_1, err
 }
 
+const proximaSequenciaDeTreino = `-- name: ProximaSequenciaDeTreino :one
+SELECT (COALESCE(max(sequence), 0) + 1)::int FROM plan_workouts WHERE plan_id = $1 AND user_id = $2
+`
+
+type ProximaSequenciaDeTreinoParams struct {
+	PlanID int64
+	UserID pgtype.UUID
+}
+
+func (q *Queries) ProximaSequenciaDeTreino(ctx context.Context, arg ProximaSequenciaDeTreinoParams) (int32, error) {
+	row := q.db.QueryRow(ctx, proximaSequenciaDeTreino, arg.PlanID, arg.UserID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const renomearPlano = `-- name: RenomearPlano :execrows
+UPDATE workout_plans SET name = $1 WHERE id = $2 AND user_id = $3
+`
+
+type RenomearPlanoParams struct {
+	Name   string
+	ID     int64
+	UserID pgtype.UUID
+}
+
+func (q *Queries) RenomearPlano(ctx context.Context, arg RenomearPlanoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renomearPlano, arg.Name, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const renomearTreinoDoPlano = `-- name: RenomearTreinoDoPlano :execrows
+UPDATE plan_workouts SET name = $1 WHERE id = $2 AND user_id = $3
+`
+
+type RenomearTreinoDoPlanoParams struct {
+	Name   string
+	ID     int64
+	UserID pgtype.UUID
+}
+
+func (q *Queries) RenomearTreinoDoPlano(ctx context.Context, arg RenomearTreinoDoPlanoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renomearTreinoDoPlano, arg.Name, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const trazerPosicoesAfastadas = `-- name: TrazerPosicoesAfastadas :exec
 UPDATE plan_exercises SET position = position - 100000 - 1
 WHERE plan_workout_id = $1 AND user_id = $2 AND position > 100000
@@ -328,6 +490,21 @@ type TrazerPosicoesAfastadasParams struct {
 
 func (q *Queries) TrazerPosicoesAfastadas(ctx context.Context, arg TrazerPosicoesAfastadasParams) error {
 	_, err := q.db.Exec(ctx, trazerPosicoesAfastadas, arg.PlanWorkoutID, arg.UserID)
+	return err
+}
+
+const trazerSequenciaDeTreinosAfastados = `-- name: TrazerSequenciaDeTreinosAfastados :exec
+UPDATE plan_workouts SET sequence = sequence - 100000 - 1
+WHERE plan_id = $1 AND user_id = $2 AND sequence > 100000
+`
+
+type TrazerSequenciaDeTreinosAfastadosParams struct {
+	PlanID int64
+	UserID pgtype.UUID
+}
+
+func (q *Queries) TrazerSequenciaDeTreinosAfastados(ctx context.Context, arg TrazerSequenciaDeTreinosAfastadosParams) error {
+	_, err := q.db.Exec(ctx, trazerSequenciaDeTreinosAfastados, arg.PlanID, arg.UserID)
 	return err
 }
 

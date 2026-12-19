@@ -1,10 +1,11 @@
-import { History, Lightbulb, Pencil, Replace } from 'lucide-react'
+import { BookOpen, History, Lightbulb, Pencil, Replace, StickyNote } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { FormSerie } from './FormSerie'
 import { dataRelativa, descreverSerie, formatarCarga, formatarDescanso, formatarMeta, ondeVaiACarga, resumirSerie } from './formato'
+import { ReferenciaExercicio } from './ReferenciaExercicio'
 import { sugerir } from './sugestao'
-import type { ExercicioDaSessao, Serie, ValoresSerie } from './tipos'
+import type { Exercicio, ExercicioDaSessao, Serie, ValoresSerie } from './tipos'
 
 // O exercício em foco: o que fazer (em uma frase), as séries feitas e a próxima.
 export function ExercicioAtual({
@@ -14,6 +15,7 @@ export function ExercicioAtual({
   aoCorrigir,
   aoApagar,
   aoTrocar,
+  aoAtualizarExercicio,
 }: {
   item: ExercicioDaSessao
   ocupado: boolean
@@ -21,24 +23,40 @@ export function ExercicioAtual({
   aoCorrigir: (serie: Serie, v: ValoresSerie) => Promise<boolean>
   aoApagar: (serie: Serie) => void
   aoTrocar: () => void
+  aoAtualizarExercicio?: (ex: Exercicio) => void
 }) {
   const [corrigindo, setCorrigindo] = useState<Serie | null>(null)
+  const [verReferencia, setVerReferencia] = useState(false)
   // Número da série que acabou de ser salva: o formulário seguinte nasce mostrando "salva".
   const [salvaAgora, setSalvaAgora] = useState<number | null>(null)
   const ex = item.exercicio
   const ultima = item.series.at(-1)
   const alvo = item.alvo
   const carga = formatarCarga(item.progressao?.carga_kg ?? alvo?.carga_kg ?? null, ex)
+  const validasFeitas = item.series.filter((s) => !s.aquecimento).length
   const proxima = item.series.length + 1
-  const pendentes = Math.max(0, (alvo?.series ?? 0) - proxima)
+  const pendentes = Math.max(0, (alvo?.series ?? 0) - validasFeitas - 1)
 
   return (
     <section aria-label={ex.nome} className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 lg:p-6">
-      <header>
-        <h2 className="font-display text-2xl font-bold tracking-wide lg:text-3xl">{ex.nome}</h2>
-        {item.substituiu && <p className="text-sm text-text-muted">no lugar de {item.substituiu.nome}</p>}
+      <header className="space-y-1.5">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className="font-display text-2xl font-bold tracking-wide lg:text-3xl">{ex.nome}</h2>
+            {item.substituiu && <p className="text-sm text-text-muted">no lugar de {item.substituiu.nome}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={() => setVerReferencia((v) => !v)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text hover:border-xp"
+          >
+            <BookOpen aria-hidden="true" className="size-3.5 text-xp" />
+            {verReferencia ? 'Fechar guia' : 'Execução'}
+          </button>
+        </div>
+
         {alvo && (
-          <p className="mt-2 text-lg">
+          <p className="text-base sm:text-lg">
             Faça <strong>{formatarMeta(alvo, ex, true)}</strong>
             {carga && (
               <>
@@ -49,17 +67,59 @@ export function ExercicioAtual({
             .
           </p>
         )}
-        {(alvo?.notas || alvo?.descanso_s) && (
-          <p className="mt-1 text-sm text-text-muted">
-            {[alvo.notas, alvo.descanso_s ? `Descanso de ${formatarDescanso(alvo.descanso_s)}.` : null].filter(Boolean).join(' ')}
+        {(alvo?.notas || alvo?.descanso_s || ex.notas_setup) && (
+          <p className="text-xs sm:text-sm text-text-muted">
+            {[
+              ex.notas_setup ? `Regulagem: ${ex.notas_setup}.` : null,
+              alvo?.notas,
+              alvo?.descanso_s ? `Descanso de ${formatarDescanso(alvo.descanso_s)}.` : null,
+            ]
+              .filter(Boolean)
+              .join(' ')}
           </p>
         )}
       </header>
 
-      <div className="flex flex-col gap-4 lg:hidden">
-        <Dica item={item} />
-        <UltimaVez item={item} />
-      </div>
+      {verReferencia && (
+        <ReferenciaExercicio
+          exercicio={ex}
+          aoAtualizar={aoAtualizarExercicio}
+          aoFechar={() => setVerReferencia(false)}
+        />
+      )}
+
+      {/* Memórias recentes do exercício (dor, pegada, ajuste) */}
+      {item.memorias && item.memorias.length > 0 && (
+        <div className="flex items-start gap-2 rounded-xl border border-xp/40 bg-surface-2 px-3 py-2 text-xs">
+          <StickyNote aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+          <div className="space-y-0.5">
+            <p className="font-semibold text-text">Lembrete das suas notas</p>
+            <p className="text-text-muted">{item.memorias[0].texto}</p>
+          </div>
+        </div>
+      )}
+
+      {/* No celular, Dica e Última vez ficam compactas/colapsáveis para o formulário caber sem rolagem */}
+      {(item.progressao || item.ultima_vez) && (
+        <details className="rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm lg:hidden">
+          <summary className="cursor-pointer list-none font-medium text-text flex items-center justify-between gap-2">
+            <span className="truncate">
+              {item.progressao
+                ? item.progressao.acao === 'subir'
+                  ? `Dica: subir ${item.progressao.carga_kg !== null ? `para ${formatarCarga(item.progressao.carga_kg, ex)}` : 'carga'} (${item.progressao.reps_alvo} reps)`
+                  : `Dica: mirar ${item.progressao.reps_alvo} reps em todas`
+                : item.ultima_vez
+                  ? `Última vez (${dataRelativa(item.ultima_vez.data)}): ${item.ultima_vez.series.length} séries`
+                  : 'Ver última vez'}
+            </span>
+            <span className="shrink-0 text-xs text-text-muted underline">Detalhes</span>
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <Dica item={item} />
+            <UltimaVez item={item} />
+          </div>
+        </details>
+      )}
 
       <ol className="flex flex-col">
         {item.series.map((s) => (
@@ -93,11 +153,23 @@ export function ExercicioAtual({
                 className="flex w-full items-center gap-3 py-3 text-left"
                 aria-label={`Série ${s.numero}: ${descreverSerie(s, ex)}. Toque para corrigir.`}
               >
-                <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-riqueza text-bg">
+                <span
+                  aria-hidden="true"
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
+                    s.aquecimento ? 'bg-surface-2 text-forca border border-forca/40' : 'bg-riqueza text-bg'
+                  }`}
+                >
                   <CheckDesenhado className="size-4" />
                 </span>
                 <span className="flex-1">
-                  <span className="block font-semibold">Série {s.numero}</span>
+                  <span className="flex items-center gap-2 font-semibold">
+                    Série {s.numero}
+                    {s.aquecimento && (
+                      <span className="rounded-full bg-forca/15 px-2 py-0.5 text-[11px] font-semibold text-forca">
+                        Aquecimento
+                      </span>
+                    )}
+                  </span>
                   <span className="text-sm text-text-muted">{descreverSerie(s, ex)}</span>
                 </span>
                 <Pencil aria-hidden="true" className="size-4 text-text-muted" />

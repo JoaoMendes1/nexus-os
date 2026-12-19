@@ -19,6 +19,7 @@ import (
 	"github.com/JoaoMendes1/nexus-os/internal/config"
 	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/httpapi"
+	"github.com/JoaoMendes1/nexus-os/internal/ia"
 	"github.com/JoaoMendes1/nexus-os/internal/servidormcp"
 	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
@@ -66,6 +67,7 @@ func executar() error {
 	}
 	// O mesmo serviço atende o app e o MCP: as regras do treino são uma só.
 	servicoAcademia := academia.NovoServico(pool, auth.UsuarioDoContexto, motorXP)
+	servicoAcademia.DefinirMediaDir(cfg.MediaDir)
 	if cfg.DadosIniciais != "" {
 		importarDadosIniciais(ctx, pool, servicoAcademia, servicoAuth, cfg.DadosIniciais)
 	}
@@ -77,6 +79,21 @@ func executar() error {
 
 	oauth := servidormcp.NovoOAuth(pool, auth.UsuarioDoContexto, cfg.URLPublica)
 	servicoXP := xp.NovoServico(pool, motorXP, auth.UsuarioDoContexto)
+	servicoIA := ia.NovoServico(pool, servicoAcademia, servicoXP, auth.UsuarioDoContexto, ia.Config{
+		GroqAPIKey:       cfg.GroqAPIKey,
+		OpenRouterAPIKey: cfg.OpenRouterAPIKey,
+		GeminiAPIKey:     cfg.GeminiAPIKey,
+	})
+	servicoAcademia.DefinirIndexadorMemoria(servicoIA.IndexarPendentes)
+	if err := servicoAcademia.SincronizarMemoriasPendentes(ctx); err != nil {
+		slog.Error("server: sincronizar memórias pendentes", "erro", err)
+	}
+	go func() {
+		bg, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		servicoIA.IndexarTodosPendentes(bg)
+	}()
+
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.NewRouter(httpapi.Deps{
@@ -84,8 +101,9 @@ func executar() error {
 			Auth:        servicoAuth,
 			Academia:    servicoAcademia,
 			XP:          servicoXP,
+			IA:          servicoIA,
 			TokensMCP:   servidormcp.NovosTokens(pool, auth.UsuarioDoContexto),
-			MCP:         servidormcp.Novo(pool, servicoAcademia, servicoXP, oauth),
+			MCP:         servidormcp.Novo(pool, servicoAcademia, servicoXP, oauth, servicoIA),
 			OAuth:       oauth,
 			DirEstatico: cfg.StaticDir,
 		}),

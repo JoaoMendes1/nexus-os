@@ -2,16 +2,17 @@ import { AnimatePresence, motion } from 'motion/react'
 import { IndicadorAtivo } from '../components/movimento/IndicadorAtivo'
 import { mola } from '../components/movimento/molas'
 import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
-import { ArrowDown, ArrowUp, Check, ClipboardList, Pencil, Plus, Star, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowDown, ArrowUp, BookOpen, Check, ClipboardList, GripVertical, Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { formatarCarga, formatarDescanso, formatarMeta, gruposDe, listarGrupos } from '../academia/formato'
+import { ReferenciaExercicio } from '../academia/ReferenciaExercicio'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import type { Exercicio } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
-import { botao, botaoSecundario } from '../components/ui/classes'
+import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
 import { plano } from '../plano/api'
 import { FormItemDoPlano } from '../plano/FormItemDoPlano'
@@ -19,7 +20,7 @@ import type { ItemDoPlano, Plano, RespostaPlanos, TreinoComExercicios, ValoresIt
 
 const NOVO: ValoresItem = { series: 3, reps_min: 8, reps_max: 12, carga_kg: null, descanso_s: null, sugerir_progressao: true, notas: null }
 
-// O plano: para ler por padrão, com cada treino por extenso. Setas, edição e lixeira só
+// O plano: para ler por padrão, com cada treino por extenso. Setas, arrastar, edição e lixeira só
 // aparecem no modo "Editar plano", para a tela do dia a dia não parecer um formulário.
 // Editar o plano nunca muda o que já foi registrado.
 export function Planos() {
@@ -27,9 +28,15 @@ export function Planos() {
   const [planoId, setPlanoId] = useState<number | null>(null)
   const [treinoId, setTreinoId] = useState<number | null>(null)
   const [editandoPlano, setEditandoPlano] = useState(false)
+  const [criandoPlano, setCriandoPlano] = useState(false)
   const [editando, setEditando] = useState<number | null>(null)
+  const [referenciaId, setReferenciaId] = useState<number | null>(null)
   const [novo, setNovo] = useState<Exercicio | null>(null)
   const [seletor, setSeletor] = useState(false)
+  const [arrastandoId, setArrastandoId] = useState<number | null>(null)
+  const [nomeNovoTreino, setNomeNovoTreino] = useState('')
+  const [renomearPlanoTxt, setRenomearPlanoTxt] = useState('')
+  const [renomearTreinoTxt, setRenomearTreinoTxt] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
 
@@ -67,10 +74,31 @@ export function Planos() {
     return (
       <>
         <CabecalhoPagina titulo="Meu plano" />
-        <EstadoVazio Icone={ClipboardList} titulo="Nenhum plano cadastrado" texto="Importe o plano e o histórico em Ajustes." />
-        <Link to="/ajustes" className={`${botaoSecundario} mx-auto mt-4 w-fit`}>
-          Ir para Ajustes
-        </Link>
+        {criandoPlano ? (
+          <FormNovoPlano
+            ocupado={ocupado}
+            aoCancelar={() => setCriandoPlano(false)}
+            aoCriar={(nome, treinos) =>
+              void executar(() => plano.criar(nome, treinos)).then((ok) => ok && setCriandoPlano(false))
+            }
+          />
+        ) : (
+          <>
+            <EstadoVazio
+              Icone={ClipboardList}
+              titulo="Nenhum plano cadastrado"
+              texto="Crie seu primeiro plano do zero ou importe o plano e o histórico em Ajustes."
+            />
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button type="button" className={`${botao} w-auto`} onClick={() => setCriandoPlano(true)}>
+                <Plus aria-hidden="true" className="size-4" /> Criar plano
+              </button>
+              <Link to="/ajustes" className={`${botaoSecundario} w-fit`}>
+                Ir para Ajustes
+              </Link>
+            </div>
+          </>
+        )}
       </>
     )
   }
@@ -82,6 +110,25 @@ export function Planos() {
     setEditandoPlano(false)
     setEditando(null)
     setNovo(null)
+    setRenomearPlanoTxt('')
+    setRenomearTreinoTxt('')
+    setNomeNovoTreino('')
+  }
+
+  function aoSoltarExercicio(destinoId: number) {
+    if (!treino || arrastandoId === null || arrastandoId === destinoId) {
+      setArrastandoId(null)
+      return
+    }
+    const ids = treino.exercicios.map((e) => e.id)
+    const origemIdx = ids.indexOf(arrastandoId)
+    const destinoIdx = ids.indexOf(destinoId)
+    setArrastandoId(null)
+    if (origemIdx < 0 || destinoIdx < 0) return
+    const novaOrdem = [...ids]
+    const [movido] = novaOrdem.splice(origemIdx, 1)
+    novaOrdem.splice(destinoIdx, 0, movido)
+    void executar(() => plano.reordenar(treino.id, novaOrdem))
   }
 
   return (
@@ -90,19 +137,39 @@ export function Planos() {
         titulo="Meu plano"
         subtitulo={atual.nome + (atual.ativo ? ' · em uso' : '')}
         acao={
-          editandoPlano ? (
-            <button type="button" className={`${botao} w-auto`} onClick={sairDaEdicao}>
-              <Check aria-hidden="true" className="size-5" />
-              Pronto
-            </button>
-          ) : (
-            <button type="button" className={botaoSecundario} onClick={() => setEditandoPlano(true)}>
-              <Pencil aria-hidden="true" className="size-4" />
-              Editar plano
-            </button>
-          )
+          <div className="flex items-center gap-2">
+            {!editandoPlano && (
+              <button type="button" className={botaoSecundario} onClick={() => setCriandoPlano((v) => !v)}>
+                <Plus aria-hidden="true" className="size-4" />
+                Novo plano
+              </button>
+            )}
+            {editandoPlano ? (
+              <button type="button" className={`${botao} w-auto`} onClick={sairDaEdicao}>
+                <Check aria-hidden="true" className="size-5" />
+                Pronto
+              </button>
+            ) : (
+              <button type="button" className={botaoSecundario} onClick={() => setEditandoPlano(true)}>
+                <Pencil aria-hidden="true" className="size-4" />
+                Editar plano
+              </button>
+            )}
+          </div>
         }
       />
+
+      {criandoPlano && (
+        <div className="mb-4">
+          <FormNovoPlano
+            ocupado={ocupado}
+            aoCancelar={() => setCriandoPlano(false)}
+            aoCriar={(nome, treinos) =>
+              void executar(() => plano.criar(nome, treinos)).then((ok) => ok && setCriandoPlano(false))
+            }
+          />
+        </div>
+      )}
 
       {planos.length > 1 && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -126,6 +193,39 @@ export function Planos() {
         </div>
       )}
 
+      {editandoPlano && (
+        <Cartao className="mb-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              className={`${campo} max-w-xs`}
+              placeholder={atual.nome}
+              aria-label="Novo nome do plano"
+              value={renomearPlanoTxt}
+              onChange={(e) => setRenomearPlanoTxt(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={ocupado || !renomearPlanoTxt.trim()}
+              onClick={() =>
+                void executar(() => plano.renomear(atual.id, renomearPlanoTxt.trim())).then((ok) => ok && setRenomearPlanoTxt(''))
+              }
+              className={botaoSecundario}
+            >
+              Renomear plano
+            </button>
+            <SegurarParaConfirmar
+              rotulo={`Apagar plano ${atual.nome}`}
+              disabled={ocupado}
+              aoConfirmar={() => void executar(() => plano.apagar(atual.id)).then((ok) => ok && setPlanoId(null))}
+              className="ml-auto rounded-xl border border-forca/40 px-3 py-2 text-xs font-semibold text-forca"
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+              Segure para apagar plano
+            </SegurarParaConfirmar>
+          </div>
+        </Cartao>
+      )}
+
       {erro && (
         <p role="alert" className="mb-3 rounded-xl border border-forca px-3 py-2 text-sm">
           {erro}
@@ -146,6 +246,7 @@ export function Planos() {
                         setTreinoId(t.id)
                         setEditando(null)
                         setNovo(null)
+                        setReferenciaId(null)
                       }}
                     />
                   </li>
@@ -153,6 +254,31 @@ export function Planos() {
               </ul>
             </nav>
           )}
+
+          {editandoPlano && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!nomeNovoTreino.trim()) return
+                void executar(() => plano.adicionarTreino(atual.id, nomeNovoTreino.trim())).then((ok) => ok && setNomeNovoTreino(''))
+              }}
+              className="flex gap-2"
+            >
+              <input
+                className={campo}
+                placeholder="Novo treino (ex.: Full Body)"
+                aria-label="Nome do novo treino"
+                value={nomeNovoTreino}
+                onChange={(e) => setNomeNovoTreino(e.target.value)}
+              />
+              <button type="submit" disabled={ocupado || !nomeNovoTreino.trim()} className={botaoSecundario}>
+                <Plus aria-hidden="true" className="size-4" />
+              </button>
+            </form>
+          )}
+
+          <DistribuicaoDoPlano plano={atual} />
+
           <Prioridades
             plano={atual}
             grupos={grupos}
@@ -164,13 +290,62 @@ export function Planos() {
         {treino && (
           <section aria-label={treino.nome} className="flex min-w-0 flex-col gap-3">
             <div className="rounded-2xl border border-border bg-surface p-5">
-              <h2 className="font-display text-2xl font-bold">{treino.nome}</h2>
-              <p className="text-sm text-text-muted first-letter:uppercase">
-                {resumoDoTreino(treino)}
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-2xl font-bold">{treino.nome}</h2>
+                  <p className="text-sm text-text-muted first-letter:uppercase">{resumoDoTreino(treino)}</p>
+                </div>
+                {editandoPlano && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      className={`${campo} w-40 py-1.5 text-xs`}
+                      placeholder="Renomear treino"
+                      aria-label="Novo nome do treino"
+                      value={renomearTreinoTxt}
+                      onChange={(e) => setRenomearTreinoTxt(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      disabled={ocupado || !renomearTreinoTxt.trim()}
+                      onClick={() =>
+                        void executar(() => plano.renomearTreino(treino.id, renomearTreinoTxt.trim())).then(
+                          (ok) => ok && setRenomearTreinoTxt(''),
+                        )
+                      }
+                      className="rounded-xl border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold"
+                    >
+                      Renomear
+                    </button>
+                    <SegurarParaConfirmar
+                      rotulo={`Apagar treino ${treino.nome}`}
+                      disabled={ocupado}
+                      aoConfirmar={() => void executar(() => plano.apagarTreino(treino.id)).then((ok) => ok && setTreinoId(null))}
+                      className="rounded-xl border border-forca/40 px-2.5 py-1.5 text-xs font-semibold text-forca"
+                    >
+                      <Trash2 aria-hidden="true" className="size-3.5" />
+                    </SegurarParaConfirmar>
+                  </div>
+                )}
+              </div>
+
+              {editandoPlano && treino.exercicios.length > 1 && (
+                <p className="mt-2 hidden text-xs text-text-muted lg:block">
+                  Dica: no computador você também pode arrastar os exercícios pela alça para reordenar.
+                </p>
+              )}
+
               <ol className="mt-3 flex flex-col">
                 {treino.exercicios.map((it, i) => (
-                  <li key={it.id} className="border-t border-border py-3">
+                  <li
+                    key={it.id}
+                    draggable={editandoPlano && editando !== it.id}
+                    onDragStart={() => setArrastandoId(it.id)}
+                    onDragOver={(e) => {
+                      if (editandoPlano) e.preventDefault()
+                    }}
+                    onDrop={() => aoSoltarExercicio(it.id)}
+                    className={`border-t border-border py-3 ${arrastandoId === it.id ? 'opacity-50' : ''}`}
+                  >
                     {editando === it.id ? (
                       <>
                         <h3 className="mb-3 font-semibold">{it.exercicio.nome}</h3>
@@ -184,17 +359,28 @@ export function Planos() {
                         />
                       </>
                     ) : (
-                      <Item
-                        item={it}
-                        numero={i + 1}
-                        editavel={editandoPlano}
-                        primeiro={i === 0}
-                        ultimo={i === treino.exercicios.length - 1}
-                        ocupado={ocupado}
-                        aoEditar={() => setEditando(it.id)}
-                        aoMover={(d) => void executar(() => plano.mover(it.id, d))}
-                        aoRemover={() => void executar(() => plano.remover(it.id))}
-                      />
+                      <div className="space-y-3">
+                        <Item
+                          item={it}
+                          numero={i + 1}
+                          editavel={editandoPlano}
+                          primeiro={i === 0}
+                          ultimo={i === treino.exercicios.length - 1}
+                          ocupado={ocupado}
+                          referenciaAberta={referenciaId === it.id}
+                          aoAlternarReferencia={() => setReferenciaId((atualRef) => (atualRef === it.id ? null : it.id))}
+                          aoEditar={() => setEditando(it.id)}
+                          aoMover={(d) => void executar(() => plano.mover(it.id, d))}
+                          aoRemover={() => void executar(() => plano.remover(it.id))}
+                        />
+                        {referenciaId === it.id && (
+                          <ReferenciaExercicio
+                            exercicio={it.exercicio}
+                            aoAtualizar={() => void executar(() => plano.listar())}
+                            aoFechar={() => setReferenciaId(null)}
+                          />
+                        )}
+                      </div>
                     )}
                   </li>
                 ))}
@@ -225,18 +411,87 @@ export function Planos() {
       </div>
 
       <AnimatePresence>
-      {seletor && treino && (
-        <SeletorExercicio
-          titulo={`Adicionar a ${treino.nome}`}
-          aoFechar={() => setSeletor(false)}
-          aoEscolher={(ex) => {
-            setSeletor(false)
-            setNovo(ex)
-          }}
-        />
-      )}
+        {seletor && treino && (
+          <SeletorExercicio
+            titulo={`Adicionar a ${treino.nome}`}
+            aoFechar={() => setSeletor(false)}
+            aoEscolher={(ex) => {
+              setSeletor(false)
+              setNovo(ex)
+            }}
+          />
+        )}
       </AnimatePresence>
     </>
+  )
+}
+
+function FormNovoPlano({
+  ocupado,
+  aoCriar,
+  aoCancelar,
+}: {
+  ocupado: boolean
+  aoCriar: (nome: string, treinos: string[]) => void
+  aoCancelar: () => void
+}) {
+  const [nome, setNome] = useState('')
+  const [treinosTxt, setTreinosTxt] = useState('Push A, Pull A, Legs A')
+
+  function enviar(e: FormEvent) {
+    e.preventDefault()
+    if (!nome.trim()) return
+    const treinos = treinosTxt
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    aoCriar(nome.trim(), treinos.length > 0 ? treinos : ['Treino A'])
+  }
+
+  return (
+    <Cartao titulo="Criar novo plano">
+      <form onSubmit={enviar} className="space-y-3">
+        <label className="block space-y-1 text-xs">
+          <span className="font-medium text-text-muted">Nome do plano</span>
+          <input className={campo} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Hipertrofia PPL 6x" required />
+        </label>
+        <label className="block space-y-1 text-xs">
+          <span className="font-medium text-text-muted">Treinos iniciais (separados por vírgula)</span>
+          <input className={campo} value={treinosTxt} onChange={(e) => setTreinosTxt(e.target.value)} placeholder="Push A, Pull A, Legs A" />
+        </label>
+        <div className="flex gap-2">
+          <button type="submit" disabled={ocupado || !nome.trim()} className={`${botao} w-auto`}>
+            Criar plano
+          </button>
+          <button type="button" onClick={aoCancelar} className={botaoSecundario}>
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </Cartao>
+  )
+}
+
+function DistribuicaoDoPlano({ plano: p }: { plano: Plano }) {
+  const porGrupo = new Map<string, number>()
+  for (const t of p.treinos) {
+    for (const it of t.exercicios) {
+      const g = it.exercicio.grupo || 'Outros'
+      porGrupo.set(g, (porGrupo.get(g) ?? 0) + it.series)
+    }
+  }
+  const lista = [...porGrupo.entries()].sort((a, b) => b[1] - a[1])
+  if (lista.length === 0) return null
+  return (
+    <Cartao titulo="Séries por ciclo do plano">
+      <div className="flex flex-wrap gap-1.5">
+        {lista.map(([g, s]) => (
+          <span key={g} className="rounded-lg border border-border bg-surface-2 px-2.5 py-1 text-xs">
+            <strong className="text-text">{g}</strong> <span className="numero text-text-muted">{s} séries</span>
+          </span>
+        ))}
+      </div>
+    </Cartao>
   )
 }
 
@@ -313,6 +568,8 @@ function Item({
   primeiro,
   ultimo,
   ocupado,
+  referenciaAberta,
+  aoAlternarReferencia,
   aoEditar,
   aoMover,
   aoRemover,
@@ -323,6 +580,8 @@ function Item({
   primeiro: boolean
   ultimo: boolean
   ocupado: boolean
+  referenciaAberta: boolean
+  aoAlternarReferencia: () => void
   aoEditar: () => void
   aoMover: (d: 'cima' | 'baixo') => void
   aoRemover: () => void
@@ -333,14 +592,30 @@ function Item({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-3">
+        {editavel && (
+          <span aria-hidden="true" className="hidden pt-1 text-text-muted cursor-grab lg:inline">
+            <GripVertical className="size-4" />
+          </span>
+        )}
         <span className="numero w-5 pt-0.5 font-display font-semibold text-text-muted">{numero}</span>
         <div className="min-w-0 flex-1">
-          <h3 className="font-semibold">{ex.nome}</h3>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="font-semibold">{ex.nome}</h3>
+            <button
+              type="button"
+              onClick={aoAlternarReferencia}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-surface-2 px-2 py-1 text-xs font-medium text-text-muted hover:text-text"
+            >
+              <BookOpen aria-hidden="true" className="size-3.5 text-xp" />
+              {referenciaAberta ? 'Fechar guia' : 'Guia'}
+            </button>
+          </div>
           <p className="text-sm text-text-muted">
             {[formatarMeta(item, ex), carga, item.descanso_s !== null ? `descanso de ${formatarDescanso(item.descanso_s)}` : null]
               .filter(Boolean)
               .join(' · ')}
           </p>
+          {ex.notas_setup && <p className="mt-0.5 text-xs text-xp">Regulagem: {ex.notas_setup}</p>}
           {item.notas && <p className="mt-1 text-sm text-text-muted">{item.notas}</p>}
           {editavel && !item.sugerir_progressao && ex.unidade_carga === 'kg' && (
             <p className="mt-1 text-xs text-text-muted">O app não avisa quando subir o peso neste exercício.</p>

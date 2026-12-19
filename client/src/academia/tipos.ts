@@ -9,14 +9,26 @@ export type Exercicio = {
   id: number
   nome: string
   grupo: string | null
+  musculos_secundarios?: string[]
   equipamento: string | null
   unidade_carga: UnidadeCarga
   unidade_reps: UnidadeReps
   incremento_kg: number | null
   por_lado: boolean
+  video_url?: string | null
+  notas_setup?: string | null
+  instrucoes?: string | null
+  tem_foto?: boolean
 }
 
-export type Serie = { id: number; numero: number; carga_kg: number | null; reps: number | null; rir: number | null }
+export type Serie = {
+  id: number
+  numero: number
+  carga_kg: number | null
+  reps: number | null
+  rir: number | null
+  aquecimento?: boolean
+}
 
 export type SerieAnterior = Omit<Serie, 'id'>
 
@@ -29,6 +41,14 @@ export type Alvo = {
   notas: string | null
 }
 
+export type MemoriaCurta = {
+  id: number
+  tipo: string
+  titulo: string
+  texto: string
+  data: string
+}
+
 export type ExercicioDaSessao = {
   id: number
   posicao: number
@@ -38,6 +58,7 @@ export type ExercicioDaSessao = {
   series: Serie[]
   ultima_vez: { data: string; series: SerieAnterior[] } | null
   progressao: Progressao | null
+  memorias?: MemoriaCurta[]
 }
 
 export type SessaoAtual = {
@@ -82,13 +103,19 @@ export type Estado = {
 
 export type NovoExercicio = {
   nome: string
+  grupo?: string | null
+  musculos_secundarios?: string[]
+  equipamento?: string | null
   unidade_carga: UnidadeCarga
   unidade_reps: UnidadeReps
   incremento_kg: number | null
   por_lado: boolean
+  video_url?: string | null
+  notas_setup?: string | null
+  instrucoes?: string | null
 }
 
-export type ValoresSerie = { carga_kg: number | null; reps: number | null; rir: number | null }
+export type ValoresSerie = { carga_kg: number | null; reps: number | null; rir: number | null; aquecimento?: boolean }
 
 // Progressão dupla, calculada no servidor a partir da última vez e da faixa do plano.
 export type Progressao = {
@@ -101,7 +128,7 @@ export type Progressao = {
 
 // Treino contado depois de feito (POST /treinos-feitos).
 // rir só vai quando já existia (edição): a tela não pede, mas também não apaga.
-export type SerieFeita = { carga_kg: number | null; reps: number | null; rir?: number | null }
+export type SerieFeita = { carga_kg: number | null; reps: number | null; rir?: number | null; aquecimento?: boolean }
 export type PedidoTreinoFeito = {
   treino_id: number | null
   data: string

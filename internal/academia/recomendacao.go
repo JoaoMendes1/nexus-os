@@ -373,14 +373,19 @@ func (s *Servico) exerciciosDoTreino(ctx context.Context, uid pgtype.UUID, trein
 			u = &UltimaVez{Data: l.StartedAt.Time, Importado: l.Imported, Notas: texto(l.NotasExercicio)}
 			ultima[l.ExerciseID] = u
 		}
-		u.Series = append(u.Series, SerieAnterior{Numero: l.SetNumber, CargaKg: decimal(l.LoadKg), Reps: inteiro(l.Reps), RIR: inteiro(l.Rir)})
+		u.Series = append(u.Series, SerieAnterior{
+			Numero: l.SetNumber, CargaKg: decimal(l.LoadKg), Reps: inteiro(l.Reps), RIR: inteiro(l.Rir),
+			Aquecimento: l.Warmup,
+		})
 	}
 	lista := make([]ItemDoDia, 0, len(itens))
 	for _, it := range itens {
 		item := ItemDoDia{
 			Exercicio: Exercicio{
-				ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
-				IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide,
+				ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), MusculosSecundarios: it.SecondaryMuscles,
+				Equipamento: texto(it.Equipment), UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
+				IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide, VideoURL: texto(it.VideoUrl),
+				NotasSetup: texto(it.SetupNotes), Instrucoes: texto(it.Instructions), TemFoto: it.HasPhoto,
 			},
 			Alvo: Alvo{
 				Series: it.Sets, RepsMin: it.RepsMin, RepsMax: it.RepsMax, CargaKg: decimal(it.TargetLoadKg),

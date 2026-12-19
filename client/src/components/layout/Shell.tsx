@@ -1,9 +1,10 @@
-import { Hexagon, Sparkles } from 'lucide-react'
-import { useContext } from 'react'
+import { Hexagon, Mic, Sparkles } from 'lucide-react'
+import { useContext, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { NAVEGACAO } from '../../app/navegacao'
 import { NOME_APP } from '../../app/nome'
 import { SessaoContext } from '../../auth/sessao'
+import { AssistenteComando } from '../../ia/AssistenteComando'
 import { useAppClaudeConectado } from '../../mcp/conexaoClaude'
 import { LinkClaude } from '../../mcp/LinkClaude'
 import { IndicadorAtivo } from '../movimento/IndicadorAtivo'
@@ -20,6 +21,7 @@ export function Shell() {
   const claudeConectado = useAppClaudeConectado(pathname)
   const sessao = useContext(SessaoContext)
   const nome = sessao.estado === 'dentro' ? sessao.usuario.nome : null
+  const [assistenteAberto, setAssistenteAberto] = useState(false)
 
   return (
     <div className="min-h-dvh sm:flex">
@@ -70,14 +72,26 @@ export function Shell() {
           ))}
         </nav>
 
-        <LinkClaude
-          conectado={claudeConectado}
-          title="Falar com o Claude"
-          className="mt-auto flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm font-semibold"
-        >
-          <Sparkles aria-hidden="true" className="size-5 shrink-0 text-xp" />
-          <span className="sr-only lg:not-sr-only">Falar com o Claude</span>
-        </LinkClaude>
+        <div className="mt-auto flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => setAssistenteAberto(true)}
+            title="Comando de voz e memória"
+            className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm font-semibold text-text hover:border-xp"
+          >
+            <Mic aria-hidden="true" className="size-5 shrink-0 text-xp" />
+            <span className="sr-only lg:not-sr-only">Voz e memória</span>
+          </button>
+
+          <LinkClaude
+            conectado={claudeConectado}
+            title="Falar com o Claude"
+            className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm font-semibold"
+          >
+            <Sparkles aria-hidden="true" className="size-5 shrink-0 text-xp" />
+            <span className="sr-only lg:not-sr-only">Falar com o Claude</span>
+          </LinkClaude>
+        </div>
       </aside>
 
       <main className="w-full min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 sm:pb-8 lg:px-9 lg:pt-8 xl:max-w-[1440px]">
@@ -86,6 +100,15 @@ export function Shell() {
           <Outlet />
         </div>
       </main>
+
+      <button
+        type="button"
+        onClick={() => setAssistenteAberto(true)}
+        aria-label="Abrir comando de voz e memória"
+        className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex size-12 items-center justify-center rounded-full border border-xp/60 bg-surface-2 text-xp shadow-lg sm:hidden"
+      >
+        <Mic aria-hidden="true" className="size-5" />
+      </button>
 
       <nav
         aria-label="Navegação principal"
@@ -114,6 +137,8 @@ export function Shell() {
           </NavLink>
         ))}
       </nav>
+
+      <AssistenteComando aberto={assistenteAberto} aoFechar={() => setAssistenteAberto(false)} />
     </div>
   )
 }

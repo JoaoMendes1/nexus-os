@@ -13,11 +13,13 @@ import type { Exercicio, UnidadeCarga, UnidadeReps } from './tipos'
 export function SeletorExercicio({
   titulo,
   ignorar = [],
+  grupoPreferido,
   aoEscolher,
   aoFechar,
 }: {
   titulo: string
   ignorar?: number[]
+  grupoPreferido?: string | null
   aoEscolher: (ex: Exercicio) => void
   aoFechar: () => void
 }) {
@@ -35,8 +37,16 @@ export function SeletorExercicio({
 
   const filtrados = useMemo(() => {
     const termo = normalizar(busca)
-    return (lista ?? []).filter((e) => !ignorar.includes(e.id) && normalizar(e.nome).includes(termo))
-  }, [lista, busca, ignorar])
+    const pref = grupoPreferido ? normalizar(grupoPreferido) : ''
+    const base = (lista ?? []).filter((e) => !ignorar.includes(e.id) && normalizar(e.nome).includes(termo))
+    if (!pref) return base
+    return [...base].sort((a, b) => {
+      const aMesmo = a.grupo && normalizar(a.grupo) === pref ? 0 : 1
+      const bMesmo = b.grupo && normalizar(b.grupo) === pref ? 0 : 1
+      if (aMesmo !== bMesmo) return aMesmo - bMesmo
+      return a.nome.localeCompare(b.nome, 'pt-BR')
+    })
+  }, [lista, busca, ignorar, grupoPreferido])
 
   return (
     // O fundo escurece e desfoca aos poucos; o painel sobe com mola e, ao fechar, desce de volta

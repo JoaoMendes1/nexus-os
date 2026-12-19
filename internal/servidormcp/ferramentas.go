@@ -47,6 +47,7 @@ type entradaSerie struct {
 	CargaPorLadoKg *float64 `json:"carga_por_lado_kg,omitempty" jsonschema:"carga de um lado em kg (halteres, aparelho por lado); o total é o dobro"`
 	Reps           *int32   `json:"reps,omitempty" jsonschema:"repetições feitas (ou segundos, em exercício por tempo)"`
 	RIR            *int32   `json:"rir,omitempty" jsonschema:"repetições em reserva, só se o usuário disser"`
+	Aquecimento    bool     `json:"aquecimento,omitempty" jsonschema:"true quando a série foi de aquecimento (fica registrada, mas fora de progressão, recorde e volume válido)"`
 }
 
 type entradaSerieFeita struct {
@@ -54,6 +55,7 @@ type entradaSerieFeita struct {
 	CargaPorLadoKg *float64 `json:"carga_por_lado_kg,omitempty" jsonschema:"carga de um lado em kg (halteres, aparelho por lado); o total é o dobro"`
 	Reps           *int32   `json:"reps,omitempty" jsonschema:"repetições feitas (ou segundos, em exercício por tempo)"`
 	RIR            *int32   `json:"rir,omitempty" jsonschema:"repetições em reserva, só se o usuário disser"`
+	Aquecimento    bool     `json:"aquecimento,omitempty" jsonschema:"true quando a série foi de aquecimento"`
 }
 
 type entradaExercicioFeito struct {
@@ -221,7 +223,7 @@ func (s *Servidor) registrarFerramentas() {
 			if err != nil {
 				return "", err
 			}
-			nome, err := s.academia.RegistrarPorNome(ctx, c.uid, in.Exercicio, academia.ValoresPorNome{CargaKg: carga, Reps: in.Reps, RIR: in.RIR})
+			nome, err := s.academia.RegistrarPorNome(ctx, c.uid, in.Exercicio, academia.ValoresPorNome{CargaKg: carga, Reps: in.Reps, RIR: in.RIR, Aquecimento: in.Aquecimento})
 			if err != nil {
 				return "", err
 			}
@@ -367,7 +369,7 @@ func (s *Servidor) exerciciosFeitos(ctx context.Context, c chamador, lista []ent
 			if err != nil {
 				return nil, nil, err
 			}
-			item.Series = append(item.Series, academia.SerieFeitaPedido{CargaKg: carga, Reps: se.Reps, RIR: se.RIR})
+			item.Series = append(item.Series, academia.SerieFeitaPedido{CargaKg: carga, Reps: se.Reps, RIR: se.RIR, Aquecimento: se.Aquecimento})
 		}
 		pedidos = append(pedidos, item)
 		nomes = append(nomes, achado.Nome)

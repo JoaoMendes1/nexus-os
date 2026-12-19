@@ -53,7 +53,7 @@ const seriesDoPeriodo = `-- name: SeriesDoPeriodo :many
 
 SELECT ws.id AS sessao_id, ws.started_at, ws.imported, ws.notes AS notas_treino, pw.name AS treino,
        se.id AS item_id, e.name AS exercicio, e.per_side, se.notes AS notas_exercicio,
-       sl.set_number, sl.load_kg, sl.reps, sl.rir
+       sl.set_number, sl.load_kg, sl.reps, sl.rir, sl.warmup
 FROM workout_sessions ws
 LEFT JOIN plan_workouts pw     ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
 LEFT JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
@@ -84,6 +84,7 @@ type SeriesDoPeriodoRow struct {
 	LoadKg         pgtype.Float8
 	Reps           pgtype.Int4
 	Rir            pgtype.Int4
+	Warmup         pgtype.Bool
 }
 
 // Histórico por período: o que o Claude lê pela ferramenta `historico` do MCP. Traz
@@ -112,6 +113,7 @@ func (q *Queries) SeriesDoPeriodo(ctx context.Context, arg SeriesDoPeriodoParams
 			&i.LoadKg,
 			&i.Reps,
 			&i.Rir,
+			&i.Warmup,
 		); err != nil {
 			return nil, err
 		}

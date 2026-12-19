@@ -19,17 +19,24 @@ import (
 
 	"github.com/JoaoMendes1/nexus-os/internal/academia"
 	"github.com/JoaoMendes1/nexus-os/internal/db"
+	"github.com/JoaoMendes1/nexus-os/internal/ia"
 	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 // Versao aparece para o cliente MCP na conexão.
 const Versao = "0.1.0"
 
+// BuscadorMemoria executa busca híbrida (RAG) nas notas de treino do usuário.
+type BuscadorMemoria interface {
+	BuscarMemoria(ctx context.Context, uid pgtype.UUID, consulta string, limite int) ([]ia.ResultadoMemoria, error)
+}
+
 // Servidor liga as ferramentas às regras da academia.
 type Servidor struct {
 	q        *db.Queries
 	academia *academia.Servico
 	xp       *xp.Servico
+	memoria  BuscadorMemoria
 	mcp      *mcp.Server
 }
 
@@ -37,21 +44,26 @@ type Servidor struct {
 // Authorization (Bearer) um token de Ajustes ou um token de acesso do OAuth. Fica fora de
 // /api: o cliente é o Claude, não o navegador. Sem token, o 401 aponta os metadados do
 // OAuth, que é por onde o app do Claude começa a conexão.
-func Novo(pool *pgxpool.Pool, ac *academia.Servico, xps *xp.Servico, oauth *OAuth) http.Handler {
+func Novo(pool *pgxpool.Pool, ac *academia.Servico, xps *xp.Servico, oauth *OAuth, memoria ...BuscadorMemoria) http.Handler {
 	s := &Servidor{q: db.New(pool), academia: ac, xp: xps}
+	if len(memoria) > 0 {
+		s.memoria = memoria[0]
+	}
 	s.mcp = mcp.NewServer(&mcp.Implementation{Name: "nexus-os", Version: Versao}, &mcp.ServerOptions{
 		Instructions: "NexusOS é o app de treino do usuário. Cargas em kg. Em aparelho com carga por " +
 			"lado, use carga_por_lado_kg. Nunca invente carga ou repetições: registre só o que o usuário disse. " +
 			"Cada ferramenta mostra só uma parte dos dados: treino_do_dia traz a semana atual, historico traz um " +
-			"período (30 dias por padrão) e agenda traz um mês. Antes de dizer que um treino, um cardio ou uma carga " +
-			"não existe, consulte historico ou agenda do período certo; se ainda assim não achar, diga o que " +
-			"consultou em vez de afirmar que não foi registrado. Não ofereça registrar de novo um treino passado " +
+			"período (30 dias por padrão), agenda traz um mês, analise_semanal traz volume por grupo e platôs, e " +
+			"buscar_memoria_treino consulta notas antigas de dor, regulagem e execução. Antes de dizer que um treino, " +
+			"um cardio ou uma carga não existe, consulte historico ou agenda do período certo; se ainda assim não achar, " +
+			"diga o que consultou em vez de afirmar que não foi registrado. Não ofereça registrar de novo um treino passado " +
 			"sem antes conferir no historico que ele não está lá. A conversa faz tudo o que o app faz: editar o plano " +
 			"(ver_plano, editar_treino_do_plano), cadastrar exercício, concluir ou descartar o treino, corrigir série, " +
 			"marcar descanso, ver XP e mudar a meta da semana. Não mande o usuário fazer no app o que uma ferramenta faz. " +
 			"Toda ferramenta que grava: antes de chamar, mostre o que vai ficar e peça confirmação.",
 	})
 	s.registrarFerramentas()
+	s.registrarRecursosEPrompts()
 
 	// Stateless: cada pedido vale por si, sem sessão do MCP para guardar ou sequestrar.
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s.mcp }, &mcp.StreamableHTTPOptions{Stateless: true})

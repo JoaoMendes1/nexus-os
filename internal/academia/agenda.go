@@ -11,18 +11,21 @@ import (
 
 	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/jsonhttp"
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
-// Agenda do mês (#21): cada dia é feito, atividade, faltou, descanso, previsto ou vazio.
+// Agenda do mês (#21, #50): cada dia é feito, atividade, faltou, descanso, previsto ou vazio.
 //
 //   - feito: há treino concluído no dia (vence um descanso marcado no mesmo dia);
 //   - atividade: sem treino de musculação, mas com cardio (#23). É descanso ativo: não é
 //     falta e, como o descanso, quebra a sequência que leva ao descanso automático. Também
 //     não mexe na recomendação, que olha só os grupos musculares;
-//   - descanso: marcado pelo usuário, com motivo opcional, ou automático depois de um ciclo
+//   - descanso: marcado pelo usuário, com motivo opcional; automático depois de um ciclo
 //     inteiro seguido (tantos dias de treino em sequência quantos treinos o plano tem: no
-//     PPL de seis, seis dias e um de folga);
-//   - faltou: dia passado sem treino nem descanso, a partir do primeiro treino registrado;
+//     PPL de seis, seis dias e um de folga); ou compensado quando o usuário faltou num dia,
+//     treinou no dia de folga e cumpriu a meta semanal de dias;
+//   - faltou: dia passado sem treino nem descanso, a partir do primeiro treino registrado,
+//     em semana que ainda não cumpriu a meta de dias;
 //   - previsto: de hoje em diante, o treino que a recomendação daria naquele dia se o usuário
 //     treinasse todo dia que não é descanso. É a mesma regra do treino do dia, rodada dia a
 //     dia: por isso, se ele faltar, a agenda anda junto sozinha;
@@ -71,12 +74,13 @@ type DiaDaAgenda struct {
 	Cardio   []Cardio         `json:"cardio"` // atividades do dia, em qualquer estado
 }
 
-// Descanso de um dia. Automatico é o descanso depois de um ciclo seguido, que o usuário não
-// marcou; Marcado diz se há marcação dele (que pode ser desfeita).
+// Descanso de um dia. Automatico cobre o descanso depois de um ciclo seguido e o descanso
+// compensado pela meta semanal; Marcado diz se há marcação manual (que pode ser desfeita).
 type Descanso struct {
 	Motivo     *string `json:"motivo"`
 	Automatico bool    `json:"automatico"`
 	Marcado    bool    `json:"marcado"`
+	Compensado bool    `json:"compensado,omitempty"`
 }
 
 // TreinoDaAgenda é o resumo de um treino concluído, para tocar no dia e ver o que foi feito.
@@ -99,6 +103,32 @@ type entradaDaAgenda struct {
 	marcados    map[string]*string // dia -> motivo (nil sem motivo)
 	cardio      map[string][]Cardio
 	fatos       fatos // fatos da recomendação vistos de hoje
+	metas       []xp.Meta
+	metaPadrao  int
+}
+
+func segundaDaSemana(d time.Time) time.Time {
+	return d.AddDate(0, 0, -((int(d.Weekday()) + 6) % 7))
+}
+
+func metaNaSemana(e entradaDaAgenda, segunda time.Time) int {
+	dias := e.metaPadrao
+	for _, mt := range e.metas {
+		if !mt.Desde.After(segunda) {
+			dias = mt.Dias
+		}
+	}
+	return dias
+}
+
+func diasTreinadosNaSemana(feitos map[string][]TreinoDaAgenda, segunda time.Time) int {
+	total := 0
+	for i := range 7 {
+		if len(feitos[segunda.AddDate(0, 0, i).Format(formatoData)]) > 0 {
+			total++
+		}
+	}
+	return total
 }
 
 func montarAgenda(e entradaDaAgenda) Agenda {
@@ -108,13 +138,13 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 	f := copiarFatos(e.fatos)
 	limite := e.hoje.AddDate(0, 0, diasParaPrever)
 
-	// Percorre desde antes do grid (ou de antes de hoje, se o mês é futuro) para contar a
-	// sequência de treinos que leva ao descanso automático.
+	// Percorre desde antes do grid (ou de antes de hoje, se o mês é futuro), alinhado à
+	// segunda-feira para contar dias treinados e sequência antes do mês.
 	comeco := e.inicio
 	if e.hoje.Before(comeco) {
 		comeco = e.hoje
 	}
-	comeco = comeco.AddDate(0, 0, -diasAntesDoGrid)
+	comeco = segundaDaSemana(comeco.AddDate(0, 0, -diasAntesDoGrid))
 
 	seguidos := 0
 	for d := comeco; !d.After(e.fim); d = d.AddDate(0, 0, 1) {
@@ -129,6 +159,9 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		}
 		cicloCompleto := ciclo > 0 && seguidos >= ciclo
 		futuro := !d.Before(e.hoje)
+		segunda := segundaDaSemana(d)
+		meta := metaNaSemana(e, segunda)
+		semanaCompensada := meta > 0 && diasTreinadosNaSemana(e.feitos, segunda) >= meta
 
 		switch {
 		case len(e.feitos[chave]) > 0:
@@ -141,6 +174,9 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		case cicloCompleto && (futuro || !d.Before(e.primeiro)):
 			dia.Estado = estadoDescanso
 			dia.Descanso = &Descanso{Automatico: true}
+		case !futuro && semanaCompensada && !e.primeiro.IsZero() && !d.Before(e.primeiro):
+			dia.Estado = estadoDescanso
+			dia.Descanso = &Descanso{Automatico: true, Compensado: true}
 		case !futuro:
 			dia.Estado = estadoFaltou
 			if e.primeiro.IsZero() || d.Before(e.primeiro) {
@@ -252,13 +288,26 @@ func (s *Servico) AgendaDoMes(ctx context.Context, uid pgtype.UUID, mes string, 
 		return Agenda{}, err
 	}
 	e := entradaDaAgenda{inicio: inicio, fim: fim, mes: m, hoje: hoje, fatos: f,
-		feitos: map[string][]TreinoDaAgenda{}, marcados: map[string]*string{}, cardio: map[string][]Cardio{}}
+		feitos: map[string][]TreinoDaAgenda{}, marcados: map[string]*string{}, cardio: map[string][]Cardio{},
+		metaPadrao: s.emissor.MetaDaSemana(nil, inicio)}
+
+	metasDB, err := s.q.MetasSemanais(ctx, uid)
+	if err != nil {
+		return Agenda{}, err
+	}
+	for _, mt := range metasDB {
+		d := mt.ValidFrom.Time
+		e.metas = append(e.metas, xp.Meta{
+			Desde: time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, fuso),
+			Dias:  int(mt.Days),
+		})
+	}
 
 	comeco := inicio
 	if hoje.Before(comeco) {
 		comeco = hoje
 	}
-	comeco = comeco.AddDate(0, 0, -diasAntesDoGrid)
+	comeco = segundaDaSemana(comeco.AddDate(0, 0, -diasAntesDoGrid))
 	depois := fim.AddDate(0, 0, 1)
 
 	primeiro, err := s.q.PrimeiroTreinoConcluido(ctx, uid)

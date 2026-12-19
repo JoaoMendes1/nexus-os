@@ -44,6 +44,8 @@ type Regras struct {
 	Semana   RegrasSemana   `json:"semana"`
 	Liga     RegrasLiga     `json:"liga"`
 	Missoes  []ItemMissao   `json:"missoes"`
+	// Conquistas são marcos permanentes; não rendem XP (conquistas.go).
+	Conquistas []ItemConquista `json:"conquistas"`
 }
 
 // Tipos de evento conhecidos.
@@ -135,6 +137,13 @@ func NovoMotorCom(conteudo []byte) (*Motor, error) {
 			return nil, fmt.Errorf("xp: missão %q repetida, sem id ou sem XP", it.ID)
 		}
 		vistos[it.ID] = true
+	}
+	conquistas := map[string]bool{}
+	for _, c := range r.Conquistas {
+		if c.ID == "" || conquistas[c.ID] || c.Meta < 1 || !tiposDeConquista[c.Tipo] {
+			return nil, fmt.Errorf("xp: conquista %q repetida, sem id, sem meta ou de tipo desconhecido", c.ID)
+		}
+		conquistas[c.ID] = true
 	}
 	m := &Motor{regras: r, fuso: fuso}
 	inicio, err := time.ParseInLocation(time.DateOnly, r.Semana.InicioDoRodizio, fuso)

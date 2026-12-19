@@ -90,15 +90,20 @@ func (s *Servico) TreinoConcluido(ctx context.Context, uid pgtype.UUID, sessao i
 		posicao[it.ID] = i
 		t.Exercicios = append(t.Exercicios, ExercicioParaEditar{
 			Exercicio: Exercicio{
-				ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), Equipamento: texto(it.Equipment),
-				UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit, IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide,
+				ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), MusculosSecundarios: it.SecondaryMuscles,
+				Equipamento: texto(it.Equipment), UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
+				IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide, VideoURL: texto(it.VideoUrl),
+				NotasSetup: texto(it.SetupNotes), Instrucoes: texto(it.Instructions), TemFoto: it.HasPhoto,
 			},
 			Notas: texto(it.Notes), Series: []SerieAnterior{},
 		})
 	}
 	for _, l := range series {
 		e := &t.Exercicios[posicao[l.SessionExerciseID]]
-		e.Series = append(e.Series, SerieAnterior{Numero: l.SetNumber, CargaKg: decimal(l.LoadKg), Reps: inteiro(l.Reps), RIR: inteiro(l.Rir)})
+		e.Series = append(e.Series, SerieAnterior{
+			Numero: l.SetNumber, CargaKg: decimal(l.LoadKg), Reps: inteiro(l.Reps), RIR: inteiro(l.Rir),
+			Aquecimento: l.Warmup,
+		})
 	}
 	return t, nil
 }
@@ -166,7 +171,7 @@ func (s *Servico) EditarTreino(ctx context.Context, uid pgtype.UUID, sessao int6
 			}
 			for _, v := range conteudo.series[i] {
 				if _, err := q.RegistrarSerie(ctx, db.RegistrarSerieParams{
-					UserID: uid, SessionExerciseID: item, LoadKg: v.carga, Reps: v.reps, Rir: v.rir,
+					UserID: uid, SessionExerciseID: item, LoadKg: v.carga, Reps: v.reps, Rir: v.rir, Warmup: v.aquecimento,
 				}); err != nil {
 					return err
 				}
@@ -176,9 +181,12 @@ func (s *Servico) EditarTreino(ctx context.Context, uid pgtype.UUID, sessao int6
 		if err := q.ApagarItensAfastados(ctx, db.ApagarItensAfastadosParams{SessionID: sessao, UserID: uid}); err != nil {
 			return err
 		}
-		return q.AtualizarTreinoConcluido(ctx, db.AtualizarTreinoConcluidoParams{
+		if err := q.AtualizarTreinoConcluido(ctx, db.AtualizarTreinoConcluidoParams{
 			PlanWorkoutID: conteudo.treino, Notes: conteudo.notas, StartedAt: inicio, FinishedAt: fim, ID: sessao, UserID: uid,
-		})
+		}); err != nil {
+			return err
+		}
+		return s.gravarMemoriaSessaoTx(ctx, q, uid, sessao, conteudo.notas, inicio.Time)
 	})
 	if err != nil {
 		return TreinoEditado{}, err

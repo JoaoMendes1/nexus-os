@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 export const DESCANSO_PADRAO_S = 90
 const CHAVE = 'descanso'
+const CHAVE_SOM = 'descanso.som'
 
 type Guardado = { fim: number; total: number }
 
@@ -22,10 +23,48 @@ function gravar(v: Guardado | null) {
   else localStorage.removeItem(CHAVE)
 }
 
+function lerSom(): boolean {
+  try {
+    return localStorage.getItem(CHAVE_SOM) !== '0'
+  } catch {
+    return true
+  }
+}
+
+// Sinal sonoro curto via Web Audio API: funciona inclusive no iOS onde navigator.vibrate não existe.
+function tocarAvisoSonoro() {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctx) return
+    const ctx = new Ctx()
+    const agora = ctx.currentTime
+    for (const [offset, freq] of [
+      [0, 880],
+      [0.18, 1174.66],
+    ] as const) {
+      const osc = ctx.createOscillator()
+      const ganho = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, agora + offset)
+      ganho.gain.setValueAtTime(0.18, agora + offset)
+      ganho.gain.exponentialRampToValueAtTime(0.001, agora + offset + 0.16)
+      osc.connect(ganho)
+      ganho.connect(ctx.destination)
+      osc.start(agora + offset)
+      osc.stop(agora + offset + 0.16)
+    }
+    setTimeout(() => void ctx.close().catch(() => undefined), 500)
+  } catch {
+    // navegador bloqueou áudio sem interação recente
+  }
+}
+
 export type Descanso = {
   ativo: boolean
   restante: number
   total: number
+  somAtivo: boolean
+  alternarSom: () => void
   iniciar: (segundos: number) => void
   ajustar: (segundos: number) => void
   parar: () => void
@@ -34,10 +73,23 @@ export type Descanso = {
 export function useDescanso(agora: () => number = Date.now): Descanso {
   const [guardado, setGuardado] = useState<Guardado | null>(ler)
   const [instante, setInstante] = useState(agora)
+  const [somAtivo, setSomAtivo] = useState<boolean>(lerSom)
 
   const trocar = useCallback((v: Guardado | null) => {
     gravar(v)
     setGuardado(v)
+  }, [])
+
+  const alternarSom = useCallback(() => {
+    setSomAtivo((atual) => {
+      const proximo = !atual
+      try {
+        localStorage.setItem(CHAVE_SOM, proximo ? '1' : '0')
+      } catch {
+        // armazenamento indisponível
+      }
+      return proximo
+    })
   }, [])
 
   useEffect(() => {
@@ -46,13 +98,14 @@ export function useDescanso(agora: () => number = Date.now): Descanso {
       const t = agora()
       setInstante(t)
       if (t >= guardado.fim) {
-        // Acabou: vibra (quando o aparelho deixa) e some.
+        // Acabou: vibra (quando o aparelho deixa), toca aviso se ligado e some.
         navigator.vibrate?.([200, 100, 200])
+        if (somAtivo) tocarAvisoSonoro()
         trocar(null)
       }
     }, 250)
     return () => clearInterval(id)
-  }, [guardado, agora, trocar])
+  }, [guardado, agora, trocar, somAtivo])
 
   const iniciar = useCallback(
     (segundos: number) => {
@@ -77,6 +130,8 @@ export function useDescanso(agora: () => number = Date.now): Descanso {
     ativo: guardado !== null && restante > 0,
     restante,
     total: guardado?.total ?? 0,
+    somAtivo,
+    alternarSom,
     iniciar,
     ajustar,
     parar: () => trocar(null),

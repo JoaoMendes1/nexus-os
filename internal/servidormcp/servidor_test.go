@@ -141,8 +141,16 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	s := a.conectar(token)
 
 	lista, err := s.ListTools(context.Background(), nil)
-	if err != nil || len(lista.Tools) != 23 {
+	if err != nil || len(lista.Tools) != 25 {
 		t.Fatalf("ferramentas: %v %+v", err, lista)
+	}
+	recursos, err := s.ListResources(context.Background(), nil)
+	if err != nil || len(recursos.Resources) != 3 {
+		t.Fatalf("recursos: %v %+v", err, recursos)
+	}
+	prompts, err := s.ListPrompts(context.Background(), nil)
+	if err != nil || len(prompts.Prompts) != 2 {
+		t.Fatalf("prompts: %v %+v", err, prompts)
 	}
 
 	if txt, erro := chamar(t, s, "registrar_serie", map[string]any{"exercicio": "supino", "reps": 10}); !erro || !strings.Contains(txt, "nenhum treino") {

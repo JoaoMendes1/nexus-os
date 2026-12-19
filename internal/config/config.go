@@ -25,6 +25,14 @@ type Config struct {
 	// DadosIniciais é um arquivo de importação (fora do Git) que entra sozinho numa conta
 	// ainda vazia. Só para o ambiente local; vazio, desliga.
 	DadosIniciais string
+	// MediaDir guarda fotos próprias de referência dos exercícios, fora do Git e do banco.
+	MediaDir string
+
+	// Chaves opcionais de provedores gratuitos de IA (Groq, OpenRouter :free e Gemini).
+	// Sem nenhuma delas, o app sobe normalmente e usa o fallback determinístico local.
+	GroqAPIKey       string
+	OpenRouterAPIKey string
+	GeminiAPIKey     string
 }
 
 // Load lê a configuração por getenv (os.Getenv em produção; um mapa nos testes).
@@ -35,9 +43,13 @@ func Load(getenv func(string) string) (Config, error) {
 		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
 		StaticDir:   strings.TrimSpace(getenv("STATIC_DIR")),
 
-		WebAuthnRPID:   strings.TrimSpace(getenv("WEBAUTHN_RP_ID")),
-		BootstrapToken: strings.TrimSpace(getenv("BOOTSTRAP_TOKEN")),
-		DadosIniciais:  strings.TrimSpace(getenv("DADOS_INICIAIS")),
+		WebAuthnRPID:     strings.TrimSpace(getenv("WEBAUTHN_RP_ID")),
+		BootstrapToken:   strings.TrimSpace(getenv("BOOTSTRAP_TOKEN")),
+		DadosIniciais:    strings.TrimSpace(getenv("DADOS_INICIAIS")),
+		MediaDir:         strings.TrimSpace(getenv("MEDIA_DIR")),
+		GroqAPIKey:       strings.TrimSpace(getenv("GROQ_API_KEY")),
+		OpenRouterAPIKey: strings.TrimSpace(getenv("OPENROUTER_API_KEY")),
+		GeminiAPIKey:     strings.TrimSpace(getenv("GEMINI_API_KEY")),
 	}
 	for _, origem := range strings.Split(getenv("WEBAUTHN_ORIGINS"), ",") {
 		if origem = strings.TrimSpace(origem); origem != "" {
@@ -50,6 +62,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
+	}
+	if cfg.MediaDir == "" {
+		cfg.MediaDir = "dados-midia"
 	}
 
 	var faltando []string
