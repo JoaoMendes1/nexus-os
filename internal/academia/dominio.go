@@ -115,8 +115,9 @@ func (s *Servico) RegistrarSerie(ctx context.Context, uid pgtype.UUID, sessao in
 	if err != nil {
 		return err
 	}
+	aquecimento := p.Aquecimento != nil && *p.Aquecimento
 	_, err = s.q.RegistrarSerie(ctx, db.RegistrarSerieParams{
-		UserID: uid, SessionExerciseID: p.SessaoExercicioID, LoadKg: carga, Reps: reps, Rir: rir,
+		UserID: uid, SessionExerciseID: p.SessaoExercicioID, LoadKg: carga, Reps: reps, Rir: rir, Warmup: aquecimento,
 	})
 	if violouUnico(err) {
 		// Dois envios quase juntos: o segundo perdeu a corrida pelo número da série.
@@ -125,11 +126,12 @@ func (s *Servico) RegistrarSerie(ctx context.Context, uid pgtype.UUID, sessao in
 	return err
 }
 
-// ValoresPorNome são carga, reps e RIR de uma série, para quem não conhece os ids (o MCP).
+// ValoresPorNome são carga, reps, RIR e aquecimento de uma série, para quem não conhece os ids (o MCP).
 type ValoresPorNome struct {
-	CargaKg *float64
-	Reps    *int32
-	RIR     *int32
+	CargaKg     *float64
+	Reps        *int32
+	RIR         *int32
+	Aquecimento bool
 }
 
 // RegistrarPorNome registra a série no exercício do treino aberto com esse nome. Se o
@@ -170,7 +172,8 @@ func (s *Servico) RegistrarPorNome(ctx context.Context, uid pgtype.UUID, nome st
 			return "", err
 		}
 	}
-	err = s.RegistrarSerie(ctx, uid, sessao, pedidoSerie{SessaoExercicioID: item, CargaKg: v.CargaKg, Reps: v.Reps, RIR: v.RIR})
+	aq := v.Aquecimento
+	err = s.RegistrarSerie(ctx, uid, sessao, pedidoSerie{SessaoExercicioID: item, CargaKg: v.CargaKg, Reps: v.Reps, RIR: v.RIR, Aquecimento: &aq})
 	return escolhido, err
 }
 
@@ -192,8 +195,10 @@ func (s *Servico) ExercicioPorNome(ctx context.Context, uid pgtype.UUID, nome st
 	for _, l := range linhas {
 		if l.Name == escolhido {
 			return Exercicio{
-				ID: l.ID, Nome: l.Name, Grupo: texto(l.MuscleGroup), Equipamento: texto(l.Equipment),
-				UnidadeCarga: l.LoadUnit, UnidadeReps: l.RepsUnit, IncrementoKg: decimal(l.LoadStepKg), PorLado: l.PerSide,
+				ID: l.ID, Nome: l.Name, Grupo: texto(l.MuscleGroup), MusculosSecundarios: l.SecondaryMuscles,
+				Equipamento: texto(l.Equipment), UnidadeCarga: l.LoadUnit, UnidadeReps: l.RepsUnit,
+				IncrementoKg: decimal(l.LoadStepKg), PorLado: l.PerSide, VideoURL: texto(l.VideoUrl),
+				NotasSetup: texto(l.SetupNotes), Instrucoes: texto(l.Instructions), TemFoto: l.HasPhoto,
 			}, nil
 		}
 	}
@@ -270,7 +275,7 @@ func (s *Servico) HistoricoDoExercicio(ctx context.Context, uid pgtype.UUID, id 
 	for _, l := range linhas {
 		series = append(series, serieDoHistorico{
 			sessao: l.SessaoID, data: l.StartedAt.Time, importado: l.Imported, treino: texto(l.Treino),
-			SerieFeita: SerieFeita{CargaKg: decimal(l.LoadKg), Reps: l.Reps.Int32, RIR: inteiro(l.Rir)},
+			SerieFeita: SerieFeita{CargaKg: decimal(l.LoadKg), Reps: l.Reps.Int32, RIR: inteiro(l.Rir), Aquecimento: l.Warmup},
 		})
 	}
 	treinos, quadro := montarHistorico(series)
@@ -282,8 +287,10 @@ func (s *Servico) HistoricoDoExercicio(ctx context.Context, uid pgtype.UUID, id 
 	}
 	return ProgressoDoExercicio{
 		Exercicio: Exercicio{
-			ID: ex.ID, Nome: ex.Name, Grupo: texto(ex.MuscleGroup), Equipamento: texto(ex.Equipment),
-			UnidadeCarga: ex.LoadUnit, UnidadeReps: ex.RepsUnit, IncrementoKg: decimal(ex.LoadStepKg), PorLado: ex.PerSide,
+			ID: ex.ID, Nome: ex.Name, Grupo: texto(ex.MuscleGroup), MusculosSecundarios: ex.SecondaryMuscles,
+			Equipamento: texto(ex.Equipment), UnidadeCarga: ex.LoadUnit, UnidadeReps: ex.RepsUnit,
+			IncrementoKg: decimal(ex.LoadStepKg), PorLado: ex.PerSide, VideoURL: texto(ex.VideoUrl),
+			NotasSetup: texto(ex.SetupNotes), Instrucoes: texto(ex.Instructions), TemFoto: ex.HasPhoto,
 		},
 		Treinos:  treinos,
 		Recordes: quadro,

@@ -388,8 +388,10 @@ func (s *Servico) montarPlanos(ctx context.Context, uid pgtype.UUID) ([]Plano, e
 			t.Exercicios = append(t.Exercicios, ItemDoPlano{
 				ID: it.ID, Posicao: it.Position,
 				Exercicio: Exercicio{
-					ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), UnidadeCarga: it.LoadUnit,
-					UnidadeReps: it.RepsUnit, IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide,
+					ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), MusculosSecundarios: it.SecondaryMuscles,
+					Equipamento: texto(it.Equipment), UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
+					IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide, VideoURL: texto(it.VideoUrl),
+					NotasSetup: texto(it.SetupNotes), Instrucoes: texto(it.Instructions), TemFoto: it.HasPhoto,
 				},
 				Series: it.Sets, RepsMin: it.RepsMin, RepsMax: it.RepsMax, CargaKg: decimal(it.TargetLoadKg),
 				DescansoS: inteiro(it.RestSeconds), SugerirProgressao: it.SuggestProgression, Notas: texto(it.Notes),
@@ -398,4 +400,145 @@ func (s *Servico) montarPlanos(ctx context.Context, uid pgtype.UUID) ([]Plano, e
 		planos = append(planos, p)
 	}
 	return planos, nil
+}
+
+type pedidoCriarPlano struct {
+	Nome    string   `json:"nome"`
+	Treinos []string `json:"treinos"`
+}
+
+type pedidoNome struct {
+	Nome string `json:"nome"`
+}
+
+type pedidoReordenar struct {
+	Itens []int64 `json:"itens"`
+}
+
+func (s *Servico) criarPlano(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	var p pedidoCriarPlano
+	if !jsonhttp.Ler(w, r, &p) {
+		return
+	}
+	if _, err := s.CriarPlano(r.Context(), uid, p.Nome, p.Treinos); err != nil {
+		responderErro(w, err, "criar plano")
+		return
+	}
+	s.responderPlanos(w, r, uid, http.StatusCreated)
+}
+
+func (s *Servico) renomearPlano(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDaURL(w, r, "plano")
+	if !ok {
+		return
+	}
+	var p pedidoNome
+	if !jsonhttp.Ler(w, r, &p) {
+		return
+	}
+	if err := s.RenomearPlano(r.Context(), uid, id, p.Nome); err != nil {
+		responderErro(w, err, "renomear plano")
+		return
+	}
+	s.responderPlanos(w, r, uid, http.StatusOK)
+}
+
+func (s *Servico) apagarPlano(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDaURL(w, r, "plano")
+	if !ok {
+		return
+	}
+	if err := s.ApagarPlano(r.Context(), uid, id); err != nil {
+		responderErro(w, err, "apagar plano")
+		return
+	}
+	s.responderPlanos(w, r, uid, http.StatusOK)
+}
+
+func (s *Servico) adicionarTreinoAoPlano(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	planoID, ok := idDaURL(w, r, "plano")
+	if !ok {
+		return
+	}
+	var p pedidoNome
+	if !jsonhttp.Ler(w, r, &p) {
+		return
+	}
+	if _, err := s.AdicionarTreinoAoPlano(r.Context(), uid, planoID, p.Nome); err != nil {
+		responderErro(w, err, "adicionar treino ao plano")
+		return
+	}
+	s.responderPlanos(w, r, uid, http.StatusCreated)
+}
+
+func (s *Servico) renomearTreinoDoPlano(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDaURL(w, r, "treino")
+	if !ok {
+		return
+	}
+	var p pedidoNome
+	if !jsonhttp.Ler(w, r, &p) {
+		return
+	}
+	if err := s.RenomearTreinoDoPlano(r.Context(), uid, id, p.Nome); err != nil {
+		responderErro(w, err, "renomear treino do plano")
+		return
+	}
+	s.responderPlanos(w, r, uid, http.StatusOK)
+}
+
+func (s *Servico) apagarTreinoDoPlano(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	id, ok := idDaURL(w, r, "treino")
+	if !ok {
+		return
+	}
+	if err := s.ApagarTreinoDoPlano(r.Context(), uid, id); err != nil {
+		responderErro(w, err, "apagar treino do plano")
+		return
+	}
+	s.responderPlanos(w, r, uid, http.StatusOK)
+}
+
+func (s *Servico) reordenarExerciciosDoTreino(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.quem(w, r)
+	if !ok {
+		return
+	}
+	treinoID, ok := idDaURL(w, r, "treino")
+	if !ok {
+		return
+	}
+	var p pedidoReordenar
+	if !jsonhttp.Ler(w, r, &p) {
+		return
+	}
+	if err := s.ReordenarExerciciosDoTreino(r.Context(), uid, treinoID, p.Itens); err != nil {
+		responderErro(w, err, "reordenar exercícios do treino")
+		return
+	}
+	s.responderPlanos(w, r, uid, http.StatusOK)
 }

@@ -105,3 +105,13 @@ o app tem um usuário só, então "ranking" é contra as próprias semanas.
 - Passar do nível N para o N+1 custa `base + incremento × (N − 1)`: 300, 400, 500...
 - O nível geral soma o XP de todos os atributos; cada atributo tem o seu nível com a mesma
   curva.
+
+## Conquistas da academia
+
+Marcos permanentes configurados em `internal/xp/regras.json` (`conquistas`) e calculados
+diretamente dos eventos já gravados (treinos concluídos, registros exatos, treinos do plano
+completos, recordes pessoais, metas semanais, missões cumpridas e nível).
+
+- Não rendem XP extra: servem para mostrar a trajetória de constância e qualidade de registro.
+- Aparecem todas na tela inicial (desbloqueadas e em progresso com barra até a meta).
+- Nenhuma conquista premia volume de um único dia.

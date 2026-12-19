@@ -1,9 +1,10 @@
 import { AnimatePresence } from 'motion/react'
-import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus, Sun, WifiOff } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { academia } from '../academia/api'
 import { useDescanso, DESCANSO_PADRAO_S } from '../academia/descanso'
 import { Dica, ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
+import { ehErroDeRede, enfileirarSerieOffline, lerFilaOffline, salvarFilaOffline, type SerieNaFila } from '../academia/filaOffline'
 import { formatarHora, formatarNumero, gruposDe, listarGrupos } from '../academia/formato'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import { TimerDescanso } from '../academia/TimerDescanso'
@@ -17,6 +18,10 @@ import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
 import { nomeDoMotivo } from '../xp/tipos'
+
+function seriesValidas(e: ExercicioDaSessao): number {
+  return e.series.filter((s) => !s.aquecimento).length
+}
 
 export function Treino() {
   const [estado, setEstado] = useState<Estado | null>(null)
@@ -55,7 +60,14 @@ export function Treino() {
         </>
       )}
       {estado && !estado.sessao && <SemTreino estado={estado} ocupado={ocupado} executar={executar} />}
-      {estado?.sessao && <TreinoAoVivo sessao={estado.sessao} ocupado={ocupado} executar={executar} />}
+      {estado?.sessao && (
+        <TreinoAoVivo
+          sessao={estado.sessao}
+          ocupado={ocupado}
+          executar={executar}
+          aoRecarregar={() => void executar(() => academia.estado())}
+        />
+      )}
       {erro && (
         <p role="alert" className="mt-4 rounded-xl border border-forca px-4 py-3 text-sm">
           {erro}
@@ -79,17 +91,94 @@ function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boo
   )
 }
 
-// Abre no primeiro exercício que ainda não bateu as séries do plano.
+// Abre no primeiro exercício que ainda não bateu as séries válidas do plano.
 function exercicioInicial(s: SessaoAtual): number | null {
-  const pendente = s.exercicios.find((e) => e.series.length < (e.alvo?.series ?? 1))
+  const pendente = s.exercicios.find((e) => seriesValidas(e) < (e.alvo?.series ?? 1))
   return (pendente ?? s.exercicios[0])?.id ?? null
 }
 
-function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocupado: boolean; executar: Executar }) {
+function TreinoAoVivo({
+  sessao,
+  ocupado,
+  executar,
+  aoRecarregar,
+}: {
+  sessao: SessaoAtual
+  ocupado: boolean
+  executar: Executar
+  aoRecarregar: () => void
+}) {
   const [focoId, setFocoId] = useState<number | null>(() => exercicioInicial(sessao))
   const [seletor, setSeletor] = useState<null | 'adicionar' | { trocar: ExercicioDaSessao }>(null)
   const [concluindo, setConcluindo] = useState(false)
+  const [telaAcesa, setTelaAcesa] = useState(false)
+  const [filaOffline, setFilaOffline] = useState<SerieNaFila[]>(() => lerFilaOffline().filter((f) => f.sessao === sessao.id))
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null)
   const descanso = useDescanso()
+
+  // Screen Wake Lock opcional: mantém a tela acesa durante o treino no celular.
+  useEffect(() => {
+    let ativo = true
+    async function aplicar() {
+      const nav = navigator as unknown as { wakeLock?: { request: (t: string) => Promise<{ release: () => Promise<void> }> } }
+      if (!telaAcesa) {
+        if (wakeLockRef.current) {
+          await wakeLockRef.current.release().catch(() => undefined)
+          wakeLockRef.current = null
+        }
+        return
+      }
+      if (nav.wakeLock) {
+        try {
+          const lock = await nav.wakeLock.request('screen')
+          if (ativo) wakeLockRef.current = lock
+          else await lock.release().catch(() => undefined)
+        } catch {
+          if (ativo) setTelaAcesa(false)
+        }
+      }
+    }
+    void aplicar()
+    return () => {
+      ativo = false
+      if (wakeLockRef.current) {
+        void wakeLockRef.current.release().catch(() => undefined)
+        wakeLockRef.current = null
+      }
+    }
+  }, [telaAcesa])
+
+  // Sincroniza a fila offline assim que a conexão volta.
+  const sincronizarFila = useCallback(async () => {
+    const pendentes = lerFilaOffline()
+    if (pendentes.length === 0) return
+    const restantes: SerieNaFila[] = []
+    let mudou = false
+    for (let i = 0; i < pendentes.length; i++) {
+      const s = pendentes[i]
+      try {
+        await academia.registrar(s.sessao, s.item, s.valores)
+        mudou = true
+      } catch (err) {
+        if (ehErroDeRede(err)) {
+          restantes.push(...pendentes.slice(i))
+          break
+        }
+      }
+    }
+    salvarFilaOffline(restantes)
+    setFilaOffline(restantes.filter((f) => f.sessao === sessao.id))
+    if (mudou) aoRecarregar()
+  }, [sessao.id, aoRecarregar])
+
+  useEffect(() => {
+    const onOnline = () => void sincronizarFila()
+    window.addEventListener('online', onOnline)
+    if (navigator.onLine && lerFilaOffline().length > 0) {
+      void sincronizarFila()
+    }
+    return () => window.removeEventListener('online', onOnline)
+  }, [sincronizarFila])
 
   const indice = Math.max(0, sessao.exercicios.findIndex((e) => e.id === focoId))
   const item = sessao.exercicios[indice] as ExercicioDaSessao | undefined
@@ -98,14 +187,28 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
 
   async function registrar(v: Parameters<typeof academia.registrar>[2]) {
     if (!item) return false
-    const ok = await executar(() => academia.registrar(sessao.id, item.id, v))
-    if (ok) descanso.iniciar(item.alvo?.descanso_s ?? DESCANSO_PADRAO_S)
-    return ok
+    try {
+      const novoEstado = await academia.registrar(sessao.id, item.id, v)
+      await executar(async () => novoEstado)
+      if (!v.aquecimento) descanso.iniciar(item.alvo?.descanso_s ?? DESCANSO_PADRAO_S)
+      return true
+    } catch (err) {
+      if (ehErroDeRede(err)) {
+        const atual = enfileirarSerieOffline(sessao.id, item.id, v)
+        setFilaOffline(atual.filter((f) => f.sessao === sessao.id))
+        if (!v.aquecimento) descanso.iniciar(item.alvo?.descanso_s ?? DESCANSO_PADRAO_S)
+        return true
+      }
+      await executar(async () => {
+        throw err
+      })
+      return false
+    }
   }
 
   const grupos = gruposDe(sessao.exercicios.map((e) => e.exercicio))
   const titulo = grupos.length > 0 ? capitalizar(listarGrupos(grupos)) : (sessao.treino ?? 'Treino livre')
-  const feitos = sessao.exercicios.filter((e) => e.series.length >= (e.alvo?.series ?? 1)).length
+  const feitos = sessao.exercicios.filter((e) => seriesValidas(e) >= (e.alvo?.series ?? 1)).length
   const agora = useAgora(30_000)
   const minutos = Math.max(0, Math.round((agora - new Date(sessao.iniciada_em).getTime()) / 60_000))
 
@@ -115,17 +218,44 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
         titulo={titulo}
         subtitulo={`${sessao.treino && grupos.length > 0 ? `${sessao.treino} · ` : ''}começou às ${formatarHora(sessao.iniciada_em)} · ${minutos} min`}
         acao={
-          !concluindo && (
-            <button type="button" className={`${botaoSecundario} hidden lg:flex`} onClick={() => setConcluindo(true)}>
-              <Flag aria-hidden="true" className="size-5" />
-              Terminar treino
-            </button>
-          )
+          <div className="flex items-center gap-2">
+            {'wakeLock' in navigator && (
+              <button
+                type="button"
+                aria-pressed={telaAcesa}
+                onClick={() => setTelaAcesa((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                  telaAcesa ? 'border-xp bg-xp/15 text-xp' : 'border-border bg-surface-2 text-text-muted'
+                }`}
+              >
+                <Sun aria-hidden="true" className="size-4" />
+                {telaAcesa ? 'Tela acesa' : 'Manter tela'}
+              </button>
+            )}
+            {!concluindo && (
+              <button type="button" className={`${botaoSecundario} hidden lg:flex`} onClick={() => setConcluindo(true)}>
+                <Flag aria-hidden="true" className="size-5" />
+                Terminar treino
+              </button>
+            )}
+          </div>
         }
       />
 
+      {filaOffline.length > 0 && (
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-xp/50 bg-surface-2 px-3 py-2 text-xs">
+          <span className="flex items-center gap-2 text-text">
+            <WifiOff aria-hidden="true" className="size-4 shrink-0 text-xp" />
+            {filaOffline.length} série(s) guardada(s) offline — sincronizam automaticamente ao reconectar.
+          </span>
+          <button type="button" onClick={() => void sincronizarFila()} className="font-semibold text-xp underline">
+            Tentar agora
+          </button>
+        </div>
+      )}
+
       {/* Sem série não há nada a perder: cancelar é um toque, sem confirmação. */}
-      {!temSerie && (
+      {!temSerie && filaOffline.length === 0 && (
         <div className="mb-4 flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm">
           <span className="flex-1 text-text-muted">Nenhuma série ainda. Começou sem querer?</span>
           <button
@@ -177,27 +307,40 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
         </nav>
 
         <div className="flex min-w-0 flex-col gap-4">
+          {/* No celular: chips clicáveis em linha para pular direto quando um aparelho está ocupado */}
           {total > 0 && (
-            <div className="lg:hidden">
-              <p className="mb-2 text-sm text-text-muted">
+            <div className="lg:hidden space-y-2">
+              <p className="text-xs text-text-muted">
                 Exercício{' '}
                 <strong className="text-text">
                   {indice + 1} de {total}
-                </strong>
+                </strong>{' '}
+                · toque para pular
               </p>
-              <div aria-hidden="true" className="flex gap-1.5">
-                {sessao.exercicios.map((e, i) => (
-                  <span
-                    key={e.id}
-                    className={`h-1.5 flex-1 rounded-full ${
-                      e.series.length >= (e.alvo?.series ?? 1)
-                        ? 'bg-xp'
-                        : i === indice
-                          ? 'bg-[color-mix(in_srgb,var(--color-xp)_50%,var(--color-surface-2))]'
-                          : 'bg-surface-2'
-                    }`}
-                  />
-                ))}
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {sessao.exercicios.map((e, i) => {
+                  const concluido = seriesValidas(e) >= (e.alvo?.series ?? 1)
+                  const ativo = i === indice
+                  return (
+                    <button
+                      key={e.id}
+                      type="button"
+                      onClick={() => setFocoId(e.id)}
+                      aria-current={ativo ? 'step' : undefined}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        ativo
+                          ? 'border-xp bg-xp text-bg'
+                          : concluido
+                            ? 'border-riqueza/40 bg-surface-2 text-text'
+                            : 'border-border bg-surface text-text-muted'
+                      }`}
+                    >
+                      <span className="numero">{i + 1}</span>
+                      <span className="max-w-28 truncate">{e.exercicio.nome}</span>
+                      {concluido && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           )}
@@ -211,6 +354,7 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
               aoCorrigir={(s, v) => executar(() => academia.corrigir(s.id, v))}
               aoApagar={(s) => void executar(() => academia.apagar(s.id))}
               aoTrocar={() => setSeletor({ trocar: item })}
+              aoAtualizarExercicio={() => aoRecarregar()}
             />
           ) : (
             <EstadoVazio Icone={Dumbbell} titulo="Treino sem exercícios" texto="Adicione o primeiro exercício para começar." />
@@ -278,6 +422,7 @@ function TreinoAoVivo({ sessao, ocupado, executar }: { sessao: SessaoAtual; ocup
         <SeletorExercicio
           titulo={seletor === 'adicionar' ? 'Adicionar exercício' : `Trocar ${seletor.trocar.exercicio.nome}`}
           ignorar={seletor === 'adicionar' ? [] : [seletor.trocar.exercicio.id]}
+          grupoPreferido={seletor === 'adicionar' ? undefined : seletor.trocar.exercicio.grupo}
           aoFechar={() => setSeletor(null)}
           aoEscolher={(ex) => {
             const alvo = seletor

@@ -5,17 +5,44 @@
 -- Catálogo
 
 -- name: ListarExercicios :many
-SELECT id, name, muscle_group, equipment, load_unit, reps_unit,
-       load_step_kg AS load_step_kg, per_side
+SELECT id, name, muscle_group, secondary_muscles, equipment, load_unit, reps_unit,
+       load_step_kg AS load_step_kg, per_side, video_url, setup_notes, instructions,
+       (photo_mime IS NOT NULL)::boolean AS has_photo
 FROM exercises
 WHERE user_id = $1
 ORDER BY lower(name);
 
 -- name: CriarExercicio :one
-INSERT INTO exercises (user_id, name, muscle_group, equipment, load_unit, reps_unit, load_step_kg, per_side)
-VALUES (@user_id, @name, sqlc.narg(muscle_group), sqlc.narg(equipment), @load_unit, @reps_unit,
-        sqlc.narg(load_step_kg), @per_side)
+INSERT INTO exercises (user_id, name, muscle_group, secondary_muscles, equipment, load_unit, reps_unit,
+                       load_step_kg, per_side, video_url, setup_notes, instructions)
+VALUES (@user_id, @name, sqlc.narg(muscle_group), @secondary_muscles, sqlc.narg(equipment), @load_unit, @reps_unit,
+        sqlc.narg(load_step_kg), @per_side, sqlc.narg(video_url), sqlc.narg(setup_notes), sqlc.narg(instructions))
 RETURNING id;
+
+-- name: AtualizarExercicio :execrows
+UPDATE exercises
+SET name = @name,
+    muscle_group = sqlc.narg(muscle_group),
+    secondary_muscles = @secondary_muscles,
+    equipment = sqlc.narg(equipment),
+    load_unit = @load_unit,
+    reps_unit = @reps_unit,
+    load_step_kg = sqlc.narg(load_step_kg),
+    per_side = @per_side,
+    video_url = sqlc.narg(video_url),
+    setup_notes = sqlc.narg(setup_notes),
+    instructions = sqlc.narg(instructions)
+WHERE id = @id AND user_id = @user_id;
+
+-- name: DefinirFotoDoExercicio :execrows
+UPDATE exercises
+SET photo_mime = sqlc.narg(photo_mime)
+WHERE id = @id AND user_id = @user_id;
+
+-- name: FotoDoExercicio :one
+SELECT photo_mime
+FROM exercises
+WHERE id = $1 AND user_id = $2;
 
 -- name: ExercicioExiste :one
 SELECT EXISTS (SELECT 1 FROM exercises WHERE id = $1 AND user_id = $2);
@@ -65,7 +92,9 @@ SELECT EXISTS (SELECT 1 FROM workout_sessions
 -- hora não tem alvo; um trocado por substituto mantém séries e reps do original.
 -- name: ListarExerciciosDaSessao :many
 SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id,
-       e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side,
+       e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
+       e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
+       (e.photo_mime IS NOT NULL)::boolean AS has_photo,
        orig.name AS substituted_from_name,
        pe.sets AS target_sets, pe.reps_min AS target_reps_min, pe.reps_max AS target_reps_max,
        pe.target_load_kg AS target_load_kg, pe.rest_seconds AS target_rest_seconds,
@@ -81,7 +110,7 @@ WHERE se.session_id = $1 AND se.user_id = $2
 ORDER BY se.position;
 
 -- name: ListarSeriesDaSessao :many
-SELECT sl.id, sl.session_exercise_id, sl.set_number, sl.load_kg AS load_kg, sl.reps, sl.rir
+SELECT sl.id, sl.session_exercise_id, sl.set_number, sl.load_kg AS load_kg, sl.reps, sl.rir, sl.warmup
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
 WHERE se.session_id = $1 AND sl.user_id = $2
@@ -91,7 +120,7 @@ ORDER BY se.position, sl.set_number;
 -- recente (importado ou não) em que ele teve alguma série.
 -- name: UltimaVezDosExerciciosDaSessao :many
 SELECT atual.exercise_id, ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
-       sl.load_kg AS load_kg, sl.reps, sl.rir
+       sl.load_kg AS load_kg, sl.reps, sl.rir, sl.warmup
 FROM (SELECT DISTINCT se.exercise_id FROM session_exercises se
        WHERE se.session_id = @session_id AND se.user_id = @user_id) atual
 CROSS JOIN LATERAL (
@@ -127,16 +156,16 @@ SET substituted_from_exercise_id = CASE
 WHERE id = @id AND user_id = @user_id;
 
 -- name: RegistrarSerie :one
-INSERT INTO set_logs (user_id, session_exercise_id, set_number, load_kg, reps, rir)
+INSERT INTO set_logs (user_id, session_exercise_id, set_number, load_kg, reps, rir, warmup)
 VALUES (@user_id, @session_exercise_id,
         (SELECT COALESCE(max(set_number), 0) + 1 FROM set_logs
           WHERE session_exercise_id = @session_exercise_id AND user_id = @user_id),
-        sqlc.narg(load_kg), sqlc.narg(reps), sqlc.narg(rir))
+        sqlc.narg(load_kg), sqlc.narg(reps), sqlc.narg(rir), @warmup)
 RETURNING id;
 
 -- Só série de treino em andamento; is_last diz se é a última do exercício.
 -- name: BuscarSerieAberta :one
-SELECT sl.id, sl.session_exercise_id,
+SELECT sl.id, sl.session_exercise_id, sl.warmup,
        NOT EXISTS (SELECT 1 FROM set_logs o
                     WHERE o.session_exercise_id = sl.session_exercise_id
                       AND o.set_number > sl.set_number) AS is_last
@@ -147,7 +176,7 @@ WHERE sl.id = $1 AND sl.user_id = $2 AND ws.finished_at IS NULL;
 
 -- name: CorrigirSerie :exec
 UPDATE set_logs
-SET load_kg = sqlc.narg(load_kg), reps = sqlc.narg(reps), rir = sqlc.narg(rir)
+SET load_kg = sqlc.narg(load_kg), reps = sqlc.narg(reps), rir = sqlc.narg(rir), warmup = @warmup
 WHERE id = @id AND user_id = @user_id;
 
 -- name: ApagarSerie :exec
@@ -170,7 +199,7 @@ WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NULL
 -- "Anterior" é pela data do treino, não pela ordem de registro: um treino lançado depois
 -- (ou importado) só se compara com o que veio antes dele.
 -- name: SeriesAnterioresDosExerciciosDaSessao :many
-SELECT se.exercise_id, sl.load_kg, sl.reps, ws.id AS session_id, ws.started_at
+SELECT se.exercise_id, sl.load_kg, sl.reps, sl.warmup, ws.id AS session_id, ws.started_at
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
 JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
@@ -226,7 +255,9 @@ FOR UPDATE OF ws;
 
 -- name: ItensDoTreinoConcluido :many
 SELECT se.id, se.exercise_id, se.notes,
-       e.name, e.muscle_group, e.equipment, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
+       e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
+       e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
+       (e.photo_mime IS NOT NULL)::boolean AS has_photo
 FROM session_exercises se
 JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
 WHERE se.session_id = $1 AND se.user_id = $2

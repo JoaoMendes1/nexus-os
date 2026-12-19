@@ -307,7 +307,11 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
         <p className={`mt-1 flex items-center gap-1.5 text-sm font-semibold ${estilo.texto}`}>
           {estilo.Icone && <estilo.Icone aria-hidden="true" className="size-4" />}
           {estilo.nome}
-          {dia.descanso?.automatico && ' depois de um ciclo seguido'}
+          {dia.descanso?.compensado
+            ? ' compensado pela meta da semana'
+            : dia.descanso?.automatico
+              ? ' depois de um ciclo seguido'
+              : ''}
         </p>
       )}
 

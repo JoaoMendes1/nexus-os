@@ -11,29 +11,36 @@ import (
 // Tipos das respostas da API. Ponteiro nil vira null no JSON: "não informado", nunca zero.
 
 type Exercicio struct {
-	ID           int64    `json:"id"`
-	Nome         string   `json:"nome"`
-	Grupo        *string  `json:"grupo"`
-	Equipamento  *string  `json:"equipamento"`
-	UnidadeCarga string   `json:"unidade_carga"`
-	UnidadeReps  string   `json:"unidade_reps"`
-	IncrementoKg *float64 `json:"incremento_kg"`
-	PorLado      bool     `json:"por_lado"`
+	ID                  int64    `json:"id"`
+	Nome                string   `json:"nome"`
+	Grupo               *string  `json:"grupo"`
+	MusculosSecundarios []string `json:"musculos_secundarios,omitempty"`
+	Equipamento         *string  `json:"equipamento"`
+	UnidadeCarga        string   `json:"unidade_carga"`
+	UnidadeReps         string   `json:"unidade_reps"`
+	IncrementoKg        *float64 `json:"incremento_kg"`
+	PorLado             bool     `json:"por_lado"`
+	VideoURL            *string  `json:"video_url,omitempty"`
+	NotasSetup          *string  `json:"notas_setup,omitempty"`
+	Instrucoes          *string  `json:"instrucoes,omitempty"`
+	TemFoto             bool     `json:"tem_foto"`
 }
 
 type Serie struct {
-	ID      int64    `json:"id"`
-	Numero  int32    `json:"numero"`
-	CargaKg *float64 `json:"carga_kg"`
-	Reps    *int32   `json:"reps"`
-	RIR     *int32   `json:"rir"`
+	ID          int64    `json:"id"`
+	Numero      int32    `json:"numero"`
+	CargaKg     *float64 `json:"carga_kg"`
+	Reps        *int32   `json:"reps"`
+	RIR         *int32   `json:"rir"`
+	Aquecimento bool     `json:"aquecimento"`
 }
 
 type SerieAnterior struct {
-	Numero  int32    `json:"numero"`
-	CargaKg *float64 `json:"carga_kg"`
-	Reps    *int32   `json:"reps"`
-	RIR     *int32   `json:"rir"`
+	Numero      int32    `json:"numero"`
+	CargaKg     *float64 `json:"carga_kg"`
+	Reps        *int32   `json:"reps"`
+	RIR         *int32   `json:"rir"`
+	Aquecimento bool     `json:"aquecimento,omitempty"`
 }
 
 type UltimaVez struct {
@@ -61,6 +68,15 @@ type Referencia struct {
 	Nome string `json:"nome"`
 }
 
+// MemoriaCurta é uma observação recente ligada ao exercício (dor, pegada, ajuste de banco).
+type MemoriaCurta struct {
+	ID     int64  `json:"id"`
+	Tipo   string `json:"tipo"`
+	Titulo string `json:"titulo"`
+	Texto  string `json:"texto"`
+	Data   string `json:"data"`
+}
+
 type ExercicioDaSessao struct {
 	ID         int64       `json:"id"`
 	Posicao    int32       `json:"posicao"`
@@ -71,6 +87,8 @@ type ExercicioDaSessao struct {
 	UltimaVez  *UltimaVez  `json:"ultima_vez"`
 	// Progressao é a sugestão da progressão dupla; null quando não se aplica.
 	Progressao *Progressao `json:"progressao"`
+	// Memorias traz observações recentes do exercício para alertar na hora da execução.
+	Memorias []MemoriaCurta `json:"memorias,omitempty"`
 }
 
 type SessaoAtual struct {

@@ -19,6 +19,15 @@ export const academia = {
   exercicios: () => api<{ exercicios: Exercicio[] }>(`${base}/exercicios`).then((r) => r.exercicios),
   criarExercicio: (novo: NovoExercicio) =>
     api<{ exercicio: Exercicio }>(`${base}/exercicios`, { metodo: 'POST', corpo: novo }).then((r) => r.exercicio),
+  editarExercicio: (id: number, dados: NovoExercicio) =>
+    api<{ exercicio: Exercicio }>(`${base}/exercicios/${id}`, { metodo: 'PUT', corpo: dados }).then((r) => r.exercicio),
+  salvarFoto: (id: number, dadosBase64: string, mimeType: string) =>
+    api<{ tem_foto: boolean }>(`${base}/exercicios/${id}/foto`, {
+      metodo: 'PUT',
+      corpo: { dados_base64: dadosBase64, mime_type: mimeType },
+    }),
+  apagarFoto: (id: number) => api<void>(`${base}/exercicios/${id}/foto`, { metodo: 'DELETE' }),
+  urlFoto: (id: number, versao?: number) => `${base}/exercicios/${id}/foto${versao ? `?v=${versao}` : ''}`,
 
   comecar: (treinoId: number | null) =>
     api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId } }),

@@ -1,4 +1,4 @@
-import { Check, Minus, Plus, Trash2 } from 'lucide-react'
+import { Flame, Check, Minus, Plus, Trash2 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { BotaoAcao } from '../components/movimento/BotaoAcao'
@@ -6,6 +6,7 @@ import { useAcao } from '../components/movimento/useAcao'
 import { mola } from '../components/movimento/molas'
 import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { botao, botaoPasso, botaoSecundario, campo } from '../components/ui/classes'
+import { CalculadoraAnilhas } from './CalculadoraAnilhas'
 import { ehHalter, formatarNumero, lerNumero } from './formato'
 import type { Sugestao } from './sugestao'
 import type { Exercicio, Serie, ValoresSerie } from './tipos'
@@ -44,6 +45,7 @@ export function FormSerie({
   const [carga, setCarga] = useState(inicial.cargaKg === null ? '' : formatarNumero(inicial.cargaKg / divisor))
   const [reps, setReps] = useState(inicial.reps === null ? '' : String(inicial.reps))
   const [rir, setRir] = useState<number | null>(corrigindo?.rir ?? null)
+  const [aquecimento, setAquecimento] = useState<boolean>(Boolean(corrigindo?.aquecimento))
   const [erro, setErro] = useState('')
   // "Repetições em reserva" é para quem quer: fica fechado até alguém pedir.
   const [detalhes, setDetalhes] = useState(corrigindo?.rir != null)
@@ -56,6 +58,10 @@ export function FormSerie({
   const passo = exercicio.incremento_kg ?? (exercicio.por_lado ? 1.25 : 2.5)
   const unidadeReps = exercicio.unidade_reps === 'segundos' ? 'Segundos' : 'Repetições'
   const rotuloCarga = !exercicio.por_lado ? 'Peso (kg)' : ehHalter(exercicio) ? 'Peso em cada halter (kg)' : 'Peso de cada lado (kg)'
+  const cargaAtualTotal = (() => {
+    const c = lerNumero(carga)
+    return c === null ? null : Math.round(c * divisor * 100) / 100
+  })()
 
   function somarCarga(delta: number) {
     const atual = lerNumero(carga) ?? 0
@@ -82,8 +88,13 @@ export function FormSerie({
       return setErro(invalido)
     }
     setErro('')
-    const ok = await acao.rodar(() => aoEnviar({ carga_kg: c === null ? null : Math.round(c * divisor * 100) / 100, reps: r, rir }))
-    if (ok && !corrigindo) setRir(null)
+    const payload: ValoresSerie = { carga_kg: c === null ? null : Math.round(c * divisor * 100) / 100, reps: r, rir }
+    if (aquecimento || corrigindo) payload.aquecimento = aquecimento
+    const ok = await acao.rodar(() => aoEnviar(payload))
+    if (ok && !corrigindo) {
+      setRir(null)
+      setAquecimento(false)
+    }
   }
 
   return (
@@ -123,11 +134,31 @@ export function FormSerie({
           </button>
         </Campo>
       </div>
-      {!detalhes && (
-        <button type="button" className="self-start text-sm text-text-muted underline" onClick={() => setDetalhes(true)}>
-          Anotar quantas repetições ainda sobravam
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-pressed={aquecimento}
+          onClick={() => setAquecimento((v) => !v)}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            aquecimento
+              ? 'border-forca bg-forca/15 text-forca'
+              : 'border-border bg-surface-2 text-text-muted hover:text-text'
+          }`}
+        >
+          <Flame aria-hidden="true" className="size-3.5" />
+          {aquecimento ? 'Série de aquecimento' : 'Marcar como aquecimento'}
         </button>
-      )}
+
+        {!detalhes && (
+          <button type="button" className="text-xs text-text-muted underline" onClick={() => setDetalhes(true)}>
+            Anotar quantas repetições ainda sobravam
+          </button>
+        )}
+      </div>
+
+      {!semCarga && <CalculadoraAnilhas cargaTotalKg={cargaAtualTotal} porLado={exercicio.por_lado} />}
+
       {detalhes && (
       <motion.fieldset initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={mola.padrao}>
         <legend className="mb-1 text-sm font-medium">Quantas repetições ainda sobravam? (opcional)</legend>

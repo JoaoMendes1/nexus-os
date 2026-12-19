@@ -47,6 +47,7 @@ type Deps struct {
 	Auth     Auth
 	Academia Modulo
 	XP       Modulo
+	IA       Modulo
 	// TokensMCP são as rotas de Ajustes que criam e revogam tokens do MCP (atrás do login).
 	TokensMCP Modulo
 	// MCP é o servidor MCP, em /mcp. Autentica pelo próprio token, não pela sessão do app.
@@ -79,6 +80,9 @@ func NewRouter(d Deps) http.Handler {
 				}
 				if d.XP != nil {
 					r.Mount("/xp", d.XP.Rotas())
+				}
+				if d.IA != nil {
+					r.Mount("/ia", d.IA.Rotas())
 				}
 				if d.TokensMCP != nil {
 					r.Mount("/mcp", d.TokensMCP.Rotas())

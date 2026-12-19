@@ -14,7 +14,9 @@ import (
 const exerciciosDoTreinoDoPlano = `-- name: ExerciciosDoTreinoDoPlano :many
 SELECT pe.id, pe.position, pe.sets, pe.reps_min, pe.reps_max, pe.target_load_kg AS target_load_kg,
        pe.rest_seconds, pe.suggest_progression, pe.notes,
-       e.id AS exercise_id, e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
+       e.id AS exercise_id, e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit,
+       e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes,
+       e.instructions, (e.photo_mime IS NOT NULL)::boolean AS has_photo
 FROM plan_exercises pe
 JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
 WHERE pe.plan_workout_id = $1 AND pe.user_id = $2
@@ -39,10 +41,16 @@ type ExerciciosDoTreinoDoPlanoRow struct {
 	ExerciseID         int64
 	Name               string
 	MuscleGroup        pgtype.Text
+	SecondaryMuscles   []string
+	Equipment          pgtype.Text
 	LoadUnit           string
 	RepsUnit           string
 	LoadStepKg         pgtype.Float8
 	PerSide            bool
+	VideoUrl           pgtype.Text
+	SetupNotes         pgtype.Text
+	Instructions       pgtype.Text
+	HasPhoto           bool
 }
 
 // Os exercícios de um treino do plano, com o alvo, para mostrar antes de começar.
@@ -68,10 +76,16 @@ func (q *Queries) ExerciciosDoTreinoDoPlano(ctx context.Context, arg ExerciciosD
 			&i.ExerciseID,
 			&i.Name,
 			&i.MuscleGroup,
+			&i.SecondaryMuscles,
+			&i.Equipment,
 			&i.LoadUnit,
 			&i.RepsUnit,
 			&i.LoadStepKg,
 			&i.PerSide,
+			&i.VideoUrl,
+			&i.SetupNotes,
+			&i.Instructions,
+			&i.HasPhoto,
 		); err != nil {
 			return nil, err
 		}
@@ -216,7 +230,7 @@ func (q *Queries) UltimaVezDeCadaTreinoDoPlano(ctx context.Context, userID pgtyp
 
 const ultimaVezDosExerciciosDoTreino = `-- name: UltimaVezDosExerciciosDoTreino :many
 SELECT atual.exercise_id, ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
-       sl.load_kg AS load_kg, sl.reps, sl.rir
+       sl.load_kg AS load_kg, sl.reps, sl.rir, sl.warmup
 FROM (SELECT DISTINCT pe.exercise_id FROM plan_exercises pe
        WHERE pe.plan_workout_id = $1 AND pe.user_id = $2) atual
 CROSS JOIN LATERAL (
@@ -249,6 +263,7 @@ type UltimaVezDosExerciciosDoTreinoRow struct {
 	LoadKg         pgtype.Float8
 	Reps           pgtype.Int4
 	Rir            pgtype.Int4
+	Warmup         bool
 }
 
 // As séries da última vez de cada exercício de um treino do plano (mesma regra da sessão).
@@ -270,6 +285,7 @@ func (q *Queries) UltimaVezDosExerciciosDoTreino(ctx context.Context, arg Ultima
 			&i.LoadKg,
 			&i.Reps,
 			&i.Rir,
+			&i.Warmup,
 		); err != nil {
 			return nil, err
 		}

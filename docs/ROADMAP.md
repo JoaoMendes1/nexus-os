@@ -9,12 +9,12 @@ e o que vem depois.
 > **Um módulo por vez.** Cada fase começa quando a anterior está em uso diário, não numa
 > data fixa. Um app com "a vida toda" é onde projetos pessoais morrem.
 
-## 📍 Status (15/12/2026)
+## 📍 Status (19/12/2026)
 
 | Fase | Status |
 |---|---|
-| 0 · Planejamento: protótipo e documentação | 🚀 Em andamento |
-| 1 · MVP: academia, XP e MCP | 🚀 Em andamento |
+| 0 · Planejamento: protótipo e documentação | ✅ Concluída |
+| 1 · MVP: academia, XP, IA gratuita e MCP | 🚀 Em andamento (em produção em `nexus.joaomendes.dev.br`) |
 | 2 · Tarefas e hábitos | 🕐 Planejada |
 | 3 · Finanças | 🕐 Planejada |
 | 4 · Hobbies, estudos e código | 🕐 Planejada |
@@ -29,44 +29,42 @@ pelo app, sem anotar em outro lugar.**
 
 ---
 
-## 🧭 Fase 0: Planejamento (🚀 Em andamento)
+## 🧭 Fase 0: Planejamento (✅ Concluída)
 
 - [x] Protótipo navegável das telas principais
 - [x] Documentação-base criada a partir do `modelo-projeto`
 - [x] Decisões de stack registradas no `DECISIONS.md`
-- [ ] Perguntas em aberto dos dados piloto respondidas (fora do repositório)
 - [x] Domínio definitivo decidido: `nexus.joaomendes.dev.br` (as passkeys ficam presas a ele)
 
-## 🏗️ Fase 1: MVP, academia + XP + MCP (🚀 Em andamento)
+## 🏗️ Fase 1: MVP, academia + XP + IA + MCP (🚀 Em andamento)
 
 Base:
 
 - [x] Esqueleto: servidor Go com `/health`, PostgreSQL no compose local, migrations (#1)
 - [x] Frontend: tokens, temas claro e escuro, layout por tamanho de tela, manifest do PWA (#2)
-- [ ] Service worker (uso offline), quando houver dado para guardar
+- [x] Service worker (uso offline) e fila local de séries com sincronização automática ao reconectar (#51)
 - [x] Login com passkeys, sessões curtas e revogáveis (#3)
 - [x] Reserva para quando as passkeys se perderem (códigos de recuperação) (#6)
 
 Academia:
 
-- [ ] Cadastro de exercícios, com grupo muscular, equipamento e incremento da carga (já dá
-      para criar durante o treino; falta a tela do catálogo)
+- [x] Cadastro e edição de exercícios com grupo muscular, músculos secundários, equipamento, incremento, regulagem, instruções e vídeo (#17)
 - [x] Planos de treino (PPL A/B) com séries, faixa de reps e carga alvo por exercício (#10)
-- [ ] Criar plano do zero, renomear treinos e arrastar e soltar no desktop
-- [x] Sessão ao vivo: cada série com carga e reps, troca de carga no meio do exercício e
-      troca de exercício por substituto (#4)
-- [x] Timer de descanso (#4)
-- [x] "Última vez": as séries do mesmo exercício no treino anterior (#4)
-- [x] Histórico e gráfico por exercício, com recordes (#8)
+- [x] Criar plano do zero, renomear/apagar planos e treinos, distribuição de séries por ciclo e arrastar e soltar no desktop (#17)
+- [x] Sessão ao vivo: cada série com carga e reps, séries de aquecimento isoladas da progressão/recordes/volume, chips clicáveis no celular, calculadora de anilhas, Screen Wake Lock e troca priorizando mesmo grupo (#4, #51)
+- [x] Timer de descanso com alerta sonoro (Web Audio API) e botão de silenciar (#4, #51)
+- [x] "Última vez": as séries do mesmo exercício no treino anterior, compacto/colapsável no celular (#4, #51)
+- [x] Histórico e gráfico por exercício (Maior peso, 1RM estimado e Volume) com filtros de período e recordes (#8, #52)
+- [x] Painel de análise geral: volume semanal por grupo vs plano, detector de platôs com RIR e mapa anual de 52 semanas (#52)
 - [x] Sugestão de carga por progressão dupla, desligável por exercício do plano (#9)
 - [x] Próximo treino pela sequência, não pelo dia da semana (#4)
 - [x] Registrar treino já feito de uma vez, pela tela ou pelo Claude (#15)
-- [x] Agenda do mês: feito, faltou, descanso (marcado ou depois de um ciclo seguido) e previsto pela recomendação do dia (#21)
+- [x] Agenda do mês: feito, faltou, descanso (marcado, automático após ciclo e compensado quando bate a meta semanal) e previsto pela recomendação do dia (#21, #50)
 - [x] Cardio (bicicleta, corrida...) com tipo e duração, na agenda como atividade e pelo MCP `registrar_cardio` (#23)
 - [x] Histórico e agenda pelo Claude: ferramentas `historico` (período) e `agenda` (mês) no MCP (#28)
 - [x] Editar treino já registrado (séries, peso, reps, exercícios, dia), pela Agenda e pelo MCP `corrigir_treino` (#31)
 - [x] Pelo Claude, tudo o que o app faz: editar o plano, cadastrar exercício, concluir e descartar treino, corrigir série, marcar descanso, XP e meta (#38)
-- [ ] Fotos de referência por exercício, tiradas pelo próprio celular (#17)
+- [x] Referência visual em 3 camadas por exercício: mapa muscular SVG, vídeo sob demanda + assistente de IA e foto própria do aparelho em disco (#17)
 - [x] Treino do dia recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela e no MCP (#14)
 - [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
       repositório (#5)
@@ -76,14 +74,14 @@ Gamificação e IA:
 - [x] Motor de eventos e XP, níveis geral e por atributo, recorde pessoal (#7)
 - [x] Treinos importados rendem XP (#32)
 - [x] Patente F → SS, missões da semana e liga pessoal com meta de dias (#33)
-- [ ] Conquistas da academia
-- [x] Servidor MCP: registrar série, consultar última vez, consultar treino do dia, pelo Claude Code no computador (#12)
+- [x] Conquistas da academia (marcos permanentes de constância e registro) (#52)
+- [x] Servidor MCP: 25 ferramentas (incluindo `analise_semanal` e `buscar_memoria_treino`), 3 MCP Resources (`nexus://plano/ativo`, `nexus://analise/semana`, `nexus://memoria/notas`) e 2 MCP Prompts (`revisar-semana`, `analisar-plato`) (#12, #53)
 - [x] MCP no app do Claude (celular, claude.ai): login OAuth no NexusOS (#16)
+- [x] Assistente de comando por voz e texto (cascata gratuita Groq → OpenRouter → Gemini + fallback local), RAG híbrido sobre notas de treino (RRF), revisão semanal em cache e suíte de AI Evals (#53)
 
 Publicação:
 
-- [ ] Serviço e banco no compose do `infra`, backup diário criptografado, acesso pelo
-      Tailscale
+- [x] Serviço e banco no compose do `infra`, no ar em `nexus.joaomendes.dev.br`
 
 ## ✅ Fase 2: Tarefas e hábitos (🕐 Planejada)
 

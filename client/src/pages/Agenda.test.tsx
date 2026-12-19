@@ -196,3 +196,22 @@ it('outroMes atravessa a virada do ano', () => {
   expect(outroMes('2027-01', -1)).toBe('2026-12')
   expect(outroMes('2026-05', -14)).toBe('2025-03')
 })
+
+it('mostra descanso compensado pela meta da semana quando a falta foi compensada', async () => {
+  const comCompensado: TipoAgenda = {
+    ...agenda,
+    dias: agenda.dias.map((d) =>
+      d.data === '2026-12-15'
+        ? { ...d, estado: 'descanso', descanso: { motivo: null, automatico: true, marcado: false, compensado: true } }
+        : d,
+    ),
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(comCompensado), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+  )
+  abrir()
+  fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro: Descanso/ }))
+  expect(screen.getByText(/Descanso compensado pela meta da semana/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Marcar descanso' })).not.toBeInTheDocument()
+})

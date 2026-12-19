@@ -43,6 +43,16 @@ export type Liga = {
   historico: SemanaDaLiga[]
 }
 
+export type Conquista = {
+  id: string
+  titulo: string
+  descricao: string
+  icone: string
+  feito: number
+  meta: number
+  desbloqueada: boolean
+}
+
 export type ResumoXP = {
   geral: Nivel
   patente: Patente
@@ -50,6 +60,7 @@ export type ResumoXP = {
   semana: SemanaXP
   liga: Liga
   extrato: { atributo: Atributo; xp: number; motivo: string; detalhe: string; quando: string }[]
+  conquistas?: Conquista[]
 }
 
 export type Credito = { atributo: Atributo; xp: number; motivo: string }

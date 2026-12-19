@@ -8,6 +8,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AiWeeklyReview struct {
+	UserID      pgtype.UUID
+	WeekStart   pgtype.Date
+	Provider    string
+	SummaryJson []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
 type CardioSession struct {
 	ID        int64
 	UserID    pgtype.UUID
@@ -38,16 +46,21 @@ type Event struct {
 }
 
 type Exercise struct {
-	ID          int64
-	UserID      pgtype.UUID
-	Name        string
-	MuscleGroup pgtype.Text
-	Equipment   pgtype.Text
-	LoadUnit    string
-	RepsUnit    string
-	LoadStepKg  pgtype.Float8
-	PerSide     bool
-	CreatedAt   pgtype.Timestamptz
+	ID               int64
+	UserID           pgtype.UUID
+	Name             string
+	MuscleGroup      pgtype.Text
+	Equipment        pgtype.Text
+	LoadUnit         string
+	RepsUnit         string
+	LoadStepKg       pgtype.Float8
+	PerSide          bool
+	CreatedAt        pgtype.Timestamptz
+	SecondaryMuscles []string
+	VideoUrl         pgtype.Text
+	SetupNotes       pgtype.Text
+	Instructions     pgtype.Text
+	PhotoMime        pgtype.Text
 }
 
 type McpAction struct {
@@ -165,6 +178,21 @@ type SetLog struct {
 	Reps              pgtype.Int4
 	Rir               pgtype.Int4
 	CreatedAt         pgtype.Timestamptz
+	Warmup            bool
+}
+
+type TrainingMemory struct {
+	ID         int64
+	UserID     pgtype.UUID
+	SourceKey  string
+	Kind       string
+	Title      string
+	Content    string
+	ExerciseID pgtype.Int8
+	SessionID  pgtype.Int8
+	OccurredAt pgtype.Timestamptz
+	Embedding  []float32
+	UpdatedAt  pgtype.Timestamptz
 }
 
 type User struct {

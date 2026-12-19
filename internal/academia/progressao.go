@@ -27,7 +27,7 @@ func progressaoDupla(ex Exercicio, alvo Alvo, ultima *UltimaVez) *Progressao {
 	contagem := map[int64]int{}
 	trabalho := int64(-1)
 	for _, s := range ultima.Series {
-		if s.CargaKg == nil || s.Reps == nil {
+		if s.Aquecimento || s.CargaKg == nil || s.Reps == nil {
 			continue
 		}
 		c := centavos(*s.CargaKg)
@@ -41,7 +41,7 @@ func progressaoDupla(ex Exercicio, alvo Alvo, ultima *UltimaVez) *Progressao {
 	}
 	naCarga, noTopo := int32(0), true
 	for _, s := range ultima.Series {
-		if s.CargaKg == nil || s.Reps == nil || centavos(*s.CargaKg) != trabalho {
+		if s.Aquecimento || s.CargaKg == nil || s.Reps == nil || centavos(*s.CargaKg) != trabalho {
 			continue
 		}
 		naCarga++

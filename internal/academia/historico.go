@@ -190,6 +190,7 @@ func montarTreinosDoHistorico(linhas []db.SeriesDoPeriodoRow, fuso *time.Locatio
 		e := &t.Exercicios[len(t.Exercicios)-1]
 		e.Series = append(e.Series, SerieAnterior{
 			Numero: l.SetNumber.Int32, CargaKg: decimal(l.LoadKg), Reps: inteiro(l.Reps), RIR: inteiro(l.Rir),
+			Aquecimento: l.Warmup.Valid && l.Warmup.Bool,
 		})
 	}
 	return treinos

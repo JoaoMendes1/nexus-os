@@ -70,6 +70,7 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 	for _, l := range series {
 		seriesPorItem[l.SessionExerciseID] = append(seriesPorItem[l.SessionExerciseID], Serie{
 			ID: l.ID, Numero: l.SetNumber, CargaKg: decimal(l.LoadKg), Reps: inteiro(l.Reps), RIR: inteiro(l.Rir),
+			Aquecimento: l.Warmup,
 		})
 	}
 	ultimaPorExercicio := map[int64]*UltimaVez{}
@@ -81,18 +82,42 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 		}
 		u.Series = append(u.Series, SerieAnterior{
 			Numero: l.SetNumber, CargaKg: decimal(l.LoadKg), Reps: inteiro(l.Reps), RIR: inteiro(l.Rir),
+			Aquecimento: l.Warmup,
 		})
 	}
 
+	fuso := s.emissor.Fuso()
+	memoriasCache := map[int64][]MemoriaCurta{}
 	for _, it := range itens {
+		if _, ok := memoriasCache[it.ExerciseID]; !ok {
+			mems, err := s.q.MemoriasRecentesDoExercicio(ctx, db.MemoriasRecentesDoExercicioParams{
+				UserID: uid, ExerciseID: pgtype.Int8{Int64: it.ExerciseID, Valid: true},
+			})
+			if err == nil && len(mems) > 0 {
+				lista := make([]MemoriaCurta, 0, len(mems))
+				for _, m := range mems {
+					lista = append(lista, MemoriaCurta{
+						ID: m.ID, Tipo: m.Kind, Titulo: m.Title, Texto: m.Content,
+						Data: diaLocal(m.OccurredAt.Time, fuso).Format(formatoData),
+					})
+				}
+				memoriasCache[it.ExerciseID] = lista
+			} else {
+				memoriasCache[it.ExerciseID] = nil
+			}
+		}
+
 		e := ExercicioDaSessao{
 			ID: it.ID, Posicao: it.Position,
 			Exercicio: Exercicio{
-				ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
-				IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide,
+				ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), MusculosSecundarios: it.SecondaryMuscles,
+				Equipamento: texto(it.Equipment), UnidadeCarga: it.LoadUnit, UnidadeReps: it.RepsUnit,
+				IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide, VideoURL: texto(it.VideoUrl),
+				NotasSetup: texto(it.SetupNotes), Instrucoes: texto(it.Instructions), TemFoto: it.HasPhoto,
 			},
 			Series:    seriesPorItem[it.ID],
 			UltimaVez: ultimaPorExercicio[it.ExerciseID],
+			Memorias:  memoriasCache[it.ExerciseID],
 		}
 		if e.Series == nil {
 			e.Series = []Serie{}

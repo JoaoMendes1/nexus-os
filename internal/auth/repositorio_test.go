@@ -67,10 +67,10 @@ func TestRepositorioSessaoVenceERevoga(t *testing.T) {
 	}
 
 	_, vencida, _ := novoToken()
-	if err := repo.CriarSessao(ctx, vencida, id, time.Now().Add(time.Millisecond), "teste"); err != nil {
+	if err := repo.CriarSessao(ctx, vencida, id, time.Now().Add(80*time.Millisecond), "teste"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(20 * time.Millisecond)
+	time.Sleep(120 * time.Millisecond)
 	if _, err := repo.BuscarSessao(ctx, vencida); !errors.Is(err, errNaoEncontrado) {
 		t.Fatalf("sessão vencida ainda vale: %v", err)
 	}

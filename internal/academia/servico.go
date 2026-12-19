@@ -32,17 +32,36 @@ type Usuario func(context.Context) (pgtype.UUID, bool)
 type Emissor interface {
 	Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo, chave string, quando time.Time, payload any) ([]xp.Credito, error)
 	Fuso() *time.Location
+	MetaDaSemana(metas []xp.Meta, inicio time.Time) int
 }
 
+// IndexadorMemoria calcula, fora da requisição, o vetor denso das memórias do usuário que
+// ainda não têm um. Sem chave de embeddings, fica nil e a busca usa só o índice lexical.
+type IndexadorMemoria func(ctx context.Context, uid pgtype.UUID)
+
 type Servico struct {
-	pool    *pgxpool.Pool
-	q       *db.Queries
-	usuario Usuario
-	emissor Emissor
+	pool      *pgxpool.Pool
+	q         *db.Queries
+	usuario   Usuario
+	emissor   Emissor
+	mediaDir  string
+	indexador IndexadorMemoria
 }
 
 func NovoServico(pool *pgxpool.Pool, usuario Usuario, emissor Emissor) *Servico {
-	return &Servico{pool: pool, q: db.New(pool), usuario: usuario, emissor: emissor}
+	return &Servico{pool: pool, q: db.New(pool), usuario: usuario, emissor: emissor, mediaDir: "dados-midia"}
+}
+
+// DefinirMediaDir configura a pasta onde fotos próprias dos exercícios são salvas.
+func (s *Servico) DefinirMediaDir(dir string) {
+	if strings.TrimSpace(dir) != "" {
+		s.mediaDir = strings.TrimSpace(dir)
+	}
+}
+
+// DefinirIndexadorMemoria liga o gerador opcional de embeddings para notas de treino e regulagem.
+func (s *Servico) DefinirIndexadorMemoria(fn IndexadorMemoria) {
+	s.indexador = fn
 }
 
 // Rotas da academia, montadas em /api/academia atrás do login.
@@ -50,13 +69,25 @@ func (s *Servico) Rotas() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/exercicios", s.listarExercicios)
 	r.Post("/exercicios", s.criarExercicio)
+	r.Put("/exercicios/{exercicio}", s.editarExercicio)
+	r.Get("/exercicios/{exercicio}/foto", s.lerFotoExercicio)
+	r.Put("/exercicios/{exercicio}/foto", s.salvarFotoExercicio)
+	r.Delete("/exercicios/{exercicio}/foto", s.apagarFotoExercicio)
 	r.Post("/importacao", s.importar)
 	r.Get("/progresso", s.listarProgresso)
 	r.Get("/progresso/{exercicio}", s.progressoDoExercicio)
+	r.Get("/analise", s.analise)
 
 	r.Get("/planos", s.listarPlanos)
+	r.Post("/planos", s.criarPlano)
+	r.Put("/planos/{plano}", s.renomearPlano)
+	r.Delete("/planos/{plano}", s.apagarPlano)
 	r.Post("/planos/{plano}/ativar", s.ativarPlano)
 	r.Put("/planos/{plano}/prioridades", s.mudarPrioridades)
+	r.Post("/planos/{plano}/treinos", s.adicionarTreinoAoPlano)
+	r.Put("/plano-treinos/{treino}", s.renomearTreinoDoPlano)
+	r.Delete("/plano-treinos/{treino}", s.apagarTreinoDoPlano)
+	r.Post("/plano-treinos/{treino}/reordenar", s.reordenarExerciciosDoTreino)
 	r.Post("/plano-treinos/{treino}/exercicios", s.adicionarAoPlano)
 	r.Put("/plano-exercicios/{item}", s.editarItemDoPlano)
 	r.Delete("/plano-exercicios/{item}", s.removerDoPlano)
@@ -108,22 +139,27 @@ func (s *Servico) Exercicios(ctx context.Context, uid pgtype.UUID) ([]Exercicio,
 	lista := make([]Exercicio, 0, len(linhas))
 	for _, l := range linhas {
 		lista = append(lista, Exercicio{
-			ID: l.ID, Nome: l.Name, Grupo: texto(l.MuscleGroup), Equipamento: texto(l.Equipment),
-			UnidadeCarga: l.LoadUnit, UnidadeReps: l.RepsUnit, IncrementoKg: decimal(l.LoadStepKg),
-			PorLado: l.PerSide,
+			ID: l.ID, Nome: l.Name, Grupo: texto(l.MuscleGroup), MusculosSecundarios: l.SecondaryMuscles,
+			Equipamento: texto(l.Equipment), UnidadeCarga: l.LoadUnit, UnidadeReps: l.RepsUnit,
+			IncrementoKg: decimal(l.LoadStepKg), PorLado: l.PerSide, VideoURL: texto(l.VideoUrl),
+			NotasSetup: texto(l.SetupNotes), Instrucoes: texto(l.Instructions), TemFoto: l.HasPhoto,
 		})
 	}
 	return lista, nil
 }
 
 type pedidoExercicio struct {
-	Nome         string   `json:"nome"`
-	Grupo        *string  `json:"grupo"`
-	Equipamento  *string  `json:"equipamento"`
-	UnidadeCarga string   `json:"unidade_carga"`
-	UnidadeReps  string   `json:"unidade_reps"`
-	IncrementoKg *float64 `json:"incremento_kg"`
-	PorLado      bool     `json:"por_lado"`
+	Nome                string   `json:"nome"`
+	Grupo               *string  `json:"grupo"`
+	MusculosSecundarios []string `json:"musculos_secundarios"`
+	Equipamento         *string  `json:"equipamento"`
+	UnidadeCarga        string   `json:"unidade_carga"`
+	UnidadeReps         string   `json:"unidade_reps"`
+	IncrementoKg        *float64 `json:"incremento_kg"`
+	PorLado             bool     `json:"por_lado"`
+	VideoURL            *string  `json:"video_url"`
+	NotasSetup          *string  `json:"notas_setup"`
+	Instrucoes          *string  `json:"instrucoes"`
 }
 
 func (s *Servico) criarExercicio(w http.ResponseWriter, r *http.Request) {
@@ -229,6 +265,7 @@ type pedidoSerie struct {
 	CargaKg           *float64 `json:"carga_kg"`
 	Reps              *int32   `json:"reps"`
 	RIR               *int32   `json:"rir"`
+	Aquecimento       *bool    `json:"aquecimento,omitempty"`
 }
 
 func (s *Servico) registrarSerie(w http.ResponseWriter, r *http.Request) {
@@ -261,7 +298,7 @@ func (s *Servico) corrigirSerie(w http.ResponseWriter, r *http.Request) {
 		jsonhttp.Erro(w, http.StatusBadRequest, "a série não muda de exercício")
 		return
 	}
-	if err := s.CorrigirSerie(r.Context(), uid, serie.ID, p.CargaKg, p.Reps, p.RIR); err != nil {
+	if err := s.CorrigirSerieComAquecimento(r.Context(), uid, serie.ID, p.CargaKg, p.Reps, p.RIR, p.Aquecimento); err != nil {
 		responderErro(w, err, "corrigir série")
 		return
 	}
@@ -320,7 +357,11 @@ func (s *Servico) fecharTreino(ctx context.Context, q *db.Queries, uid pgtype.UU
 	if n == 0 {
 		return c, pgx.ErrNoRows
 	}
-	return s.contabilizar(ctx, q, uid, sessao, time.Now())
+	agora := time.Now()
+	if err := s.gravarMemoriaSessaoTx(ctx, q, uid, sessao, notas, agora); err != nil {
+		return c, err
+	}
+	return s.contabilizar(ctx, q, uid, sessao, agora)
 }
 
 // contabilizar procura os recordes de um treino já concluído e conta o fato ao motor de XP,
@@ -345,17 +386,21 @@ func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UU
 		exercicioDoItem[it.ID] = it
 	}
 	// Registro exato: toda série com as reps, e com a carga quando o exercício é em kg.
+	// Recordes e séries-alvo do plano olham só as séries válidas (sem aquecimento).
 	exato := len(series) > 0
 	atuais := make([]serieComparavel, 0, len(series))
 	grupos := map[string]bool{}
-	feitasPorExercicio := map[int64]int32{} // exercício do plano -> séries feitas
+	feitasPorExercicio := map[int64]int32{} // exercício do plano -> séries válidas feitas
 	for _, l := range series {
 		it := exercicioDoItem[l.SessionExerciseID]
 		if !l.Reps.Valid || (it.LoadUnit == "kg" && !l.LoadKg.Valid) {
 			exato = false
 		}
-		atuais = append(atuais, serieComparavel{exercicio: it.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
 		grupos[grupoMuscular(it.MuscleGroup)] = true
+		if l.Warmup {
+			continue
+		}
+		atuais = append(atuais, serieComparavel{exercicio: it.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
 		doPlano := it.ExerciseID
 		if it.SubstitutedFromExerciseID.Valid {
 			doPlano = it.SubstitutedFromExerciseID.Int64
@@ -364,6 +409,9 @@ func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UU
 	}
 	base := make([]serieComparavel, 0, len(anteriores))
 	for _, l := range anteriores {
+		if l.Warmup {
+			continue
+		}
 		base = append(base, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
 	}
 	c.Recordes = recordes(atuais, base)
@@ -529,12 +577,18 @@ func fatosParaMissoes(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessa
 	// comparação do recorde, só que contra um treino só).
 	ultima := map[int64]pgtype.Timestamptz{}
 	for _, l := range anteriores {
+		if l.Warmup {
+			continue
+		}
 		if u, ok := ultima[l.ExerciseID]; !ok || l.StartedAt.Time.After(u.Time) {
 			ultima[l.ExerciseID] = l.StartedAt
 		}
 	}
 	daUltimaVez := []serieComparavel{}
 	for _, l := range anteriores {
+		if l.Warmup {
+			continue
+		}
 		if l.StartedAt.Time.Equal(ultima[l.ExerciseID].Time) {
 			daUltimaVez = append(daUltimaVez, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
 		}

@@ -57,7 +57,9 @@ ORDER BY 1;
 -- name: ExerciciosDoTreinoDoPlano :many
 SELECT pe.id, pe.position, pe.sets, pe.reps_min, pe.reps_max, pe.target_load_kg AS target_load_kg,
        pe.rest_seconds, pe.suggest_progression, pe.notes,
-       e.id AS exercise_id, e.name, e.muscle_group, e.load_unit, e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side
+       e.id AS exercise_id, e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit,
+       e.reps_unit, e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes,
+       e.instructions, (e.photo_mime IS NOT NULL)::boolean AS has_photo
 FROM plan_exercises pe
 JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
 WHERE pe.plan_workout_id = $1 AND pe.user_id = $2
@@ -66,7 +68,7 @@ ORDER BY pe.position;
 -- As séries da última vez de cada exercício de um treino do plano (mesma regra da sessão).
 -- name: UltimaVezDosExerciciosDoTreino :many
 SELECT atual.exercise_id, ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
-       sl.load_kg AS load_kg, sl.reps, sl.rir
+       sl.load_kg AS load_kg, sl.reps, sl.rir, sl.warmup
 FROM (SELECT DISTINCT pe.exercise_id FROM plan_exercises pe
        WHERE pe.plan_workout_id = @plan_workout_id AND pe.user_id = @user_id) atual
 CROSS JOIN LATERAL (

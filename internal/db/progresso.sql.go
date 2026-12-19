@@ -12,8 +12,9 @@ import (
 )
 
 const buscarExercicio = `-- name: BuscarExercicio :one
-SELECT id, name, muscle_group, equipment, load_unit, reps_unit,
-       load_step_kg AS load_step_kg, per_side
+SELECT id, name, muscle_group, secondary_muscles, equipment, load_unit, reps_unit,
+       load_step_kg AS load_step_kg, per_side, video_url, setup_notes, instructions,
+       (photo_mime IS NOT NULL)::boolean AS has_photo
 FROM exercises
 WHERE id = $1 AND user_id = $2
 `
@@ -24,14 +25,19 @@ type BuscarExercicioParams struct {
 }
 
 type BuscarExercicioRow struct {
-	ID          int64
-	Name        string
-	MuscleGroup pgtype.Text
-	Equipment   pgtype.Text
-	LoadUnit    string
-	RepsUnit    string
-	LoadStepKg  pgtype.Float8
-	PerSide     bool
+	ID               int64
+	Name             string
+	MuscleGroup      pgtype.Text
+	SecondaryMuscles []string
+	Equipment        pgtype.Text
+	LoadUnit         string
+	RepsUnit         string
+	LoadStepKg       pgtype.Float8
+	PerSide          bool
+	VideoUrl         pgtype.Text
+	SetupNotes       pgtype.Text
+	Instructions     pgtype.Text
+	HasPhoto         bool
 }
 
 func (q *Queries) BuscarExercicio(ctx context.Context, arg BuscarExercicioParams) (BuscarExercicioRow, error) {
@@ -41,18 +47,23 @@ func (q *Queries) BuscarExercicio(ctx context.Context, arg BuscarExercicioParams
 		&i.ID,
 		&i.Name,
 		&i.MuscleGroup,
+		&i.SecondaryMuscles,
 		&i.Equipment,
 		&i.LoadUnit,
 		&i.RepsUnit,
 		&i.LoadStepKg,
 		&i.PerSide,
+		&i.VideoUrl,
+		&i.SetupNotes,
+		&i.Instructions,
+		&i.HasPhoto,
 	)
 	return i, err
 }
 
 const historicoDoExercicio = `-- name: HistoricoDoExercicio :many
 SELECT ws.id AS sessao_id, ws.started_at, ws.imported, pw.name AS treino,
-       sl.load_kg, sl.reps, sl.rir
+       sl.load_kg, sl.reps, sl.rir, sl.warmup
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
 JOIN workout_sessions ws  ON ws.id = se.session_id AND ws.user_id = se.user_id
@@ -75,6 +86,7 @@ type HistoricoDoExercicioRow struct {
 	LoadKg    pgtype.Float8
 	Reps      pgtype.Int4
 	Rir       pgtype.Int4
+	Warmup    bool
 }
 
 // Todas as séries do exercício, do treino mais antigo para o mais novo.
@@ -95,6 +107,7 @@ func (q *Queries) HistoricoDoExercicio(ctx context.Context, arg HistoricoDoExerc
 			&i.LoadKg,
 			&i.Reps,
 			&i.Rir,
+			&i.Warmup,
 		); err != nil {
 			return nil, err
 		}
@@ -108,7 +121,9 @@ func (q *Queries) HistoricoDoExercicio(ctx context.Context, arg HistoricoDoExerc
 
 const resumoDoProgresso = `-- name: ResumoDoProgresso :many
 
-SELECT e.id, e.name, e.muscle_group, e.equipment, e.load_unit, e.reps_unit, e.per_side,
+SELECT e.id, e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
+       e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
+       (e.photo_mime IS NOT NULL)::boolean AS has_photo,
        count(DISTINCT ws.id)::int  AS treinos,
        max(ws.started_at)::timestamptz AS ultima_vez,
        melhor.load_kg AS melhor_carga,
@@ -124,7 +139,7 @@ CROSS JOIN LATERAL (
     JOIN session_exercises x2 ON x2.id = s2.session_exercise_id AND x2.user_id = s2.user_id
     JOIN workout_sessions w2  ON w2.id = x2.session_id AND w2.user_id = x2.user_id
     WHERE x2.exercise_id = e.id AND x2.user_id = e.user_id
-      AND w2.finished_at IS NOT NULL AND s2.reps IS NOT NULL
+      AND w2.finished_at IS NOT NULL AND s2.reps IS NOT NULL AND NOT s2.warmup
     ORDER BY s2.load_kg DESC NULLS LAST, s2.reps DESC
     LIMIT 1
 ) melhor
@@ -132,40 +147,46 @@ CROSS JOIN LATERAL (
     SELECT max(s3.load_kg) AS load_kg
     FROM set_logs s3
     JOIN session_exercises x3 ON x3.id = s3.session_exercise_id AND x3.user_id = s3.user_id
-    WHERE x3.user_id = e.user_id AND x3.exercise_id = e.id AND s3.reps IS NOT NULL
+    WHERE x3.user_id = e.user_id AND x3.exercise_id = e.id AND s3.reps IS NOT NULL AND NOT s3.warmup
       AND x3.session_id = (
           SELECT w3.id FROM workout_sessions w3
           JOIN session_exercises y3 ON y3.session_id = w3.id AND y3.user_id = w3.user_id
           WHERE y3.exercise_id = e.id AND w3.user_id = e.user_id AND w3.finished_at IS NOT NULL
-            AND EXISTS (SELECT 1 FROM set_logs z3 WHERE z3.session_exercise_id = y3.id)
+            AND EXISTS (SELECT 1 FROM set_logs z3 WHERE z3.session_exercise_id = y3.id AND z3.reps IS NOT NULL AND NOT z3.warmup)
           ORDER BY w3.started_at
           LIMIT 1)
 ) primeira
-WHERE e.user_id = $1 AND ws.finished_at IS NOT NULL AND sl.reps IS NOT NULL
+WHERE e.user_id = $1 AND ws.finished_at IS NOT NULL AND sl.reps IS NOT NULL AND NOT sl.warmup
 GROUP BY e.id, melhor.load_kg, melhor.reps, primeira.load_kg
 ORDER BY ultima_vez DESC, lower(e.name)
 `
 
 type ResumoDoProgressoRow struct {
-	ID            int64
-	Name          string
-	MuscleGroup   pgtype.Text
-	Equipment     pgtype.Text
-	LoadUnit      string
-	RepsUnit      string
-	PerSide       bool
-	Treinos       int32
-	UltimaVez     pgtype.Timestamptz
-	MelhorCarga   pgtype.Float8
-	MelhorReps    pgtype.Int4
-	PrimeiraCarga pgtype.Float8
+	ID               int64
+	Name             string
+	MuscleGroup      pgtype.Text
+	SecondaryMuscles []string
+	Equipment        pgtype.Text
+	LoadUnit         string
+	RepsUnit         string
+	LoadStepKg       pgtype.Float8
+	PerSide          bool
+	VideoUrl         pgtype.Text
+	SetupNotes       pgtype.Text
+	Instructions     pgtype.Text
+	HasPhoto         bool
+	Treinos          int32
+	UltimaVez        pgtype.Timestamptz
+	MelhorCarga      pgtype.Float8
+	MelhorReps       pgtype.Int4
+	PrimeiraCarga    pgtype.Float8
 }
 
 // Progresso por exercício: só conta treino concluído (o aberto ainda pode mudar) e série com
 // reps (série sem reps não diz nada sobre evolução).
 // Um item por exercício já feito, do feito mais recentemente para o mais antigo. "Melhor"
-// é a série de maior carga; no empate, a de mais reps. "Primeira carga" é a maior carga do
-// primeiro treino, para a tela dizer quanto subiu desde o começo.
+// é a série válida de maior carga; no empate, a de mais reps. "Primeira carga" é a maior
+// carga válida do primeiro treino, para séries de aquecimento não distorcerem a subida.
 func (q *Queries) ResumoDoProgresso(ctx context.Context, userID pgtype.UUID) ([]ResumoDoProgressoRow, error) {
 	rows, err := q.db.Query(ctx, resumoDoProgresso, userID)
 	if err != nil {
@@ -179,15 +200,87 @@ func (q *Queries) ResumoDoProgresso(ctx context.Context, userID pgtype.UUID) ([]
 			&i.ID,
 			&i.Name,
 			&i.MuscleGroup,
+			&i.SecondaryMuscles,
 			&i.Equipment,
 			&i.LoadUnit,
 			&i.RepsUnit,
+			&i.LoadStepKg,
 			&i.PerSide,
+			&i.VideoUrl,
+			&i.SetupNotes,
+			&i.Instructions,
+			&i.HasPhoto,
 			&i.Treinos,
 			&i.UltimaVez,
 			&i.MelhorCarga,
 			&i.MelhorReps,
 			&i.PrimeiraCarga,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const seriesValidasNoPeriodo = `-- name: SeriesValidasNoPeriodo :many
+SELECT ws.id AS sessao_id, ws.started_at,
+       COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
+       e.id AS exercise_id, e.name AS exercicio, e.load_unit, e.per_side,
+       sl.load_kg AS load_kg, sl.reps, sl.rir
+FROM set_logs sl
+JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+JOIN workout_sessions ws  ON ws.id = se.session_id AND ws.user_id = se.user_id
+JOIN exercises e          ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE sl.user_id = $1
+  AND ws.finished_at IS NOT NULL
+  AND NOT sl.warmup
+  AND ws.started_at >= $2 AND ws.started_at < $3
+ORDER BY ws.started_at, ws.id, se.position, sl.set_number
+`
+
+type SeriesValidasNoPeriodoParams struct {
+	UserID pgtype.UUID
+	De     pgtype.Timestamptz
+	Ate    pgtype.Timestamptz
+}
+
+type SeriesValidasNoPeriodoRow struct {
+	SessaoID   int64
+	StartedAt  pgtype.Timestamptz
+	Grupo      string
+	ExerciseID int64
+	Exercicio  string
+	LoadUnit   string
+	PerSide    bool
+	LoadKg     pgtype.Float8
+	Reps       pgtype.Int4
+	Rir        pgtype.Int4
+}
+
+func (q *Queries) SeriesValidasNoPeriodo(ctx context.Context, arg SeriesValidasNoPeriodoParams) ([]SeriesValidasNoPeriodoRow, error) {
+	rows, err := q.db.Query(ctx, seriesValidasNoPeriodo, arg.UserID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SeriesValidasNoPeriodoRow{}
+	for rows.Next() {
+		var i SeriesValidasNoPeriodoRow
+		if err := rows.Scan(
+			&i.SessaoID,
+			&i.StartedAt,
+			&i.Grupo,
+			&i.ExerciseID,
+			&i.Exercicio,
+			&i.LoadUnit,
+			&i.PerSide,
+			&i.LoadKg,
+			&i.Reps,
+			&i.Rir,
 		); err != nil {
 			return nil, err
 		}

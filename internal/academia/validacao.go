@@ -2,6 +2,7 @@ package academia
 
 import (
 	"math"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -11,13 +12,16 @@ import (
 // Limites dos campos. Servem para pegar erro de digitação ("800" em vez de "80"), não para
 // julgar o treino de ninguém.
 const (
-	cargaMaximaKg   = 9999.99 // cabe no numeric(6,2) do banco
-	repsMaximas     = 3600    // reps, ou segundos de prancha
-	rirMaximo       = 20
-	incrementoMaxKg = 100
-	nomeMaximo      = 80
-	textoCurtoMax   = 60
-	notasMaximas    = 2000
+	cargaMaximaKg     = 9999.99 // cabe no numeric(6,2) do banco
+	repsMaximas       = 3600    // reps, ou segundos de prancha
+	rirMaximo         = 20
+	incrementoMaxKg   = 100
+	nomeMaximo        = 80
+	textoCurtoMax     = 60
+	urlMaxima         = 500
+	setupMaximo       = 500
+	instrucoesMaximas = 2000
+	notasMaximas      = 2000
 )
 
 // kg valida uma carga opcional: entre 0 e o máximo, com no máximo duas casas (2,3 kg do pino
@@ -81,12 +85,16 @@ func valoresDaSerie(p pedidoSerie) (carga pgtype.Float8, reps, rir pgtype.Int4, 
 type exercicioValidado struct {
 	nome                      string
 	grupo, equipamento        pgtype.Text
+	secundarios               []string
 	unidadeCarga, unidadeReps string
 	incremento                pgtype.Float8
 	porLado                   bool
+	videoURL                  pgtype.Text
+	notasSetup                pgtype.Text
+	instrucoes                pgtype.Text
 }
 
-// validarExercicio confere um exercício novo, vindo da tela ou da importação.
+// validarExercicio confere um exercício novo ou editado, vindo da tela ou da importação.
 func validarExercicio(p pedidoExercicio) (v exercicioValidado, msg string) {
 	nome, msg := textoOpcional(&p.Nome, nomeMaximo, "nome")
 	if msg != "" {
@@ -115,11 +123,45 @@ func validarExercicio(p pedidoExercicio) (v exercicioValidado, msg string) {
 	if v.equipamento, msg = textoOpcional(p.Equipamento, textoCurtoMax, "equipamento"); msg != "" {
 		return v, msg
 	}
+	v.secundarios = []string{}
+	vistos := map[string]bool{}
+	for _, s := range p.MusculosSecundarios {
+		limpo := strings.TrimSpace(s)
+		if limpo == "" {
+			continue
+		}
+		if utf8.RuneCountInString(limpo) > textoCurtoMax {
+			return v, "músculo secundário longo demais"
+		}
+		chave := normalizarNome(limpo)
+		if !vistos[chave] {
+			vistos[chave] = true
+			v.secundarios = append(v.secundarios, limpo)
+		}
+	}
+	if len(v.secundarios) > 8 {
+		return v, "no máximo 8 músculos secundários"
+	}
 	if v.incremento, msg = kg(p.IncrementoKg, incrementoMaxKg, "incremento"); msg != "" {
 		return v, msg
 	}
 	if v.incremento.Valid && v.incremento.Float64 == 0 {
 		return v, "o incremento precisa ser maior que zero"
+	}
+	if v.videoURL, msg = textoOpcional(p.VideoURL, urlMaxima, "link de vídeo"); msg != "" {
+		return v, msg
+	}
+	if v.videoURL.Valid {
+		u, err := url.Parse(v.videoURL.String)
+		if err != nil || u.Scheme != "https" || u.Host == "" {
+			return v, "o link de vídeo precisa começar com https://"
+		}
+	}
+	if v.notasSetup, msg = textoOpcional(p.NotasSetup, setupMaximo, "notas de regulagem"); msg != "" {
+		return v, msg
+	}
+	if v.instrucoes, msg = textoOpcional(p.Instrucoes, instrucoesMaximas, "instruções"); msg != "" {
+		return v, msg
 	}
 	v.porLado = p.PorLado
 	return v, ""

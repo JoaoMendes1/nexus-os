@@ -34,6 +34,8 @@ func estaticos(dir string) http.Handler {
 				// por um ano, porque uma versão nova sempre tem outro nome.
 				if strings.HasPrefix(nome, "assets/") {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else if nome == "sw.js" {
+					w.Header().Set("Cache-Control", "no-cache")
 				}
 				servidor.ServeHTTP(w, r)
 				return

@@ -44,8 +44,11 @@ services:
       # Seus dados (plano e histórico) entram sozinhos numa conta vazia: basta pôr o arquivo
       # em dados-piloto/, pasta que o Git ignora. Sem o arquivo, nada acontece.
       DADOS_INICIAIS: /app/dados-piloto/ppl-piloto.json
+      # Fotos próprias dos aparelhos da academia (volume persistente fora do Git e do banco).
+      MEDIA_DIR: /app/dados-midia
     volumes:
       - ./dados-piloto:/app/dados-piloto:ro
+      - midia_data:/app/dados-midia
     # Único serviço com porta publicada, e só para a própria máquina (127.0.0.1).
     ports:
       - "127.0.0.1:8080:8080"
@@ -65,3 +68,4 @@ services:
 
 volumes:
   db_data:
+  midia_data:

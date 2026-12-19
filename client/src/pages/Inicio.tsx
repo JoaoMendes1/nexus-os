@@ -14,6 +14,7 @@ import { Cartao } from '../components/ui/Cartao'
 import { useAppClaudeConectado } from '../mcp/conexaoClaude'
 import { LinkClaude } from '../mcp/LinkClaude'
 import { BarraXP } from '../xp/BarraXP'
+import { CartaoConquistas } from '../xp/CartaoConquistas'
 import { CartaoSemana } from '../xp/CartaoSemana'
 import { nomeDoMotivo, type ResumoXP } from '../xp/tipos'
 import { useXP } from '../xp/useXP'
@@ -67,6 +68,7 @@ export function Inicio() {
             !erro && <Esqueleto linhas={5} />
           )}
           {xp && <CartaoSemana semana={xp.semana} liga={xp.liga} />}
+          {xp?.conquistas && xp.conquistas.length > 0 && <CartaoConquistas conquistas={xp.conquistas} />}
         </div>
         <div className="cascata flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-3">

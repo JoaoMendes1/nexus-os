@@ -253,4 +253,58 @@ func TestAgendaPelaAPI(t *testing.T) {
 	}
 }
 
+func TestAgendaCompensaFaltaQuandoBateMetaDaSemana(t *testing.T) {
+	// Meta de 6 dias: faltou na quarta (16/12), mas treinou seg, ter, qui, sex, sáb e
+	// compensou no domingo (20/12). A quarta vira descanso automático compensado, sem falta.
+	hoje := diaDe("2026-12-21")
+	historico := map[string]string{
+		"2026-12-14": "Push A",
+		"2026-12-15": "Pull A",
+		"2026-12-17": "Legs A",
+		"2026-12-18": "Push B",
+		"2026-12-19": "Pull B",
+		"2026-12-20": "Legs B",
+	}
+	e := entradaDeDezembro(hoje, historico, map[string]*string{})
+	e.metaPadrao = 6
+	a := montarAgenda(e)
+
+	quarta := diaNaAgenda(t, a, "2026-12-16")
+	if quarta.Estado != estadoDescanso || quarta.Descanso == nil || !quarta.Descanso.Automatico || !quarta.Descanso.Compensado {
+		t.Fatalf("quarta deveria ser descanso compensado: %+v (%+v)", quarta, quarta.Descanso)
+	}
+	if a.Resumo.Faltas != 0 {
+		t.Fatalf("semana com meta 6/6 cumprida não pode ter falta: %+v", a.Resumo)
+	}
+
+	// Se faltou quarta e sexta (só 5 treinos com meta 6), ainda não compensou: continuam faltas.
+	delete(historico, "2026-12-18")
+	eNaoCompensou := entradaDeDezembro(hoje, historico, map[string]*string{})
+	eNaoCompensou.metaPadrao = 6
+	a2 := montarAgenda(eNaoCompensou)
+	if d := diaNaAgenda(t, a2, "2026-12-16"); d.Estado != estadoFaltou {
+		t.Fatalf("quarta sem bater meta deveria ser faltou: %+v", d)
+	}
+	if d := diaNaAgenda(t, a2, "2026-12-18"); d.Estado != estadoFaltou {
+		t.Fatalf("sexta sem bater meta deveria ser faltou: %+v", d)
+	}
+
+	// Virada de mês: quarta 30/12 compensada no domingo 03/01 (meta 6).
+	hojeJan := diaDe("2027-01-04")
+	virada := map[string]string{
+		"2026-12-28": "Push A",
+		"2026-12-29": "Pull A",
+		"2026-12-31": "Legs A",
+		"2027-01-01": "Push B",
+		"2027-01-02": "Pull B",
+		"2027-01-03": "Legs B",
+	}
+	ev := entradaDeDezembro(hojeJan, virada, map[string]*string{})
+	ev.metaPadrao = 6
+	av := montarAgenda(ev)
+	if d := diaNaAgenda(t, av, "2026-12-30"); d.Estado != estadoDescanso || d.Descanso == nil || !d.Descanso.Compensado {
+		t.Fatalf("30/12 na virada deveria ser descanso compensado: %+v", d)
+	}
+}
+
 func textoP(s string) *string { return &s }
