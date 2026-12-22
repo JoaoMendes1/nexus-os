@@ -77,12 +77,16 @@ func grupoDoItem(it ItemDoDia) string {
 	return normalizar(*it.Exercicio.Grupo)
 }
 
-// cortarPausados tira os exercícios que usam um grupo em pausa, como músculo principal ou
-// secundário. Se nada sobrasse, devolve o treino inteiro: quem escolheu assim mesmo decide.
+// cortarPausados tira os exercícios que usam um grupo ou uma região em pausa, como músculo
+// principal ou secundário, e alivia os que estão na volta aos poucos. Se nada sobrasse, devolve o treino inteiro: quem escolheu assim mesmo decide.
 func cortarPausados(f fatos, itens []ItemDoDia) (ficam []ItemDoDia, cortados []string) {
 	ficam, cortados = []ItemDoDia{}, []string{}
 	for _, it := range itens {
-		usaPausado := it.Exercicio.Grupo != nil && emPausa(f, *it.Exercicio.Grupo)
+		grupo := ""
+		if it.Exercicio.Grupo != nil {
+			grupo = *it.Exercicio.Grupo
+		}
+		usaPausado := foraPorDor(f, it.Exercicio.Nome, grupo)
 		for _, m := range it.Exercicio.MusculosSecundarios {
 			usaPausado = usaPausado || emPausa(f, m)
 		}
@@ -90,6 +94,10 @@ func cortarPausados(f fatos, itens []ItemDoDia) (ficam []ItemDoDia, cortados []s
 			cortados = append(cortados, it.Exercicio.Nome)
 			continue
 		}
+		if emVolta(f, it.Exercicio) {
+			aliviar(&it)
+		}
+		it.SeriesLeves = seriesLeves(it.Alvo.Series)
 		ficam = append(ficam, it)
 	}
 	if len(ficam) == 0 {
@@ -110,6 +118,20 @@ func (s *Servico) itensParaComecar(ctx context.Context, uid pgtype.UUID, treinoI
 		return nil, err
 	}
 	itens, _ = cortarPausados(f, itens)
+	if como.Leve {
+		curta := como.Curto && marcarVersaoCurta(itens) != nil
+		leves := itens[:0:0]
+		for _, it := range itens {
+			if curta && !it.NaCurta {
+				continue
+			}
+			if !it.SegurarCarga { // na volta de uma lesão, já está aliviado
+				aliviar(&it)
+			}
+			leves = append(leves, it)
+		}
+		return leves, nil
+	}
 	if !como.Curto || marcarVersaoCurta(itens) == nil {
 		if como.Curto || como.SemReposicao {
 			return itens, nil

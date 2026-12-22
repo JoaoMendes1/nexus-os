@@ -99,6 +99,11 @@ func (s *Servico) Rotas() http.Handler {
 	r.Put("/treinador/pausas", s.pausarGrupo)
 	r.Post("/treinador/retomar", s.retomarGrupo)
 
+	r.Put("/checkin", s.salvarCheckin)
+	r.Post("/atividades-marcadas", s.planejarAtividade)
+	r.Delete("/atividades-marcadas/{atividade}", s.apagarAtividadePlanejada)
+	r.Post("/atividades-marcadas/{atividade}/resposta", s.confirmarAtividade)
+
 	r.Get("/agenda", s.agenda)
 	r.Put("/descansos/{dia}", s.marcarDescanso)
 	r.Delete("/descansos/{dia}", s.desmarcarDescanso)
@@ -204,6 +209,8 @@ type pedidoComecar struct {
 	Curto bool `json:"curto"`
 	// SemReposicao deixa de fora o exercício que ficou faltando em outro treino da semana.
 	SemReposicao bool `json:"sem_reposicao"`
+	// Leve começa com menos séries, sem subir a carga.
+	Leve bool `json:"leve"`
 }
 
 func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
@@ -215,7 +222,7 @@ func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	if err := s.Comecar(r.Context(), uid, p.TreinoID, ComoComecar{Curto: p.Curto, SemReposicao: p.SemReposicao}); err != nil {
+	if err := s.Comecar(r.Context(), uid, p.TreinoID, ComoComecar{Curto: p.Curto, SemReposicao: p.SemReposicao, Leve: p.Leve}); err != nil {
 		responderErro(w, err, "começar treino")
 		return
 	}

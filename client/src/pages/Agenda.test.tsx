@@ -112,11 +112,12 @@ it('registra cardio num dia que faltou', async () => {
   fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro/ }))
   fireEvent.change(screen.getByLabelText('Tipo de atividade'), { target: { value: 'corrida' } })
   fireEvent.change(screen.getByLabelText('Duração em minutos'), { target: { value: '45' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Forte' }))
   fireEvent.click(screen.getByRole('button', { name: 'Registrar atividade' }))
   await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
   const post = chamadas.find((c) => c.metodo === 'POST')!
   expect(post.url).toBe('/api/academia/cardio')
-  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-15', tipo: 'corrida', minutos: 45, notas: null })
+  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-15', tipo: 'corrida', minutos: 45, esforco: 'forte', notas: null })
 })
 
 // #39: atividade livre (ex.: abdominal) num dia que já tem treino feito.
@@ -133,7 +134,7 @@ it('registra atividade escrita num dia com treino feito', async () => {
   fireEvent.click(botao)
   await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
   const post = chamadas.find((c) => c.metodo === 'POST')!
-  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-14', tipo: 'outro', minutos: 15, notas: 'Abdominal' })
+  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-14', tipo: 'outro', minutos: 15, esforco: null, notas: 'Abdominal' })
 })
 
 it('dia com treino feito oferece exercícios avulsos', async () => {

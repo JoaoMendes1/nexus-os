@@ -62,8 +62,17 @@ type Treinador struct {
 	Perguntar []string          `json:"perguntar"`
 	Semana    SemanaDoTreinador `json:"semana"`
 	Pausas    []PausaDeGrupo    `json:"pausas"`
-	aviso     bool              // vale mandar para o celular: há treino hoje e ele não começou
-	hojeTem   string            // nome do treino de hoje, para o aviso
+	// Hoje e Amanha dizem o que o corpo pede. Amanha só vem depois de treinar ou jogar hoje.
+	Hoje    Prontidao  `json:"hoje"`
+	Amanha  *Prontidao `json:"amanha"`
+	Checkin *Checkin   `json:"checkin"` // nil: ainda não disse como acordou hoje
+	// Marcadas são os esportes marcados; Confirmar, os de ontem sem registro.
+	Marcadas  []AtividadePlanejada  `json:"marcadas"`
+	Confirmar []AtividadeAConfirmar `json:"confirmar"`
+	// Cuidado avisa de um esporte próximo que usa um grupo em pausa; vazio sem nenhum.
+	Cuidado string `json:"cuidado"`
+	aviso   bool   // vale mandar para o celular: há treino hoje e ele não começou
+	hojeTem string // nome do treino de hoje, para o aviso
 }
 
 type SemanaDoTreinador struct {
@@ -90,7 +99,12 @@ type DiaDaSemana struct {
 
 type PausaDeGrupo struct {
 	Grupo string `json:"grupo"`
-	Ate   string `json:"ate"` // último dia, incluído
+	Ate   string `json:"ate"` // último dia da pausa ou da volta aos poucos, incluído
+	Tipo  string `json:"tipo"`
+	// Voltando: a pausa acabou, e o grupo volta com menos séries até Ate.
+	Voltando bool   `json:"voltando"`
+	Alerta   bool   `json:"alerta"`
+	Conselho string `json:"conselho"`
 }
 
 type entradaDoTreinador struct {
@@ -103,12 +117,27 @@ type entradaDoTreinador struct {
 	aberto  bool              // há treino em andamento
 	treino  string            // nome do treino em andamento
 	pausas  []PausaDeGrupo
+	// prontidao e amanha já vêm avaliadas; checkin, marcadas e confirmar vão como estão.
+	prontidao Prontidao
+	amanha    *Prontidao
+	checkin   *Checkin
+	marcadas  []AtividadePlanejada
+	confirmar []AtividadeAConfirmar
+	cuidado   string
 }
 
 func montarTreinador(e entradaDoTreinador) Treinador {
 	t := Treinador{Perguntar: []string{}, Pausas: e.pausas, Semana: montarSemana(e)}
 	if t.Pausas == nil {
 		t.Pausas = []PausaDeGrupo{}
+	}
+	t.Hoje, t.Checkin, t.Cuidado = e.prontidao, e.checkin, e.cuidado
+	t.Marcadas, t.Confirmar = e.marcadas, e.confirmar
+	if t.Marcadas == nil {
+		t.Marcadas = []AtividadePlanejada{}
+	}
+	if t.Confirmar == nil {
+		t.Confirmar = []AtividadeAConfirmar{}
 	}
 	var hoje DiaDaAgenda
 	var amanha string
@@ -124,6 +153,11 @@ func montarTreinador(e entradaDoTreinador) Treinador {
 	}
 	if hoje.Previsto != nil {
 		t.hojeTem = *hoje.Previsto
+	}
+	if hoje.Estado == estadoFeito || hoje.Estado == estadoAtividade {
+		if t.Amanha = e.amanha; t.Amanha != nil && t.Amanha.Nivel != nivelNormal {
+			amanha = t.Amanha.Titulo + ". " + t.Amanha.Porque
+		}
 	}
 	faltas := faltasDesdeOUltimoTreino(e.dias)
 	for _, d := range faltas {
@@ -150,7 +184,7 @@ func montarTreinador(e entradaDoTreinador) Treinador {
 	case hoje.Estado == estadoDescanso:
 		t.Titulo, t.Texto = "Hoje é folga", "Aproveite para recuperar. Se mudar de ideia, o treino está logo abaixo."
 	case hoje.Estado == estadoAtividade:
-		t.Titulo, t.Texto = "Você já se mexeu hoje", "O cardio conta como descanso ativo. "+amanha
+		t.Titulo, t.Texto = "Você já se mexeu hoje", juntar("O cardio conta como descanso ativo.", amanha)
 	case len(faltas) > 0:
 		t.Titulo, t.Texto = "Combinado", respostaDoTreinador(e, e.motivos[faltas[len(faltas)-1]])
 	case e.parado < 0:
@@ -159,6 +193,10 @@ func montarTreinador(e entradaDoTreinador) Treinador {
 		t.Titulo, t.Texto = "Meta da semana batida", "Treinar hoje é bônus, e descansar também vale."
 	case t.hojeTem == "":
 		t.Titulo, t.Texto = "Falta um plano", "Com um plano de treino ativo eu digo o que fazer em cada dia."
+	case t.Hoje.Nivel == nivelDescansar:
+		t.Titulo, t.Texto = "Hoje o melhor é descansar", t.Hoje.Porque
+	case t.Hoje.Nivel == nivelLeve:
+		t.Titulo, t.Texto = "Hoje é "+t.hojeTem+", mais leve", t.Hoje.Porque
 	default:
 		t.Titulo = "Hoje é dia de " + t.hojeTem
 		t.Texto = juntar(fraseDeRetorno(e.parado), "Foco em "+listar(e.grupos[:min(3, len(e.grupos))])+".")
@@ -383,7 +421,7 @@ func (s *Servico) Treinador(ctx context.Context, uid pgtype.UUID, agora time.Tim
 	fuso := s.emissor.Fuso()
 	hoje := diaLocal(agora, fuso)
 	segunda := segundaDaSemana(hoje)
-	inicio, fim := segunda.AddDate(0, 0, -7*semanasDeFalta), segunda.AddDate(0, 0, 6)
+	inicio, fim := segunda.AddDate(0, 0, -7*semanasDeFalta), segunda.AddDate(0, 0, 7) // um dia a mais: no domingo, amanhã é segunda
 
 	a, err := s.agendaEntre(ctx, uid, inicio, fim, hoje.Month(), agora)
 	if err != nil {
@@ -422,7 +460,15 @@ func (s *Servico) Treinador(ctx context.Context, uid pgtype.UUID, agora time.Tim
 		return Treinador{}, err
 	}
 	for _, p := range pausas {
-		e.pausas = append(e.pausas, PausaDeGrupo{Grupo: p.MuscleGroup, Ate: p.Until.Time.Format(formatoData)})
+		pausa := PausaDeGrupo{Grupo: p.MuscleGroup, Ate: p.Until.Time.Format(formatoData), Tipo: p.Kind, Alerta: p.Alert}
+		if diaDoBanco(p.Until, fuso).Before(hoje) {
+			pausa.Voltando, pausa.Alerta, pausa.Ate = true, false, p.EasyUntil.Time.Format(formatoData)
+		}
+		pausa.Conselho = conselhoDaPausa(p.Kind, pausa.Alerta, pausa.Voltando)
+		e.pausas = append(e.pausas, pausa)
+	}
+	if err := s.completarCorpoDoDia(ctx, uid, &e, f); err != nil {
+		return Treinador{}, err
 	}
 	aberta, err := s.q.BuscarSessaoAberta(ctx, uid)
 	if err == nil {
@@ -448,15 +494,20 @@ func mensagemDoAviso(t Treinador) (titulo, texto string) {
 	if len(t.Perguntar) > 0 {
 		return t.Titulo, juntar("Hoje tem "+t.hojeTem+".", t.Semana.Frase)
 	}
+	switch t.Hoje.Nivel {
+	case nivelDescansar:
+		return "Hoje o melhor é descansar", t.Hoje.Porque
+	case nivelLeve:
+		return "Hoje é " + t.hojeTem + ", mais leve", t.Hoje.Porque
+	}
 	return "Hoje é dia de " + t.hojeTem, t.Semana.Frase
 }
 
 // RespostaDaFalta é o motivo que o usuário deu para os dias sem treino.
 type RespostaDaFalta struct {
 	Motivo string `json:"motivo"`
-	// Grupo e Dias só valem com motivo "dor": o músculo que descansa e por quantos dias.
-	Grupo string `json:"grupo"`
-	Dias  int    `json:"dias"`
+	// Dor só vale com motivo "dor": o que descansa, o tipo e por quantos dias.
+	Dor
 }
 
 // ResponderFalta grava o motivo dos dias perguntados e age sobre ele: descanso tira os dias
@@ -489,7 +540,7 @@ func (s *Servico) ResponderFalta(ctx context.Context, uid pgtype.UUID, r Respost
 			}
 		}
 		if r.Motivo == motivoDor {
-			return s.pausar(ctx, q, uid, r.Grupo, r.Dias, agora)
+			return s.pausar(ctx, q, uid, r.Dor, agora)
 		}
 		return nil
 	})
@@ -499,41 +550,10 @@ func (s *Servico) ResponderFalta(ctx context.Context, uid pgtype.UUID, r Respost
 	return s.Treinador(ctx, uid, agora)
 }
 
-// PausarGrupo tira um grupo muscular dos treinos por alguns dias (vazio: 7), contando hoje.
-func (s *Servico) PausarGrupo(ctx context.Context, uid pgtype.UUID, grupo string, dias int, agora time.Time) (Treinador, error) {
-	if err := s.pausar(ctx, s.q, uid, grupo, dias, agora); err != nil {
+// PausarGrupo tira dos treinos, por alguns dias, o que usa um grupo ou uma região que dói.
+func (s *Servico) PausarGrupo(ctx context.Context, uid pgtype.UUID, d Dor, agora time.Time) (Treinador, error) {
+	if err := s.pausar(ctx, s.q, uid, d, agora); err != nil {
 		return Treinador{}, err
-	}
-	return s.Treinador(ctx, uid, agora)
-}
-
-func (s *Servico) pausar(ctx context.Context, q *db.Queries, uid pgtype.UUID, grupo string, dias int, agora time.Time) error {
-	if dias == 0 {
-		dias = diasDePausa
-	}
-	if dias < 1 || dias > diasDePausaMax {
-		return invalido(fmt.Sprintf("a pausa vai de 1 a %d dias", diasDePausaMax))
-	}
-	nome, err := grupoDoUsuario(ctx, q, uid, grupo)
-	if err != nil {
-		return err
-	}
-	ate := diaLocal(agora, s.emissor.Fuso()).AddDate(0, 0, dias-1)
-	return q.PausarGrupo(ctx, db.PausarGrupoParams{UserID: uid, MuscleGroup: nome, Until: dataDoBanco(ate)})
-}
-
-// RetomarGrupo acaba com a pausa de um grupo antes da hora.
-func (s *Servico) RetomarGrupo(ctx context.Context, uid pgtype.UUID, grupo string, agora time.Time) (Treinador, error) {
-	nome, err := grupoDoUsuario(ctx, s.q, uid, grupo)
-	if err != nil {
-		return Treinador{}, err
-	}
-	n, err := s.q.RetomarGrupo(ctx, db.RetomarGrupoParams{UserID: uid, MuscleGroup: nome})
-	if err != nil {
-		return Treinador{}, err
-	}
-	if n == 0 {
-		return Treinador{}, naoEncontrado("esse grupo não está em pausa")
 	}
 	return s.Treinador(ctx, uid, agora)
 }
@@ -576,21 +596,16 @@ func (s *Servico) responderTreinador(w http.ResponseWriter, r *http.Request) {
 	responderTreinador(w, t, err, "responder ao treinador")
 }
 
-type pedidoPausa struct {
-	Grupo string `json:"grupo"`
-	Dias  int    `json:"dias"`
-}
-
 func (s *Servico) pausarGrupo(w http.ResponseWriter, r *http.Request) {
 	uid, ok := s.quem(w, r)
 	if !ok {
 		return
 	}
-	var p pedidoPausa
+	var p Dor
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	t, err := s.PausarGrupo(r.Context(), uid, p.Grupo, p.Dias, time.Now())
+	t, err := s.PausarGrupo(r.Context(), uid, p, time.Now())
 	responderTreinador(w, t, err, "pausar grupo")
 }
 
@@ -599,11 +614,11 @@ func (s *Servico) retomarGrupo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var p pedidoPausa
+	var p Dor
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	t, err := s.RetomarGrupo(r.Context(), uid, p.Grupo, time.Now())
+	t, err := s.RetomarGrupo(r.Context(), uid, p.Onde, time.Now())
 	responderTreinador(w, t, err, "retomar grupo")
 }
 

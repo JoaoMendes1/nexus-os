@@ -38,6 +38,11 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 			return estado, err
 		}
 		if rec != nil {
+			t, err := s.Treinador(ctx, uid, agora)
+			if err != nil {
+				return estado, err
+			}
+			rec.Prontidao = t.Hoje
 			item, err := s.itemParaRepor(ctx, uid, estado.Reposicao, rec.Treino.ID, agora)
 			if err != nil {
 				return estado, err
@@ -133,6 +138,7 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			Memorias:  memoriasCache[it.ExerciseID],
 			Pulado:    texto(it.SkipReason),
 			Reposicao: it.MakeupSets.Valid,
+			Leve:      it.HoldLoad,
 		}
 		if e.Series == nil {
 			e.Series = []Serie{}
@@ -148,6 +154,9 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			if it.MakeupSets.Valid {
 				e.Alvo.Series = int32(it.MakeupSets.Int16)
 			}
+			if it.OwnTargetSets.Valid {
+				e.Alvo.Series = int32(it.OwnTargetSets.Int16)
+			}
 			// A carga alvo é do exercício original: com substituto, ela não vale.
 			if !it.SubstitutedFromExerciseID.Valid {
 				e.Alvo.CargaKg = decimal(it.TargetLoadKg)
@@ -155,6 +164,9 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			// Com substituto, o histórico é de outro exercício e a faixa do plano pode não servir.
 			if it.TargetSuggestProgression.Valid && it.TargetSuggestProgression.Bool && !it.SubstitutedFromExerciseID.Valid {
 				e.Progressao = progressaoDupla(e.Exercicio, *e.Alvo, e.UltimaVez)
+				if it.HoldLoad {
+					e.Progressao = segurar(e.Progressao)
+				}
 			}
 		}
 		sessao.Exercicios = append(sessao.Exercicios, e)

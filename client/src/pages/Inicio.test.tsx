@@ -74,6 +74,12 @@ const treinador: Treinador = {
     ],
   },
   pausas: [],
+  hoje: { nivel: 'normal', titulo: 'Hoje: treino normal', porque: '' },
+  amanha: null,
+  checkin: null,
+  marcadas: [],
+  confirmar: [],
+  cuidado: '',
 }
 
 const chamadas: { url: string; metodo: string; corpo?: unknown }[] = []
@@ -84,6 +90,7 @@ beforeEach(() => {
     chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body ? JSON.parse(init.body as string) : undefined })
     if (url === '/api/academia/treinador') return Response.json(treinador)
     if (url.startsWith('/api/academia/treinador/')) return Response.json({ ...treinador, titulo: 'Combinado', perguntar: [] })
+    if (url === '/api/academia/checkin' || url.startsWith('/api/academia/atividades-marcadas')) return Response.json(treinador)
     if (url.startsWith('/api/academia/descansos/')) return new Response(null, { status: 204 })
     if (url === '/api/academia/exercicios') return Response.json({ exercicios: [exercicio] })
     const corpo = url === '/api/xp' ? resumoXP : estado
@@ -133,17 +140,19 @@ it('pergunta pelas faltas, manda o motivo e recarrega o treino do dia', async ()
   await waitFor(() => expect(chamadas.filter((c) => c.url === '/api/academia/treino-atual')).toHaveLength(2))
 })
 
-it('dor pergunta onde e por quantos dias antes de mandar', async () => {
+it('dor pergunta o que é, onde, os sinais de alerta e por quantos dias antes de mandar', async () => {
   render(
     <MemoryRouter>
       <Inicio />
     </MemoryRouter>,
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Dor' }))
+  fireEvent.click(screen.getByRole('button', { name: /Dor que incomoda/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Pernas' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Nenhum' }))
   fireEvent.click(screen.getByRole('button', { name: '7 dias' }))
   expect(await screen.findByText('Combinado')).toBeInTheDocument()
-  expect(chamadas).toContainEqual({ url: '/api/academia/treinador/resposta', metodo: 'POST', corpo: { motivo: 'dor', grupo: 'Pernas', dias: 7 } })
+  expect(chamadas).toContainEqual({ url: '/api/academia/treinador/resposta', metodo: 'POST', corpo: { motivo: 'dor', grupo: 'Pernas', tipo: 'dor', dias: 7 } })
 })
 
 it('tocar num dia previsto marca folga nele', async () => {
@@ -169,6 +178,63 @@ it('com pouco tempo, mostra e começa só a versão curta', async () => {
   fireEvent.click(screen.getByRole('button', { name: /pouco tempo/ }))
   expect(screen.queryByText('Extensora de teste')).toBeNull()
   fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
-  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: true, sem_reposicao: false } }))
+  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: true, sem_reposicao: false, leve: false } }))
+  estado.recomendacao = rec
+})
+
+it('conta como acordou, uma lesão com sinal de alerta e um jogo de toda semana', async () => {
+  render(
+    <MemoryRouter>
+      <Inicio />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Como acordei' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mal' }))
+  expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Baixa' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/checkin', metodo: 'PUT', corpo: { sono: 1, disposicao: 1 } }))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Dor ou lesão' }))
+  fireEvent.click(screen.getByRole('button', { name: /Lesão leve/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Joelho' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sim, tenho' }))
+  await waitFor(() =>
+    expect(chamadas).toContainEqual({ url: '/api/academia/treinador/pausas', metodo: 'PUT', corpo: { grupo: 'Joelho', tipo: 'lesao_leve', alerta: true } }),
+  )
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Vou jogar' }))
+  fireEvent.change(screen.getByLabelText('Quando'), { target: { value: '3' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Forte' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Marcar' }))
+  await waitFor(() =>
+    expect(chamadas).toContainEqual({
+      url: '/api/academia/atividades-marcadas',
+      metodo: 'POST',
+      corpo: { tipo: 'futebol', minutos: 60, esforco: 'forte', dia_da_semana: 3 },
+    }),
+  )
+})
+
+it('em dia leve, já mostra menos séries e sem subir o peso; dá para fazer completo', async () => {
+  const rec = estado.recomendacao!
+  estado.recomendacao = {
+    ...rec,
+    exercicios: [{ ...rec.exercicios[0], series_leves: 3 }],
+    prontidao: { nivel: 'leve', titulo: 'Hoje: treino leve', porque: 'Ontem foi puxado (treino e futebol).' },
+  }
+  render(
+    <MemoryRouter>
+      <Inicio />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText(/3 séries de 8 a 10/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Fazer completo/ }))
+  expect(screen.getByText(/4 séries de 8 a 10/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Quero mais leve' }))
+  fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
+  await waitFor(() =>
+    expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: false, sem_reposicao: false, leve: true } }),
+  )
   estado.recomendacao = rec
 })

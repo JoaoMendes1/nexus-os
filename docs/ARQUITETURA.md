@@ -25,7 +25,7 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/corpo/` | Medidas do corpo por dia (peso, altura, contornos): ler, salvar, apagar. Mesmas regras para a tela e o MCP |
 | `internal/ia/` | Cascata gratuita de IA (`Groq` → `OpenRouter` → `Gemini`) + parser local, comandos por voz/texto, RAG híbrido (RRF), revisão semanal em cache e AI Evals |
 | `internal/avisos/` | Web Push: aparelhos cadastrados, hora do aviso e a goroutine que manda no máximo um por dia |
-| `internal/servidormcp/` | Servidor MCP (31 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
+| `internal/servidormcp/` | Servidor MCP (33 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
@@ -346,7 +346,7 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 - **O resto do app** (`ferramentasapp.go`): `ver_plano` e `meu_xp` (escopo `ler`);
   `editar_treino_do_plano`, `cadastrar_exercicio`, `concluir_treino`, `descartar_treino`,
   `corrigir_serie`, `apagar_ultima_serie`, `trocar_exercicio`, `marcar_descanso`,
-  `desmarcar_descanso`, `apagar_cardio` e `mudar_meta_semanal` (escopo `registrar`).
+  `desmarcar_descanso`, `apagar_cardio`, `como_estou`, `marcar_esporte` e `mudar_meta_semanal` (escopo `registrar`).
   `editar_treino_do_plano` recebe o treino inteiro como deve ficar e troca a lista numa
   transação; para exercício que já estava, campo vazio mantém o valor atual, e exercício novo
   no treino exige séries e repetições. `corrigir_serie` também mantém o que não veio.
@@ -445,6 +445,19 @@ dizendo quais faltam.
   grupo em `muscle_pauses`.
 - **Grupo em pausa:** sai da nota da recomendação, e os exercícios que o usam (principal ou
   secundário) não entram no treino do dia nem na sessão. O plano não muda.
+- **Lesão e dor** (`corpododia.go`): a pausa tem tipo (`dor_muscular`, `dor`, `lesao_leve`, `lesao`), cada um com
+  o próprio prazo. `muscle_group` também aceita uma região (Joelho, Lombar...), que o Go traduz em grupos e
+  em exercícios que a forçam. Lesão tem volta aos poucos (`easy_until`): menos séries e carga segura. Com sinal
+  de alerta o app não promete data e manda procurar atendimento; ele nunca diagnostica.
+- **Esporte cansa músculo** (`cansaco.go`): minutos x esforço (leve 3, médio 5, forte 8) x quanto o esporte
+  usa cada grupo dá os dias em que o grupo conta como treinado ontem (até três). Voltar depois de 21 dias
+  pesa um dia a mais. Na véspera de um esporte marcado (`planned_activities`), o grupo leva meio desconto.
+  O esporte marcado nunca vira registro sozinho: no dia seguinte o treinador pergunta.
+- **Normal, leve ou descanso** (`avaliarProntidao`): soma pontos da carga da véspera (série vale 15), dos
+  dias seguidos, da parte do treino em músculo cansado e do sono e disposição do dia (`daily_checkins`).
+  A versão leve faz dois terços das séries, com a carga da última vez; a meta fica em
+  `session_exercises.target_sets`, então a reposição não cobra a diferença.
+- **Calorias** (`kcalEstimada`): MET x peso x tempo, só com peso registrado. Aparecem, mas nenhuma regra usa.
 - **Semana:** os treinos que faltam para a meta vão nos primeiros dias possíveis, e a folga
   sobra no fim. Tocar num dia usa a marcação de descanso da agenda.
 - **Versão curta** (`versaocurta.go`): um exercício de cada grupo, na ordem do plano, depois o

@@ -53,6 +53,8 @@ type ComoComecar struct {
 	Curto bool
 	// SemReposicao deixa de fora o exercício que ficou faltando em outro treino da semana.
 	SemReposicao bool
+	// Leve faz menos séries de cada exercício e segura a carga, sem reposição.
+	Leve bool
 }
 
 // Comecar abre a sessão e copia para ela os exercícios do treino do plano, na ordem. Daqui
@@ -96,8 +98,12 @@ func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64,
 			if item.Repor != nil {
 				repor = pgtype.Int2{Int16: int16(item.Alvo.Series), Valid: true}
 			}
+			var alvo pgtype.Int2
+			if item.SegurarCarga {
+				alvo = pgtype.Int2{Int16: int16(item.Alvo.Series), Valid: true}
+			}
 			if _, err := q.AdicionarExercicioNaSessao(ctx, db.AdicionarExercicioNaSessaoParams{
-				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID, MakeupSets: repor,
+				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID, MakeupSets: repor, TargetSets: alvo, HoldLoad: item.SegurarCarga,
 			}); err != nil {
 				return err
 			}

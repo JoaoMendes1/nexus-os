@@ -67,11 +67,11 @@ VALUES (@user_id, sqlc.narg(plan_workout_id), now())
 RETURNING id;
 
 -- name: AdicionarExercicioNaSessao :one
-INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets)
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets, target_sets, hold_load)
 VALUES (@user_id, @session_id, @exercise_id,
         (SELECT COALESCE(max(position), 0) + 1 FROM session_exercises
           WHERE session_id = @session_id AND user_id = @user_id),
-        sqlc.narg(makeup_sets))
+        sqlc.narg(makeup_sets), sqlc.narg(target_sets), @hold_load)
 RETURNING id;
 
 -- name: BuscarSessaoAberta :one
@@ -90,6 +90,7 @@ SELECT EXISTS (SELECT 1 FROM workout_sessions
 -- trocado por substituto mantém séries e reps do original.
 -- name: ListarExerciciosDaSessao :many
 SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.makeup_sets,
+       se.target_sets AS own_target_sets, se.hold_load,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,

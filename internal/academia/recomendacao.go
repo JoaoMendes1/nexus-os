@@ -21,8 +21,10 @@ import (
 //   - descanso: quantos dias, em média, esses grupos estão sem treino (até 14);
 //   - prioridade: bônus pela parte do treino que é grupo prioritário do plano;
 //   - recuperação: desconto pela parte do treino que foi treinada hoje ou ontem;
-//   - pausa: grupo em pausa por dor (treinador.go) sai da conta, e o treino que depende dele
-//     perde pontos na proporção das séries que não vão acontecer.
+//   - pausa: grupo em pausa por dor (corpododia.go) sai da conta, e o treino que depende dele
+//     perde pontos na proporção das séries que não vão acontecer;
+//   - esporte: o grupo que o futebol ou a corrida cansou conta como treinado ontem (cansaco.go),
+//     e na véspera de um esporte marcado leva meio desconto.
 // A melhor nota decide o que treinar. Entre os treinos parecidos com ela (os mesmos músculos)
 // e em quase empate (até margemDoCiclo), vai o feito há mais tempo, com "nunca feito"
 // primeiro: assim Pull A e Pull B se alternam, em vez de o A ganhar sempre por meio ponto. Só
@@ -59,6 +61,9 @@ type Recomendacao struct {
 	// MinutosCurta é a duração da versão curta (os exercícios com na_curta); nil quando ela
 	// quase não economiza tempo.
 	MinutosCurta *int `json:"minutos_curta"`
+	// Prontidao diz se hoje é dia de treino normal, leve ou de descansar. É a do treinador, que
+	// conhece a semana; vem preenchida no estado do treino.
+	Prontidao Prontidao `json:"prontidao"`
 }
 
 // ItemDoDia é um exercício do treino recomendado, com a meta do plano e a última vez.
@@ -71,6 +76,10 @@ type ItemDoDia struct {
 	Parecido *Parecido `json:"parecido,omitempty"`
 	// NaCurta diz se o exercício entra na versão curta do treino.
 	NaCurta bool `json:"na_curta"`
+	// SeriesLeves é quanto fazer na versão leve do treino.
+	SeriesLeves int32 `json:"series_leves"`
+	// SegurarCarga: volta aos poucos depois de uma lesão. Menos séries e a carga da última vez.
+	SegurarCarga bool `json:"segurar_carga,omitempty"`
 	// Repor vem quando o exercício não é deste treino: ficou faltando em outro da semana.
 	Repor *OrigemDaReposicao `json:"repor,omitempty"`
 }
@@ -95,6 +104,10 @@ type fatos struct {
 	sessoes      []sessaoRecente      // mais recente primeiro
 	prioridades  map[string]bool
 	pausas       map[string]time.Time // grupo normalizado -> último dia da pausa, incluído
+	voltando     map[string]time.Time // grupo normalizado -> último dia da volta aos poucos
+	evitar       []restricao          // exercícios que forçam uma região em pausa
+	aliviar      []restricao          // os mesmos, na volta aos poucos
+	cansacos     []cansaco
 }
 
 type sessaoRecente struct {
@@ -178,6 +191,13 @@ func nota(f fatos, c candidato) float64 {
 		}
 		total += s
 		dias := diasDesdeGrupo(f, g)
+		if k := cansacoDe(f, g); k != nil {
+			if !k.vespera {
+				dias = min(dias, 1)
+			} else if dias > 1 {
+				cansado += parteVespera * s
+			}
+		}
 		descanso += s * float64(dias)
 		if f.prioridades[normalizar(g)] {
 			prioridade += s
@@ -292,7 +312,11 @@ func motivo(f fatos, c candidato) string {
 	if f.sessoes[0].dia.Equal(f.hoje) {
 		frases = append(frases, "Você já treinou hoje; este é o próximo.")
 	}
-	if passouNaFrente(f, c) {
+	esporte := fraseDoCansaco(f, c)
+	if esporte != "" {
+		frases = append(frases, esporte)
+	}
+	if esporte == "" && passouNaFrente(f, c) {
 		if feito := diasDesdeTreino(f, c.treino.ID); feito == math.MaxInt32 {
 			frases = append(frases, fmt.Sprintf("Você ainda não fez o %s.", c.treino.Nome))
 		} else {
@@ -385,15 +409,13 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 func (s *Servico) carregarFatos(ctx context.Context, uid pgtype.UUID, agora time.Time) (fatos, []TreinoDaSemana, error) {
 	fuso := s.emissor.Fuso()
 	hoje := diaLocal(agora, fuso)
-	f := fatos{hoje: hoje, ultimoGrupo: map[string]time.Time{}, ultimoTreino: map[int64]time.Time{}, prioridades: map[string]bool{}, pausas: map[string]time.Time{}}
+	f := fatos{hoje: hoje, ultimoGrupo: map[string]time.Time{}, ultimoTreino: map[int64]time.Time{}, prioridades: map[string]bool{}}
 
 	pausas, err := s.q.PausasEmVigor(ctx, db.PausasEmVigorParams{UserID: uid, Hoje: dataDoBanco(hoje)})
 	if err != nil {
 		return f, nil, err
 	}
-	for _, p := range pausas {
-		f.pausas[normalizar(p.MuscleGroup)] = diaDoBanco(p.Until, fuso)
-	}
+	aplicarPausas(&f, pausas)
 	sessoes, err := s.q.UltimasSessoesConcluidas(ctx, uid)
 	if err != nil {
 		return f, nil, err
@@ -433,6 +455,12 @@ func (s *Servico) carregarFatos(ctx context.Context, uid pgtype.UUID, agora time
 		}
 		f.candidatos = append(f.candidatos, c)
 	}
+
+	atividades, err := s.atividadesParaCansaco(ctx, uid, hoje)
+	if err != nil {
+		return f, nil, err
+	}
+	f.cansacos = montarCansacos(gruposDosCandidatos(f.candidatos), atividades)
 
 	ultimosGrupos, err := s.q.UltimoTreinoDeCadaGrupo(ctx, uid)
 	if err != nil {

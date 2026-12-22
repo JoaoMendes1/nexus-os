@@ -119,8 +119,12 @@ func (s *Servico) HistoricoDoPeriodo(ctx context.Context, uid pgtype.UUID, de, a
 	if err != nil {
 		return Historico{}, err
 	}
+	peso, err := s.pesoAtual(ctx, uid)
+	if err != nil {
+		return Historico{}, err
+	}
 	for _, c := range cardio {
-		h.Cardio = append(h.Cardio, cardioDaLinha(c.ID, c.Day, c.Kind, c.Minutes, c.Notes))
+		h.Cardio = append(h.Cardio, cardioDaLinha(c, peso))
 	}
 	descansos, err := s.q.DescansosDoPeriodo(ctx, db.DescansosDoPeriodoParams{UserID: uid, De: data(inicio), Ate: data(fim)})
 	if err != nil {

@@ -31,8 +31,9 @@ export const academia = {
   urlFoto: (id: number, versao?: number) => `${base}/exercicios/${id}/foto${versao ? `?v=${versao}` : ''}`,
 
   // curto: só os exercícios da versão curta. semReposicao: sem o que faltou em outro treino.
-  comecar: (treinoId: number | null, { curto = false, semReposicao = false }: ComoComecar = {}) =>
-    api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId, curto, sem_reposicao: semReposicao } }),
+  // leve: menos séries, sem subir a carga.
+  comecar: (treinoId: number | null, { curto = false, semReposicao = false, leve = false }: ComoComecar = {}) =>
+    api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId, curto, sem_reposicao: semReposicao, leve } }),
   adicionar: (sessao: number, exercicioId: number) =>
     api<Estado>(`${base}/sessoes/${sessao}/exercicios`, { metodo: 'POST', corpo: { exercicio_id: exercicioId } }),
   trocar: (sessao: number, item: number, exercicioId: number) =>

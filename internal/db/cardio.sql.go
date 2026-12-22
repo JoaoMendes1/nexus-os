@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarAtividadePlanejada = `-- name: ApagarAtividadePlanejada :execrows
+DELETE FROM planned_activities WHERE user_id = $1 AND id = $2
+`
+
+type ApagarAtividadePlanejadaParams struct {
+	UserID pgtype.UUID
+	ID     int64
+}
+
+func (q *Queries) ApagarAtividadePlanejada(ctx context.Context, arg ApagarAtividadePlanejadaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarAtividadePlanejada, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const apagarCardio = `-- name: ApagarCardio :execrows
 DELETE FROM cardio_sessions WHERE user_id = $1 AND id = $2
 `
@@ -28,8 +45,60 @@ func (q *Queries) ApagarCardio(ctx context.Context, arg ApagarCardioParams) (int
 	return result.RowsAffected(), nil
 }
 
+const atividadesPlanejadas = `-- name: AtividadesPlanejadas :many
+SELECT id, day, weekday, kind, minutes, effort, declined_on, created_at FROM planned_activities
+WHERE user_id = $1 AND (day IS NULL OR day >= $2)
+ORDER BY weekday, day, id
+`
+
+type AtividadesPlanejadasParams struct {
+	UserID pgtype.UUID
+	De     pgtype.Date
+}
+
+type AtividadesPlanejadasRow struct {
+	ID         int64
+	Day        pgtype.Date
+	Weekday    pgtype.Int2
+	Kind       string
+	Minutes    int32
+	Effort     pgtype.Text
+	DeclinedOn pgtype.Date
+	CreatedAt  pgtype.Timestamptz
+}
+
+// Esporte marcado para um dia ou de toda semana.
+func (q *Queries) AtividadesPlanejadas(ctx context.Context, arg AtividadesPlanejadasParams) ([]AtividadesPlanejadasRow, error) {
+	rows, err := q.db.Query(ctx, atividadesPlanejadas, arg.UserID, arg.De)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AtividadesPlanejadasRow{}
+	for rows.Next() {
+		var i AtividadesPlanejadasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Day,
+			&i.Weekday,
+			&i.Kind,
+			&i.Minutes,
+			&i.Effort,
+			&i.DeclinedOn,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cardioDoPeriodo = `-- name: CardioDoPeriodo :many
-SELECT id, day, kind, minutes, notes FROM cardio_sessions
+SELECT id, day, kind, minutes, notes, effort FROM cardio_sessions
 WHERE user_id = $1 AND day >= $2 AND day <= $3
 ORDER BY day, id
 `
@@ -46,6 +115,7 @@ type CardioDoPeriodoRow struct {
 	Kind    string
 	Minutes int32
 	Notes   pgtype.Text
+	Effort  pgtype.Text
 }
 
 func (q *Queries) CardioDoPeriodo(ctx context.Context, arg CardioDoPeriodoParams) ([]CardioDoPeriodoRow, error) {
@@ -63,6 +133,7 @@ func (q *Queries) CardioDoPeriodo(ctx context.Context, arg CardioDoPeriodoParams
 			&i.Kind,
 			&i.Minutes,
 			&i.Notes,
+			&i.Effort,
 		); err != nil {
 			return nil, err
 		}
@@ -74,11 +145,71 @@ func (q *Queries) CardioDoPeriodo(ctx context.Context, arg CardioDoPeriodoParams
 	return items, nil
 }
 
+const pesoMaisRecente = `-- name: PesoMaisRecente :one
+SELECT value FROM body_measurements WHERE user_id = $1 AND kind = 'peso'
+ORDER BY day DESC LIMIT 1
+`
+
+// O peso mais recente, para estimar calorias. Sem medida, sem estimativa.
+func (q *Queries) PesoMaisRecente(ctx context.Context, userID pgtype.UUID) (pgtype.Float8, error) {
+	row := q.db.QueryRow(ctx, pesoMaisRecente, userID)
+	var value pgtype.Float8
+	err := row.Scan(&value)
+	return value, err
+}
+
+const planejarAtividade = `-- name: PlanejarAtividade :one
+INSERT INTO planned_activities (user_id, day, weekday, kind, minutes, effort)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id
+`
+
+type PlanejarAtividadeParams struct {
+	UserID  pgtype.UUID
+	Day     pgtype.Date
+	Weekday pgtype.Int2
+	Kind    string
+	Minutes int32
+	Effort  pgtype.Text
+}
+
+func (q *Queries) PlanejarAtividade(ctx context.Context, arg PlanejarAtividadeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, planejarAtividade,
+		arg.UserID,
+		arg.Day,
+		arg.Weekday,
+		arg.Kind,
+		arg.Minutes,
+		arg.Effort,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const recusarAtividadePlanejada = `-- name: RecusarAtividadePlanejada :execrows
+UPDATE planned_activities SET declined_on = $1::date WHERE user_id = $2 AND id = $3
+`
+
+type RecusarAtividadePlanejadaParams struct {
+	Dia    pgtype.Date
+	UserID pgtype.UUID
+	ID     int64
+}
+
+func (q *Queries) RecusarAtividadePlanejada(ctx context.Context, arg RecusarAtividadePlanejadaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recusarAtividadePlanejada, arg.Dia, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const registrarCardio = `-- name: RegistrarCardio :one
 
-INSERT INTO cardio_sessions (user_id, day, kind, minutes, notes)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, day, kind, minutes, notes
+INSERT INTO cardio_sessions (user_id, day, kind, minutes, notes, effort)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, day, kind, minutes, notes, effort
 `
 
 type RegistrarCardioParams struct {
@@ -87,6 +218,7 @@ type RegistrarCardioParams struct {
 	Kind    string
 	Minutes int32
 	Notes   pgtype.Text
+	Effort  pgtype.Text
 }
 
 type RegistrarCardioRow struct {
@@ -95,6 +227,7 @@ type RegistrarCardioRow struct {
 	Kind    string
 	Minutes int32
 	Notes   pgtype.Text
+	Effort  pgtype.Text
 }
 
 // Cardio (#23): atividades com tipo e duração num dia. A agenda mostra o dia como "atividade"
@@ -106,6 +239,7 @@ func (q *Queries) RegistrarCardio(ctx context.Context, arg RegistrarCardioParams
 		arg.Kind,
 		arg.Minutes,
 		arg.Notes,
+		arg.Effort,
 	)
 	var i RegistrarCardioRow
 	err := row.Scan(
@@ -114,6 +248,7 @@ func (q *Queries) RegistrarCardio(ctx context.Context, arg RegistrarCardioParams
 		&i.Kind,
 		&i.Minutes,
 		&i.Notes,
+		&i.Effort,
 	)
 	return i, err
 }

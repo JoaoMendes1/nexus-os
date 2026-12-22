@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { lerDia } from '../academia/formato'
 import { agenda as apiAgenda, detalheDoCardio, duracao, nomeDoCardio, nomeDoMes, outroMes, TIPOS_DE_CARDIO } from '../agenda/api'
-import type { Agenda as TipoAgenda, DiaDaAgenda, EstadoDoDia, TipoDeCardio } from '../agenda/tipos'
+import { EscolherEsforco } from '../agenda/Esforco'
+import type { Agenda as TipoAgenda, DiaDaAgenda, Esforco, EstadoDoDia, TipoDeCardio } from '../agenda/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
@@ -362,6 +363,15 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
 
       {dia.cardio.length > 0 && <ListaCardio dia={dia} aoMudar={aoMudar} />}
 
+      {(dia.marcadas ?? []).map((m) => (
+        <p key={m.id} className="mt-4 flex items-center gap-2 rounded-xl border border-dashed border-border p-3 text-sm">
+          <Activity aria-hidden="true" className="size-4 shrink-0 text-riqueza" />
+          <span>
+            <span className="font-semibold">{m.nome}</span> marcado, {duracao(m.minutos)}
+          </span>
+        </p>
+      ))}
+
       {dia.previsto && (
         <div className="mt-4 rounded-xl border border-dashed border-[color-mix(in_srgb,var(--color-xp)_55%,transparent)] p-3">
           <p className="text-sm text-text-muted">{dia.estado === 'descanso' || dia.estado === 'atividade' ? 'Se quiser treinar assim mesmo' : 'Treino previsto'}</p>
@@ -529,6 +539,7 @@ function ListaCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }
 function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }) {
   const [tipo, setTipo] = useState<TipoDeCardio>('bicicleta')
   const [descricao, setDescricao] = useState('')
+  const [esforco, setEsforco] = useState<Esforco | null>(null)
   const [minutos, setMinutos] = useState('')
   const [ganho, setGanho] = useState<number | null>(null)
   const { enviando, erro, agir } = useAcao(aoMudar)
@@ -541,13 +552,14 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
     if (!valido) return
     let xp = 0
     const ok = await agir(async () => {
-      const c = await apiAgenda.registrarCardio(dia.data, tipo, valor, livre ? descricao : undefined)
+      const c = await apiAgenda.registrarCardio(dia.data, tipo, valor, esforco, livre ? descricao : undefined)
       xp = (c?.creditos ?? []).reduce((soma, cr) => soma + cr.xp, 0)
     })
     if (ok) {
       setGanho(xp)
       setMinutos('')
       setDescricao('')
+      setEsforco(null)
     }
   }
 
@@ -593,7 +605,7 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
           <input
             id="descricao-atividade"
             className={`${campo} w-full`}
-            placeholder="O que você fez? Ex.: alongamento, futebol"
+            placeholder="O que você fez? Ex.: alongamento, yoga"
             maxLength={200}
             autoFocus
             value={descricao}
@@ -601,6 +613,7 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
           />
         </>
       )}
+      <EscolherEsforco valor={esforco} aoMudar={setEsforco} />
       <button type="submit" disabled={enviando || !valido} className={`${botaoSecundario} w-full`}>
         {livre ? <Activity aria-hidden="true" className="size-4" /> : <Bike aria-hidden="true" className="size-4" />}
         Registrar atividade

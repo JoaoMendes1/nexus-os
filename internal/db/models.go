@@ -39,6 +39,7 @@ type CardioSession struct {
 	Minutes   int32
 	Notes     pgtype.Text
 	CreatedAt pgtype.Timestamptz
+	Effort    pgtype.Text
 }
 
 type Credential struct {
@@ -48,6 +49,13 @@ type Credential struct {
 	Nickname   pgtype.Text
 	CreatedAt  pgtype.Timestamptz
 	LastUsedAt pgtype.Timestamptz
+}
+
+type DailyCheckin struct {
+	UserID pgtype.UUID
+	Day    pgtype.Date
+	Sleep  int16
+	Energy int16
 }
 
 type Event struct {
@@ -106,6 +114,9 @@ type MusclePause struct {
 	UserID      pgtype.UUID
 	MuscleGroup string
 	Until       pgtype.Date
+	Kind        string
+	Alert       bool
+	EasyUntil   pgtype.Date
 }
 
 type OauthClient struct {
@@ -156,6 +167,18 @@ type PlanWorkout struct {
 	PlanID   int64
 	Name     string
 	Sequence int32
+}
+
+type PlannedActivity struct {
+	ID         int64
+	UserID     pgtype.UUID
+	Day        pgtype.Date
+	Weekday    pgtype.Int2
+	Kind       string
+	Minutes    int32
+	Effort     pgtype.Text
+	DeclinedOn pgtype.Date
+	CreatedAt  pgtype.Timestamptz
 }
 
 type PushDevice struct {
@@ -212,6 +235,8 @@ type SessionExercise struct {
 	Notes                     pgtype.Text
 	SkipReason                pgtype.Text
 	MakeupSets                pgtype.Int2
+	TargetSets                pgtype.Int2
+	HoldLoad                  bool
 }
 
 type SetLog struct {

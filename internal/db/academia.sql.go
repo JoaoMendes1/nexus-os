@@ -12,11 +12,11 @@ import (
 )
 
 const adicionarExercicioNaSessao = `-- name: AdicionarExercicioNaSessao :one
-INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets)
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets, target_sets, hold_load)
 VALUES ($1, $2, $3,
         (SELECT COALESCE(max(position), 0) + 1 FROM session_exercises
           WHERE session_id = $2 AND user_id = $1),
-        $4)
+        $4, $5, $6)
 RETURNING id
 `
 
@@ -25,6 +25,8 @@ type AdicionarExercicioNaSessaoParams struct {
 	SessionID  int64
 	ExerciseID int64
 	MakeupSets pgtype.Int2
+	TargetSets pgtype.Int2
+	HoldLoad   bool
 }
 
 func (q *Queries) AdicionarExercicioNaSessao(ctx context.Context, arg AdicionarExercicioNaSessaoParams) (int64, error) {
@@ -33,6 +35,8 @@ func (q *Queries) AdicionarExercicioNaSessao(ctx context.Context, arg AdicionarE
 		arg.SessionID,
 		arg.ExerciseID,
 		arg.MakeupSets,
+		arg.TargetSets,
+		arg.HoldLoad,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -746,6 +750,7 @@ func (q *Queries) ListarExercicios(ctx context.Context, userID pgtype.UUID) ([]L
 
 const listarExerciciosDaSessao = `-- name: ListarExerciciosDaSessao :many
 SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.makeup_sets,
+       se.target_sets AS own_target_sets, se.hold_load,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,
@@ -782,6 +787,8 @@ type ListarExerciciosDaSessaoRow struct {
 	SubstitutedFromExerciseID pgtype.Int8
 	SkipReason                pgtype.Text
 	MakeupSets                pgtype.Int2
+	OwnTargetSets             pgtype.Int2
+	HoldLoad                  bool
 	Name                      string
 	MuscleGroup               pgtype.Text
 	SecondaryMuscles          []string
@@ -824,6 +831,8 @@ func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerci
 			&i.SubstitutedFromExerciseID,
 			&i.SkipReason,
 			&i.MakeupSets,
+			&i.OwnTargetSets,
+			&i.HoldLoad,
 			&i.Name,
 			&i.MuscleGroup,
 			&i.SecondaryMuscles,

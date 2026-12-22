@@ -187,7 +187,10 @@ func (q *Queries) MudarPrioridadesDoPlano(ctx context.Context, arg MudarPriorida
 const pedidoEFeitoNoPeriodo = `-- name: PedidoEFeitoNoPeriodo :many
 SELECT ws.id AS sessao_id, ws.started_at, pw.id AS plan_workout_id, pw.name AS treino,
        pe.exercise_id, e.name AS exercicio, COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
-       pe.sets AS pedidas,
+       -- O treino leve e a volta de uma lesão pedem menos que o plano: vale o que foi pedido no dia.
+       COALESCE((SELECT min(se.target_sets) FROM session_exercises se
+         WHERE se.session_id = ws.id AND se.user_id = ws.user_id
+           AND pe.exercise_id IN (se.exercise_id, se.substituted_from_exercise_id)), pe.sets)::int AS pedidas,
        (SELECT count(*) FROM set_logs sl
          JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
          WHERE se.session_id = ws.id AND se.user_id = ws.user_id AND NOT sl.warmup

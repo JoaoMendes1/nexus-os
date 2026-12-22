@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const checkinDoDia = `-- name: CheckinDoDia :one
+SELECT sleep, energy FROM daily_checkins WHERE user_id = $1 AND day = $2
+`
+
+type CheckinDoDiaParams struct {
+	UserID pgtype.UUID
+	Day    pgtype.Date
+}
+
+type CheckinDoDiaRow struct {
+	Sleep  int16
+	Energy int16
+}
+
+func (q *Queries) CheckinDoDia(ctx context.Context, arg CheckinDoDiaParams) (CheckinDoDiaRow, error) {
+	row := q.db.QueryRow(ctx, checkinDoDia, arg.UserID, arg.Day)
+	var i CheckinDoDiaRow
+	err := row.Scan(&i.Sleep, &i.Energy)
+	return i, err
+}
+
 const motivosDasFaltas = `-- name: MotivosDasFaltas :many
 SELECT day, reason FROM absence_reasons
 WHERE user_id = $1 AND day >= $2
@@ -48,24 +69,36 @@ func (q *Queries) MotivosDasFaltas(ctx context.Context, arg MotivosDasFaltasPara
 }
 
 const pausarGrupo = `-- name: PausarGrupo :exec
-INSERT INTO muscle_pauses (user_id, muscle_group, until) VALUES ($1, $2, $3)
-ON CONFLICT (user_id, muscle_group) DO UPDATE SET until = EXCLUDED.until
+INSERT INTO muscle_pauses (user_id, muscle_group, until, kind, alert, easy_until)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (user_id, muscle_group) DO UPDATE
+SET until = EXCLUDED.until, kind = EXCLUDED.kind, alert = EXCLUDED.alert, easy_until = EXCLUDED.easy_until
 `
 
 type PausarGrupoParams struct {
 	UserID      pgtype.UUID
 	MuscleGroup string
 	Until       pgtype.Date
+	Kind        string
+	Alert       bool
+	EasyUntil   pgtype.Date
 }
 
 func (q *Queries) PausarGrupo(ctx context.Context, arg PausarGrupoParams) error {
-	_, err := q.db.Exec(ctx, pausarGrupo, arg.UserID, arg.MuscleGroup, arg.Until)
+	_, err := q.db.Exec(ctx, pausarGrupo,
+		arg.UserID,
+		arg.MuscleGroup,
+		arg.Until,
+		arg.Kind,
+		arg.Alert,
+		arg.EasyUntil,
+	)
 	return err
 }
 
 const pausasEmVigor = `-- name: PausasEmVigor :many
-SELECT muscle_group, until FROM muscle_pauses
-WHERE user_id = $1 AND until >= $2
+SELECT muscle_group, until, kind, alert, easy_until FROM muscle_pauses
+WHERE user_id = $1 AND (until >= $2 OR easy_until >= $2)
 ORDER BY muscle_group
 `
 
@@ -77,8 +110,12 @@ type PausasEmVigorParams struct {
 type PausasEmVigorRow struct {
 	MuscleGroup string
 	Until       pgtype.Date
+	Kind        string
+	Alert       bool
+	EasyUntil   pgtype.Date
 }
 
+// Em pausa ou ainda na volta aos poucos.
 func (q *Queries) PausasEmVigor(ctx context.Context, arg PausasEmVigorParams) ([]PausasEmVigorRow, error) {
 	rows, err := q.db.Query(ctx, pausasEmVigor, arg.UserID, arg.Hoje)
 	if err != nil {
@@ -88,7 +125,13 @@ func (q *Queries) PausasEmVigor(ctx context.Context, arg PausasEmVigorParams) ([
 	items := []PausasEmVigorRow{}
 	for rows.Next() {
 		var i PausasEmVigorRow
-		if err := rows.Scan(&i.MuscleGroup, &i.Until); err != nil {
+		if err := rows.Scan(
+			&i.MuscleGroup,
+			&i.Until,
+			&i.Kind,
+			&i.Alert,
+			&i.EasyUntil,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -114,6 +157,28 @@ func (q *Queries) RetomarGrupo(ctx context.Context, arg RetomarGrupoParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const salvarCheckin = `-- name: SalvarCheckin :exec
+INSERT INTO daily_checkins (user_id, day, sleep, energy) VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id, day) DO UPDATE SET sleep = EXCLUDED.sleep, energy = EXCLUDED.energy
+`
+
+type SalvarCheckinParams struct {
+	UserID pgtype.UUID
+	Day    pgtype.Date
+	Sleep  int16
+	Energy int16
+}
+
+func (q *Queries) SalvarCheckin(ctx context.Context, arg SalvarCheckinParams) error {
+	_, err := q.db.Exec(ctx, salvarCheckin,
+		arg.UserID,
+		arg.Day,
+		arg.Sleep,
+		arg.Energy,
+	)
+	return err
 }
 
 const salvarMotivoDaFalta = `-- name: SalvarMotivoDaFalta :exec

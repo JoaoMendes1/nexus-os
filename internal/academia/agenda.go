@@ -20,8 +20,8 @@ import (
 //
 //   - feito: há treino concluído no dia (vence um descanso marcado no mesmo dia);
 //   - atividade: sem treino de musculação, mas com cardio (#23). É descanso ativo: não é
-//     falta e, como o descanso, quebra a sequência que leva ao descanso automático. Também
-//     não mexe na recomendação, que olha só os grupos musculares;
+//     falta e, como o descanso, quebra a sequência que leva ao descanso automático. O que a
+//     atividade cansa entra na recomendação (cansaco.go);
 //   - descanso: marcado pelo usuário, com motivo opcional; automático depois de um ciclo
 //     inteiro seguido (tantos dias de treino em sequência quantos treinos o plano tem: no
 //     PPL de seis, seis dias e um de folga); ou compensado quando o usuário faltou num dia,
@@ -74,6 +74,8 @@ type DiaDaAgenda struct {
 	Previsto *string          `json:"previsto"`
 	Descanso *Descanso        `json:"descanso"`
 	Cardio   []Cardio         `json:"cardio"` // atividades do dia, em qualquer estado
+	// Marcadas são os esportes marcados para o dia, de hoje em diante, ainda não registrados.
+	Marcadas []AtividadePlanejada `json:"marcadas"`
 }
 
 // Descanso de um dia. Automatico cobre o descanso depois de um ciclo seguido e o descanso
@@ -112,6 +114,7 @@ type entradaDaAgenda struct {
 	feitos      map[string][]TreinoDaAgenda
 	marcados    map[string]*string // dia -> motivo (nil sem motivo)
 	cardio      map[string][]Cardio
+	planejadas  []AtividadePlanejada
 	fatos       fatos // fatos da recomendação vistos de hoje
 	metas       []xp.Meta
 	metaPadrao  int
@@ -160,9 +163,16 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 	seguidos := 0
 	for d := comeco; !d.After(e.fim); d = d.AddDate(0, 0, 1) {
 		chave := d.Format(formatoData)
-		dia := DiaDaAgenda{Data: chave, DoMes: d.Month() == e.mes, Hoje: d.Equal(e.hoje), Treinos: []TreinoDaAgenda{}, Cardio: []Cardio{}}
+		dia := DiaDaAgenda{Data: chave, DoMes: d.Month() == e.mes, Hoje: d.Equal(e.hoje), Treinos: []TreinoDaAgenda{}, Cardio: []Cardio{}, Marcadas: []AtividadePlanejada{}}
 		if c := e.cardio[chave]; len(c) > 0 {
 			dia.Cardio = c
+		}
+		if !d.Before(e.hoje) {
+			for _, p := range e.planejadas {
+				if p.caiEm(d) && !registrada(p.Tipo, d, []DiaDaAgenda{dia}) {
+					dia.Marcadas = append(dia.Marcadas, p)
+				}
+			}
 		}
 		motivo, marcado := e.marcados[chave]
 		if marcado {
@@ -396,9 +406,16 @@ func (s *Servico) agendaEntre(ctx context.Context, uid pgtype.UUID, inicio, fim 
 	if err != nil {
 		return Agenda{}, err
 	}
+	peso, err := s.pesoAtual(ctx, uid)
+	if err != nil {
+		return Agenda{}, err
+	}
 	for _, c := range cardio {
-		item := cardioDaLinha(c.ID, c.Day, c.Kind, c.Minutes, c.Notes)
+		item := cardioDaLinha(c, peso)
 		e.cardio[item.Data] = append(e.cardio[item.Data], item)
+	}
+	if e.planejadas, err = s.atividadesPlanejadas(ctx, uid, hoje); err != nil {
+		return Agenda{}, err
 	}
 	return montarAgenda(e), nil
 }

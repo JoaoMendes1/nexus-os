@@ -11,15 +11,15 @@ import (
 func TestTipoDeCardio(t *testing.T) {
 	casos := map[string]string{
 		"Bicicleta": "bicicleta", "bike": "bicicleta", " Spinning ": "bicicleta", "natação": "natacao",
-		"ELÍPTICO": "eliptico", "esteira": "corrida", "outro": "outro",
+		"ELÍPTICO": "eliptico", "esteira": "corrida", "pelada": "futebol", "Correr na praia": "corrida_praia", "vôlei de praia": "volei_praia", "outro": "outro",
 	}
 	for dito, tipo := range casos {
 		if got, ok := TipoDeCardio(dito); !ok || got != tipo {
 			t.Errorf("%q: %q %v, esperado %q", dito, got, ok, tipo)
 		}
 	}
-	if _, ok := TipoDeCardio("futebol"); ok {
-		t.Fatal("futebol aceito como tipo")
+	if _, ok := TipoDeCardio("xadrez"); ok {
+		t.Fatal("xadrez aceito como tipo")
 	}
 }
 
@@ -134,7 +134,7 @@ func TestCardioPelaAPI(t *testing.T) {
 		notas  string
 	}{
 		{map[string]any{"data": ontem, "tipo": "outro", "minutos": 15, "notas": " Abdominal "}, "Abdominal"},
-		{map[string]any{"data": ontem, "tipo": "futebol", "minutos": 90}, "futebol"},
+		{map[string]any{"data": ontem, "tipo": "escalada", "minutos": 90}, "escalada"},
 		{map[string]any{"data": ontem, "tipo": "Alongamento", "minutos": 10, "notas": "de manhã"}, "Alongamento · de manhã"},
 	}
 	for _, l := range livres {

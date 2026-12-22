@@ -1,4 +1,4 @@
-import { CalendarPlus, ClipboardList, Info, Play, Plus, Timer } from 'lucide-react'
+import { CalendarPlus, ClipboardList, Feather, Info, Play, Plus, Timer } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { botao, botaoSecundario } from '../components/ui/classes'
@@ -21,6 +21,8 @@ export function TreinoDoDia({
   const [escolhendo, setEscolhendo] = useState(false)
   const [querCurta, setQuerCurta] = useState(false)
   const [semReposicao, setSemReposicao] = useState(false)
+  // null: ainda não escolheu, vale o que o dia pede.
+  const [querLeve, setQuerLeve] = useState<boolean | null>(null)
 
   if (estado.sessao) {
     const feitas = estado.sessao.exercicios.reduce((t, e) => t + e.series.length, 0)
@@ -59,9 +61,11 @@ export function TreinoDoDia({
   const outros = estado.treinos.filter((t) => t.id !== rec.treino.id)
   const minutosCurta = rec.minutos_curta ?? null
   const curta = querCurta && minutosCurta !== null
+  const leve = querLeve ?? (rec.prontidao !== undefined && rec.prontidao.nivel !== 'normal')
   const reposto = rec.exercicios.find((e) => e.repor)
-  const exercicios = rec.exercicios.filter((e) => (curta ? e.na_curta : !(semReposicao && e.repor)))
-  const como: ComoComecar = { curto: curta, semReposicao }
+  const exercicios = rec.exercicios.filter((e) => (curta ? e.na_curta : !((semReposicao || leve) && e.repor)))
+    .map((e) => (leve ? aliviado(e) : e))
+  const como: ComoComecar = { curto: curta, semReposicao, leve }
   const cortados = rec.cortados ?? []
   const n = exercicios.length
   return (
@@ -90,7 +94,7 @@ export function TreinoDoDia({
       {cortados.length > 0 && (
         <p className="mt-2 px-3 text-sm text-text-muted">Fora hoje, por causa da pausa: {cortados.join(', ')}.</p>
       )}
-      {reposto?.repor && !curta && (
+      {reposto?.repor && !curta && !leve && (
         <div className="mt-2 flex items-start gap-2 rounded-xl border border-xp/40 px-3 py-2.5 text-sm">
           <CalendarPlus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
           <span className="min-w-0 flex-1">
@@ -107,11 +111,22 @@ export function TreinoDoDia({
           </button>
         </div>
       )}
+      <button
+        type="button"
+        aria-pressed={leve}
+        className={`mt-3 mr-2 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold ${
+          leve ? 'border-xp text-xp' : 'border-border bg-surface-2'
+        }`}
+        onClick={() => setQuerLeve(!leve)}
+      >
+        <Feather aria-hidden="true" className="size-4" />
+        {leve ? 'Versão leve. Fazer completo' : 'Quero mais leve'}
+      </button>
       {minutosCurta !== null && (
         <button
           type="button"
           aria-pressed={curta}
-          className={`mt-3 flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold ${
+          className={`mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold ${
             curta ? 'border-xp text-xp' : 'border-border bg-surface-2'
           }`}
           onClick={() => setQuerCurta((v) => !v)}
@@ -141,7 +156,7 @@ export function TreinoDoDia({
           <p className="mb-2 text-sm text-text-muted">Escolha outro treino do plano:</p>
           <div className="flex flex-wrap gap-2">
             {outros.map((t) => (
-              <button key={t.id} type="button" className={botaoSecundario} disabled={ocupado} onClick={() => aoComecar(t.id)}>
+              <button key={t.id} type="button" className={botaoSecundario} disabled={ocupado} onClick={() => aoComecar(t.id, { leve })}>
                 {t.nome}
               </button>
             ))}
@@ -154,6 +169,17 @@ export function TreinoDoDia({
       )}
     </Cartao>
   )
+}
+
+// A versão leve de um exercício, como o servidor vai gravar: menos séries e a carga da última vez.
+function aliviado(e: ItemDoDia): ItemDoDia {
+  if (e.segurar_carga) return e
+  const p = e.progressao
+  return {
+    ...e,
+    alvo: { ...e.alvo, series: e.series_leves ?? e.alvo.series },
+    progressao: p?.acao === 'subir' ? { ...p, acao: 'manter', carga_kg: p.carga_anterior_kg } : p,
+  }
 }
 
 function BotoesComecar({
@@ -217,6 +243,7 @@ function LinhaDoExercicio({ numero, item }: { numero: number; item: ItemDoDia })
           {meta}
           {carga && <> · {carga}</>}
         </span>
+        {item.segurar_carga && <span className="block text-sm font-semibold text-xp">Voltando aos poucos: menos séries, mesmo peso</span>}
         {item.repor && <span className="block text-sm font-semibold text-xp">Faltou no {item.repor.treino}</span>}
       </span>
     </li>

@@ -2,6 +2,7 @@ package academia
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,7 +18,7 @@ import (
 )
 
 // Cardio (#23): bicicleta, corrida, caminhada... com tipo, duração e dia. Não é treino do
-// plano: não tem séries nem grupos musculares, então não entra na recomendação. Rende um XP
+// plano: não conta como dia de treino, mas cansa músculo, e a recomendação leva isso em conta (cansaco.go). Rende um XP
 // pequeno, uma vez por dia (#39), e qualquer atividade escrita (abdominal...) também vale.
 // Na agenda, o dia só com cardio é "atividade" (descanso ativo), e não "faltou".
 
@@ -28,7 +29,10 @@ const (
 
 // TiposDeCardio são os tipos aceitos, na ordem da tela. "outro" cobre o resto, com a
 // descrição (o que o usuário escreveu) nas notas.
-var TiposDeCardio = []string{"bicicleta", "corrida", "caminhada", "natacao", "eliptico", "remo", "outro"}
+var TiposDeCardio = []string{
+	"futebol", "futevolei", "volei", "volei_praia", "corrida", "corrida_praia", "bicicleta", "caminhada",
+	"natacao", "basquete", "tenis", "beach_tennis", "luta", "eliptico", "remo", "outro",
+}
 
 // apelidosDeCardio traduz o jeito de falar para o tipo guardado ("bike" -> bicicleta).
 var apelidosDeCardio = map[string]string{
@@ -39,6 +43,11 @@ var apelidosDeCardio = map[string]string{
 	"nadar": "natacao", "piscina": "natacao",
 	"transport": "eliptico", "eliptica": "eliptico",
 	"remada": "remo", "remo ergometro": "remo",
+	"corrida na praia": "corrida_praia", "correr na praia": "corrida_praia", "corrida na areia": "corrida_praia",
+	"pelada": "futebol", "jogar bola": "futebol", "bola": "futebol", "society": "futebol", "futsal": "futebol", "fut7": "futebol",
+	"futevolei na praia": "futevolei", "volei de praia": "volei_praia", "volei na praia": "volei_praia",
+	"voleibol": "volei", "basquetebol": "basquete", "basket": "basquete", "beach tenis": "beach_tennis",
+	"jiu-jitsu": "luta", "jiu jitsu": "luta", "judo": "luta", "boxe": "luta", "muay thai": "luta", "mma": "luta",
 }
 
 // Cardio é uma atividade registrada.
@@ -48,6 +57,9 @@ type Cardio struct {
 	Tipo    string  `json:"tipo"`
 	Minutos int     `json:"minutos"`
 	Notas   *string `json:"notas"`
+	Esforco *string `json:"esforco"` // leve, medio, forte; nil: não informado
+	// Kcal é estimativa (MET x peso x tempo), só com peso registrado. Nenhuma regra usa.
+	Kcal *int `json:"kcal"`
 	// XP que o registro rendeu: só a primeira atividade de cada dia rende (#39).
 	Creditos []xp.Credito `json:"creditos,omitempty"`
 }
@@ -57,6 +69,7 @@ type CardioPedido struct {
 	Tipo    string  `json:"tipo"`
 	Minutos int     `json:"minutos"`
 	Notas   *string `json:"notas"`
+	Esforco *string `json:"esforco"`
 }
 
 // TipoDeCardio acha o tipo guardado a partir do que o usuário disse, sem ligar para
@@ -117,18 +130,26 @@ func (s *Servico) RegistrarCardio(ctx context.Context, uid pgtype.UUID, p Cardio
 	if p.Minutos < 1 || p.Minutos > minutosMaximos {
 		return Cardio{}, invalido("duração fora do intervalo (1 a 1440 minutos)")
 	}
+	esforco, err := esforcoValido(p.Esforco)
+	if err != nil {
+		return Cardio{}, err
+	}
+	peso, err := s.pesoAtual(ctx, uid)
+	if err != nil {
+		return Cardio{}, err
+	}
 	dia, _ := time.Parse(formatoData, data)
 	var c Cardio
 	// A atividade e o XP dela entram juntos, ou nenhum dos dois.
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		l, err := q.RegistrarCardio(ctx, db.RegistrarCardioParams{
-			UserID: uid, Day: pgtype.Date{Time: dia, Valid: true}, Kind: tipo, Minutes: int32(p.Minutos), Notes: notas,
+			UserID: uid, Day: pgtype.Date{Time: dia, Valid: true}, Kind: tipo, Minutes: int32(p.Minutos), Notes: notas, Effort: esforco,
 		})
 		if err != nil {
 			return err
 		}
-		c = cardioDaLinha(l.ID, l.Day, l.Kind, l.Minutes, l.Notes)
+		c = cardioDaLinha(db.CardioDoPeriodoRow(l), peso)
 		c.Creditos, err = s.emissor.Emitir(ctx, q, uid, xp.AtividadeRegistrada, "dia:"+data, quando, map[string]any{"cardio_id": l.ID, "tipo": tipo})
 		return err
 	})
@@ -147,8 +168,21 @@ func (s *Servico) ApagarCardio(ctx context.Context, uid pgtype.UUID, id int64) e
 	return nil
 }
 
-func cardioDaLinha(id int64, dia pgtype.Date, tipo string, minutos int32, notas pgtype.Text) Cardio {
-	return Cardio{ID: id, Data: dia.Time.Format(formatoData), Tipo: tipo, Minutos: int(minutos), Notas: texto(notas)}
+func cardioDaLinha(l db.CardioDoPeriodoRow, peso float64) Cardio {
+	c := Cardio{
+		ID: l.ID, Data: l.Day.Time.Format(formatoData), Tipo: l.Kind, Minutos: int(l.Minutes), Notas: texto(l.Notes), Esforco: texto(l.Effort),
+	}
+	c.Kcal = kcalEstimada(tipoEfetivo(c.Tipo, c.Notas), c.Minutos, c.Esforco, peso)
+	return c
+}
+
+// pesoAtual é o peso mais recente registrado; zero sem nenhum.
+func (s *Servico) pesoAtual(ctx context.Context, uid pgtype.UUID) (float64, error) {
+	p, err := s.q.PesoMaisRecente(ctx, uid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return p.Float64, err
 }
 
 // HTTP
