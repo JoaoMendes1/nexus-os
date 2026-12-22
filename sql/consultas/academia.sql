@@ -138,6 +138,29 @@ JOIN session_exercises se2 ON se2.session_id = ant.id AND se2.user_id = @user_id
 JOIN set_logs sl ON sl.session_exercise_id = se2.id AND sl.user_id = @user_id
 ORDER BY atual.exercise_id, se2.position, sl.set_number;
 
+-- Todo exercício com peso já registrado, com as séries do treino concluído mais recente em que
+-- isso aconteceu. Serve de referência para um exercício parecido que ainda não tem histórico.
+-- name: UltimaVezComCarga :many
+SELECT e.id AS exercise_id, e.name, e.muscle_group, e.equipment, e.load_unit, e.reps_unit, e.per_side,
+       ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
+       sl.load_kg AS load_kg, sl.reps, sl.rir, sl.warmup
+FROM exercises e
+CROSS JOIN LATERAL (
+    SELECT ws.id, ws.started_at, ws.imported
+    FROM workout_sessions ws
+    JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
+    WHERE ws.user_id = @user_id AND ws.finished_at IS NOT NULL
+      AND se.exercise_id = e.id
+      AND EXISTS (SELECT 1 FROM set_logs s
+                   WHERE s.session_exercise_id = se.id AND s.load_kg IS NOT NULL AND NOT s.warmup)
+    ORDER BY ws.started_at DESC
+    LIMIT 1
+) ant
+JOIN session_exercises se2 ON se2.session_id = ant.id AND se2.user_id = @user_id AND se2.exercise_id = e.id
+JOIN set_logs sl ON sl.session_exercise_id = se2.id AND sl.user_id = @user_id
+WHERE e.user_id = @user_id AND e.load_unit = 'kg'
+ORDER BY e.id, se2.position, sl.set_number;
+
 -- name: BuscarExercicioDaSessao :one
 SELECT se.session_id, se.exercise_id,
        (SELECT count(*) FROM set_logs sl WHERE sl.session_exercise_id = se.id) AS total_series

@@ -188,3 +188,44 @@ it('segundo treino do dia: diz que não rende XP', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
   expect(await screen.findByRole('status', { name: 'Treino concluído' })).toHaveTextContent('sem XP')
 })
+
+it('sem histórico, diz que o peso é meta do plano, mostra o parecido e troca por ele', async () => {
+  const estado = comTreino([])
+  const item = estado.sessao!.exercicios[0]
+  item.ultima_vez = null
+  item.parecido = {
+    exercicio: { ...exercicio, id: 8, nome: 'Leg press articulado de teste' },
+    ultima_vez: { data: '2026-12-08T18:00:00Z', series: [{ numero: 1, carga_kg: 100, reps: 12, rir: null }] },
+  }
+  const trocado = comTreino([])
+  Object.assign(trocado.sessao!.exercicios[0], { exercicio: item.parecido.exercicio, alvo: { ...alvoA, carga_kg: null }, ultima_vez: item.parecido.ultima_vez })
+  respostas = [estado, trocado]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText(/ainda não anotou peso neste exercício/)).toBeInTheDocument()
+  expect(screen.getByText(/· meta do plano/)).toBeInTheDocument()
+  expect(screen.getByText(/50 kg × 12/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Vou fazer esse/ }))
+  await screen.findByRole('heading', { name: 'Leg press articulado de teste' })
+  expect(chamadas[1]).toMatchObject({ url: '/api/academia/sessoes/3/exercicios/11/trocar', metodo: 'POST' })
+  // O formulário recomeça com o peso do exercício novo, não com a meta do antigo.
+  expect((screen.getByLabelText('Peso de cada lado (kg)') as HTMLInputElement).value).toBe('50')
+  expect(screen.queryByText(/ainda não anotou peso/)).not.toBeInTheDocument()
+})
+
+it('subir sem saber o próximo peso parte do que foi feito, não da meta do plano', async () => {
+  const estado = comTreino([])
+  estado.sessao!.exercicios[0].progressao = { acao: 'subir', carga_anterior_kg: 140, carga_kg: null, reps_alvo: 10 }
+  respostas = [estado]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  await screen.findByRole('heading', { name: 'Leg press de teste' })
+  expect((screen.getByLabelText('Peso de cada lado (kg)') as HTMLInputElement).value).toBe('70')
+  expect(screen.getByText(/mais de/)).toBeInTheDocument()
+})
