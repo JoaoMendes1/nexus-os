@@ -85,6 +85,8 @@ type ExercicioDaSessao struct {
 	Alvo       *Alvo       `json:"alvo"`
 	// Reposicao diz que o exercício veio de outro treino da semana, onde ficou faltando.
 	Reposicao bool `json:"reposicao,omitempty"`
+	// Leve: hoje tem menos séries que o plano, e a carga não sobe.
+	Leve bool `json:"leve,omitempty"`
 	// Pulado é o motivo de não fazer (ou de parar no meio); nil quando não foi pulado.
 	Pulado    *string    `json:"pulado"`
 	Series    []Serie    `json:"series"`

@@ -2,7 +2,36 @@
 
 export type EstadoDoDia = 'feito' | 'atividade' | 'faltou' | 'descanso' | 'previsto' | 'vazio'
 
-export type TipoDeCardio = 'bicicleta' | 'corrida' | 'caminhada' | 'natacao' | 'eliptico' | 'remo' | 'outro'
+export type TipoDeCardio =
+  | 'futebol'
+  | 'futevolei'
+  | 'volei'
+  | 'volei_praia'
+  | 'corrida'
+  | 'corrida_praia'
+  | 'bicicleta'
+  | 'caminhada'
+  | 'natacao'
+  | 'basquete'
+  | 'tenis'
+  | 'beach_tennis'
+  | 'luta'
+  | 'eliptico'
+  | 'remo'
+  | 'outro'
+
+export type Esforco = 'leve' | 'medio' | 'forte'
+
+// Esporte marcado para um dia (data) ou para toda semana (1 = segunda, 7 = domingo).
+export type EsporteMarcado = {
+  id: number
+  data: string | null
+  dia_da_semana: number | null
+  tipo: TipoDeCardio
+  nome: string
+  minutos: number
+  esforco: Esforco | null
+}
 
 // Espelho de internal/academia/cardio.go.
 export type Cardio = {
@@ -11,6 +40,9 @@ export type Cardio = {
   tipo: TipoDeCardio
   minutos: number
   notas: string | null
+  esforco?: Esforco | null
+  // Estimativa; null sem peso registrado.
+  kcal?: number | null
   // Só na resposta do registro: XP que rendeu (a 1ª atividade do dia rende).
   creditos?: { atributo: string; xp: number; motivo: string }[]
 }
@@ -30,7 +62,7 @@ export type Descanso = {
   motivo: string | null
   automatico: boolean
   marcado: boolean
-  compensado?: boolean
+  da_semana?: boolean // folga da semana: 7 dias menos a meta
 }
 
 export type DiaDaAgenda = {
@@ -42,6 +74,7 @@ export type DiaDaAgenda = {
   previsto: string | null
   descanso: Descanso | null
   cardio: Cardio[] // atividades do dia, em qualquer estado
+  marcadas?: EsporteMarcado[] // de hoje em diante, ainda não registrados
 }
 
 export type Agenda = {

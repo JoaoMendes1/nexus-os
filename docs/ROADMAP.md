@@ -59,7 +59,7 @@ Academia:
 - [x] Sugestão de carga por progressão dupla, desligável por exercício do plano (#9)
 - [x] Próximo treino pela sequência, não pelo dia da semana (#4)
 - [x] Registrar treino já feito de uma vez, pela tela ou pelo Claude (#15)
-- [x] Agenda do mês: feito, faltou, descanso (marcado, automático após ciclo e compensado quando bate a meta semanal) e previsto pela recomendação do dia (#21, #50)
+- [x] Agenda do mês: feito, faltou, descanso (marcado, automático após ciclo e folga da semana: 7 dias menos a meta) e previsto pela recomendação do dia (#21, #50)
 - [x] Cardio (bicicleta, corrida...) com tipo e duração, na agenda como atividade e pelo MCP `registrar_cardio` (#23)
 - [x] Histórico e agenda pelo Claude: ferramentas `historico` (período) e `agenda` (mês) no MCP (#28)
 - [x] Editar treino já registrado (séries, peso, reps, exercícios, dia), pela Agenda e pelo MCP `corrigir_treino` (#31)
@@ -70,6 +70,8 @@ Academia:
 - [x] Medidas do corpo num humanoide 3D animado: 14 contornos, peso e altura, linha do tempo e formulário guiado; pelo Claude, `medidas_corpo` e `registrar_medidas` (#57)
 - [x] Treinador ativo no Início: percebe as faltas, pergunta o motivo e reage (descanso, dor com grupo em pausa), plano da semana até a meta com folgas, feriados nacionais e versão curta do treino (#55)
 - [x] Treino incompleto: lista o que faltou, repõe só o que a semana não cobre (até 1 exercício por treino) e diz o porquê (#67)
+- [x] Corpo do dia: futebol, corrida, vôlei e outros esportes (tempo e esforço), sono, disposição, dor e lesão mudam o treino do dia seguinte (normal, leve ou descanso); esporte marcado poupa os músculos na véspera; lesão volta aos poucos (#73)
+- [x] Semana adaptada: a pessoa diz quantos treinos cabem na semana e, com 4 ou menos, o app monta treinos com os exercícios do plano (corpo todo, ou superior e inferior); a previsão da agenda folga quando a meta fecha (#75)
 - [x] Aviso diário no celular (Web Push), com hora escolhida em Ajustes (#55)
 - [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
       repositório (#5)
@@ -80,7 +82,7 @@ Gamificação e IA:
 - [x] Treinos importados rendem XP (#32)
 - [x] Patente F → SS, missões da semana e liga pessoal com meta de dias (#33)
 - [x] Conquistas da academia (marcos permanentes de constância e registro) (#52)
-- [x] Servidor MCP: 31 ferramentas (incluindo `analise_semanal` e `buscar_memoria_treino`), 3 MCP Resources (`nexus://plano/ativo`, `nexus://analise/semana`, `nexus://memoria/notas`) e 2 MCP Prompts (`revisar-semana`, `analisar-plato`) (#12, #53)
+- [x] Servidor MCP: 34 ferramentas (incluindo `analise_semanal` e `buscar_memoria_treino`), 3 MCP Resources (`nexus://plano/ativo`, `nexus://analise/semana`, `nexus://memoria/notas`) e 2 MCP Prompts (`revisar-semana`, `analisar-plato`) (#12, #53)
 - [x] MCP no app do Claude (celular, claude.ai): login OAuth no NexusOS (#16)
 - [x] Assistente de comando por voz e texto (cascata gratuita Groq → OpenRouter → Gemini + fallback local), RAG híbrido sobre notas de treino (RRF), revisão semanal em cache e suíte de AI Evals (#53)
 

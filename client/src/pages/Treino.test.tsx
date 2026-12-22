@@ -78,7 +78,7 @@ it('sem treino aberto, mostra o recomendado com o porquê e começa por ele', as
   fireEvent.click((await screen.findAllByRole('button', { name: /Começar treino de pernas/ }))[0])
 
   await screen.findByRole('heading', { name: 'Leg press de teste' })
-  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 1, curto: false, sem_reposicao: false } })
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 1, curto: false, sem_reposicao: false, leve: false } })
   // Alvo com carga por lado, e a última vez.
   expect(screen.getAllByText(/60 kg de cada lado \(120 kg no total\)/).length).toBeGreaterThan(0)
   expect(screen.getAllByText('55 kg × 12').length).toBeGreaterThan(0)
@@ -324,5 +324,5 @@ it('mostra o que ficou faltando, quando volta e deixa começar sem a reposição
   fireEvent.click(screen.getByRole('button', { name: 'Hoje não' }))
   expect(screen.queryByText('Faltou no Treino B')).not.toBeInTheDocument()
   fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
-  await waitFor(() => expect(chamadas.at(-1)?.corpo).toEqual({ treino_id: 1, curto: false, sem_reposicao: true }))
+  await waitFor(() => expect(chamadas.at(-1)?.corpo).toEqual({ treino_id: 1, curto: false, sem_reposicao: true, leve: false }))
 })

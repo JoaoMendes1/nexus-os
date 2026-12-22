@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -53,14 +54,26 @@ type ComoComecar struct {
 	Curto bool
 	// SemReposicao deixa de fora o exercício que ficou faltando em outro treino da semana.
 	SemReposicao bool
+	// Leve faz menos séries de cada exercício e segura a carga, sem reposição.
+	Leve bool
 }
 
 // Comecar abre a sessão e copia para ela os exercícios do treino do plano, na ordem. Daqui
-// em diante a sessão é independente: mudar o plano não mexe nela. treinoID nil é treino livre.
+// em diante a sessão é independente: mudar o plano não mexe nela. treinoID nil é treino livre, e
+// zero é o treino montado para a semana adaptada.
 func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64, como ComoComecar) error {
 	var treino pgtype.Int8
+	var variacao pgtype.Text
 	var itens []ItemDoDia
-	if treinoID != nil {
+	if treinoID != nil && *treinoID == idAdaptado {
+		t, f, err := s.treinoAdaptadoDeAgora(ctx, uid, time.Now())
+		if err != nil {
+			return err
+		}
+		variacao = pgtype.Text{String: t.nome, Valid: true}
+		itens, _ = cortarPausados(f, t.itens)
+		itens = versaoEscolhida(itens, como)
+	} else if treinoID != nil {
 		existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: *treinoID, UserID: uid})
 		if err != nil {
 			return err
@@ -87,7 +100,7 @@ func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64,
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		sessao, err := q.CriarSessaoDeTreino(ctx, db.CriarSessaoDeTreinoParams{UserID: uid, PlanWorkoutID: treino})
+		sessao, err := q.CriarSessaoDeTreino(ctx, db.CriarSessaoDeTreinoParams{UserID: uid, PlanWorkoutID: treino, Variation: variacao})
 		if err != nil {
 			return err
 		}
@@ -96,8 +109,12 @@ func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64,
 			if item.Repor != nil {
 				repor = pgtype.Int2{Int16: int16(item.Alvo.Series), Valid: true}
 			}
+			var alvo pgtype.Int2
+			if item.SegurarCarga || variacao.Valid {
+				alvo = pgtype.Int2{Int16: int16(item.Alvo.Series), Valid: true}
+			}
 			if _, err := q.AdicionarExercicioNaSessao(ctx, db.AdicionarExercicioNaSessaoParams{
-				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID, MakeupSets: repor,
+				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID, MakeupSets: repor, TargetSets: alvo, HoldLoad: item.SegurarCarga,
 			}); err != nil {
 				return err
 			}
@@ -302,7 +319,7 @@ func (s *Servico) HistoricoDoExercicio(ctx context.Context, uid pgtype.UUID, id 
 	series := make([]serieDoHistorico, 0, len(linhas))
 	for _, l := range linhas {
 		series = append(series, serieDoHistorico{
-			sessao: l.SessaoID, data: l.StartedAt.Time, importado: l.Imported, treino: texto(l.Treino),
+			sessao: l.SessaoID, data: l.StartedAt.Time, importado: l.Imported, treino: texto(nomeDaSessao(l.Treino, l.Variation)),
 			SerieFeita: SerieFeita{CargaKg: decimal(l.LoadKg), Reps: l.Reps.Int32, RIR: inteiro(l.Rir), Aquecimento: l.Warmup},
 		})
 	}

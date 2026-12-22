@@ -79,7 +79,7 @@ func (s *Servico) TreinoConcluido(ctx context.Context, uid pgtype.UUID, sessao i
 	}
 	t = TreinoParaEditar{
 		SessaoID: ws.ID, Data: diaLocal(ws.StartedAt.Time, s.emissor.Fuso()).Format(formatoData),
-		Treino: texto(ws.Treino), Importado: ws.Imported, Notas: texto(ws.Notes),
+		Treino: texto(nomeDaSessao(ws.Treino, ws.Variation)), Importado: ws.Imported, Notas: texto(ws.Notes),
 		Exercicios: make([]ExercicioParaEditar, 0, len(itens)),
 	}
 	if ws.PlanWorkoutID.Valid {

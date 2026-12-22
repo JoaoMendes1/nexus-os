@@ -3,7 +3,7 @@
 -- (só com nota), para o Claude ver que o exercício apareceu e por que ficou sem número.
 
 -- name: SeriesDoPeriodo :many
-SELECT ws.id AS sessao_id, ws.started_at, ws.imported, ws.notes AS notas_treino, pw.name AS treino,
+SELECT ws.id AS sessao_id, ws.started_at, ws.imported, ws.notes AS notas_treino, pw.name AS treino, ws.variation,
        se.id AS item_id, e.name AS exercicio, e.per_side, se.notes AS notas_exercicio, se.skip_reason,
        sl.set_number, sl.load_kg, sl.reps, sl.rir, sl.warmup
 FROM workout_sessions ws

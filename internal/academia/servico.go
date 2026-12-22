@@ -99,6 +99,12 @@ func (s *Servico) Rotas() http.Handler {
 	r.Put("/treinador/pausas", s.pausarGrupo)
 	r.Post("/treinador/retomar", s.retomarGrupo)
 
+	r.Put("/semana", s.adaptarSemana)
+	r.Put("/checkin", s.salvarCheckin)
+	r.Post("/atividades-marcadas", s.planejarAtividade)
+	r.Delete("/atividades-marcadas/{atividade}", s.apagarAtividadePlanejada)
+	r.Post("/atividades-marcadas/{atividade}/resposta", s.confirmarAtividade)
+
 	r.Get("/agenda", s.agenda)
 	r.Put("/descansos/{dia}", s.marcarDescanso)
 	r.Delete("/descansos/{dia}", s.desmarcarDescanso)
@@ -204,6 +210,8 @@ type pedidoComecar struct {
 	Curto bool `json:"curto"`
 	// SemReposicao deixa de fora o exercício que ficou faltando em outro treino da semana.
 	SemReposicao bool `json:"sem_reposicao"`
+	// Leve começa com menos séries, sem subir a carga.
+	Leve bool `json:"leve"`
 }
 
 func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
@@ -215,7 +223,7 @@ func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	if err := s.Comecar(r.Context(), uid, p.TreinoID, ComoComecar{Curto: p.Curto, SemReposicao: p.SemReposicao}); err != nil {
+	if err := s.Comecar(r.Context(), uid, p.TreinoID, ComoComecar{Curto: p.Curto, SemReposicao: p.SemReposicao, Leve: p.Leve}); err != nil {
 		responderErro(w, err, "começar treino")
 		return
 	}
@@ -608,7 +616,15 @@ func fatosParaMissoes(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessa
 	p.Melhorados = len(recordes(atuais, daUltimaVez))
 
 	treino, err := q.TreinoDoPlanoDaSessao(ctx, db.TreinoDoPlanoDaSessaoParams{ID: sessao, UserID: uid})
-	if err != nil || !treino.Valid {
+	if err != nil {
+		return p, err
+	}
+	if !treino.Valid {
+		pedidas, err := q.SeriesPedidasNoTreinoAdaptado(ctx, db.SeriesPedidasNoTreinoAdaptadoParams{ID: sessao, UserID: uid})
+		p.Completo = len(pedidas) > 0
+		for _, pr := range pedidas {
+			p.Completo = p.Completo && feitasPorExercicio[pr.ExerciseID] >= pr.Sets
+		}
 		return p, err
 	}
 	previstas, err := q.SeriesPrevistasDoTreinoDoPlano(ctx, db.SeriesPrevistasDoTreinoDoPlanoParams{PlanWorkoutID: treino.Int64, UserID: uid})

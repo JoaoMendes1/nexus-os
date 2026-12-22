@@ -62,7 +62,7 @@ func (q *Queries) BuscarExercicio(ctx context.Context, arg BuscarExercicioParams
 }
 
 const historicoDoExercicio = `-- name: HistoricoDoExercicio :many
-SELECT ws.id AS sessao_id, ws.started_at, ws.imported, pw.name AS treino,
+SELECT ws.id AS sessao_id, ws.started_at, ws.imported, pw.name AS treino, ws.variation,
        sl.load_kg, sl.reps, sl.rir, sl.warmup
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
@@ -83,6 +83,7 @@ type HistoricoDoExercicioRow struct {
 	StartedAt pgtype.Timestamptz
 	Imported  bool
 	Treino    pgtype.Text
+	Variation pgtype.Text
 	LoadKg    pgtype.Float8
 	Reps      pgtype.Int4
 	Rir       pgtype.Int4
@@ -104,6 +105,7 @@ func (q *Queries) HistoricoDoExercicio(ctx context.Context, arg HistoricoDoExerc
 			&i.StartedAt,
 			&i.Imported,
 			&i.Treino,
+			&i.Variation,
 			&i.LoadKg,
 			&i.Reps,
 			&i.Rir,

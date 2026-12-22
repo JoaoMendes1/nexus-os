@@ -109,7 +109,7 @@ export function RegistrarTreino() {
   // Entra como treino livre, sem treino do plano, e não mexe no treino que já está no dia.
   const avulso = !sessaoEditada && parametros.get('avulso') === '1'
   const [estado, setEstado] = useState<Estado | null>(null)
-  const [treinoId, setTreinoId] = useState<number | null>(() => (avulso ? null : Number(parametros.get('treino')) || null))
+  const [treinoId, setTreinoId] = useState<number | null>(() => (avulso || !parametros.get('treino') ? null : Number(parametros.get('treino'))))
   const [itens, setItens] = useState<Item[]>([])
   // ?data=AAAA-MM-DD vem da Agenda ("registrar treino desse dia"); data futura é ignorada.
   const [data, setData] = useState(() => {
@@ -255,7 +255,8 @@ export function RegistrarTreino() {
   if (salvo) return <TreinoSalvo salvo={salvo} />
   if (editado) return <TreinoAtualizado editado={editado} />
 
-  const treinos = estado?.treinos ?? []
+  // Na semana adaptada, o treino montado (id 0) vem antes dos do plano.
+  const treinos = [...(estado?.proximo?.id === 0 && !sessaoEditada ? [estado.proximo] : []), ...(estado?.treinos ?? [])]
   const carregando = sessaoEditada ? gravado === null && !erro : treinoId !== null && carregadoDe !== treinoId
   return (
     <>

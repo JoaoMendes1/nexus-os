@@ -60,6 +60,8 @@ export type ExercicioDaSessao = {
   alvo: Alvo | null
   // Veio de outro treino da semana, onde ficou faltando.
   reposicao?: boolean
+  // Hoje tem menos séries que o plano, e a carga não sobe.
+  leve?: boolean
   // Motivo de ter pulado (ou parado no meio); null quando não pulou.
   pulado?: string | null
   series: Serie[]
@@ -89,6 +91,10 @@ export type ItemDoDia = {
   parecido?: Parecido | null
   // Entra na versão curta do treino.
   na_curta?: boolean
+  // Quantas séries fazer na versão leve.
+  series_leves?: number
+  // Volta aos poucos depois de uma lesão: já vem com menos séries.
+  segurar_carga?: boolean
   // Não é deste treino: ficou faltando em outro da semana e volta hoje.
   repor?: { treino: string; data: string }
 }
@@ -111,7 +117,7 @@ export type ExercicioFaltando = {
 export type Reposicao = { frase: string; exercicios: ExercicioFaltando[] }
 
 // Escolhas de quem começa um treino do plano.
-export type ComoComecar = { curto?: boolean; semReposicao?: boolean }
+export type ComoComecar = { curto?: boolean; semReposicao?: boolean; leve?: boolean }
 
 // O treino do dia: qual, por quê (frase pronta) e o que fazer em cada exercício.
 export type Recomendacao = {
@@ -123,6 +129,8 @@ export type Recomendacao = {
   cortados?: string[]
   // Duração da versão curta; null quando ela quase não economiza tempo.
   minutos_curta?: number | null
+  // Treino normal, leve ou descanso, com o porquê.
+  prontidao?: { nivel: 'normal' | 'leve' | 'descansar'; titulo: string; porque: string }
 }
 
 export type Estado = {

@@ -89,7 +89,7 @@ type entradaDaReposicao struct {
 	volume   map[string]VolumeDoGrupo
 	treinado map[string]map[string]bool // grupo -> dias (AAAA-MM-DD) em que teve série
 	porVir   []treinoPorVir             // em ordem de data
-	pausado  func(grupo string) bool
+	pausado  func(exercicio, grupo string) bool
 }
 
 // Só palavras inteiras: "dor" não pode casar com "computador".
@@ -128,7 +128,7 @@ func planejarReposicao(e entradaDaReposicao) *Reposicao {
 	porGrupo := map[string][]int{}
 	var grupos []string
 	for i, f := range faltas {
-		if motivoDeDor.MatchString(normalizar(f.motivo)) || e.pausado(f.Grupo) {
+		if motivoDeDor.MatchString(normalizar(f.motivo)) || e.pausado(f.Nome, f.Grupo) {
 			faltas[i].Destino = destinoDor
 			faltas[i].Porque = "Ficou de fora por causa da dor. Volta com o plano, quando não doer."
 			continue
@@ -287,7 +287,10 @@ func (s *Servico) Repor(ctx context.Context, uid pgtype.UUID, agora time.Time) (
 	if err != nil {
 		return nil, err
 	}
-	e.pausado = func(g string) bool { return emPausa(f, g) }
+	if len(f.adaptados) > 0 {
+		return nil, nil // a semana adaptada já redistribui o que falta
+	}
+	e.pausado = func(ex, g string) bool { return foraPorDor(f, ex, g) }
 	exercicios := map[int64]map[int64]bool{}
 	for _, p := range planos {
 		for _, tr := range p.Treinos {

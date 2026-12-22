@@ -36,7 +36,7 @@ func semanaIncompleta() entradaDaReposicao {
 			dia("2026-03-17", "Push B", 4, push), dia("2026-03-18", "Legs A", 3, legs),
 			dia("2026-03-19", "Pull B", 5, pull, 6), dia("2026-03-20", "Legs B", 6, legs),
 		},
-		pausado: func(string) bool { return false },
+		pausado: func(_, _ string) bool { return false },
 	}
 }
 
@@ -92,7 +92,7 @@ func TestReporRespeitaDescansoDorEFimDaSemana(t *testing.T) {
 	e = semanaIncompleta()
 	e.faltas[2].motivo = "Dor no punho"
 	e.faltas[3].motivo = "Computador tocou"
-	e.pausado = func(g string) bool { return g == "Bíceps" }
+	e.pausado = func(_, g string) bool { return g == "Bíceps" }
 	if got := destinos(planejarReposicao(e)); got != "coberto, dor, dor, repor Pull B 3, coberto" {
 		t.Fatalf("dor: %s", got)
 	}

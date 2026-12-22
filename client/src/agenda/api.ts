@@ -1,5 +1,5 @@
 import { api } from '../api/cliente'
-import type { Agenda, Cardio, TipoDeCardio } from './tipos'
+import type { Agenda, Cardio, Esforco, TipoDeCardio } from './tipos'
 
 const base = '/api/academia'
 
@@ -10,17 +10,26 @@ export const agenda = {
     api<void>(`${base}/descansos/${dia}`, { metodo: 'PUT', corpo: { motivo: motivo.trim() || null } }),
   desmarcarDescanso: (dia: string) => api<void>(`${base}/descansos/${dia}`, { metodo: 'DELETE' }),
   // Em "outro", a descrição (o que a pessoa escreveu) vai nas notas e vira o nome da atividade.
-  registrarCardio: (dia: string, tipo: TipoDeCardio, minutos: number, descricao?: string) =>
-    api<Cardio>(`${base}/cardio`, { metodo: 'POST', corpo: { data: dia, tipo, minutos, notas: descricao?.trim() || null } }),
+  registrarCardio: (dia: string, tipo: TipoDeCardio, minutos: number, esforco: Esforco | null, descricao?: string) =>
+    api<Cardio>(`${base}/cardio`, { metodo: 'POST', corpo: { data: dia, tipo, minutos, esforco, notas: descricao?.trim() || null } }),
   apagarCardio: (id: number) => api<void>(`${base}/cardio/${id}`, { metodo: 'DELETE' }),
 }
 
 // Os tipos na ordem do formulário, com o nome da tela.
 export const TIPOS_DE_CARDIO: { tipo: TipoDeCardio; nome: string }[] = [
-  { tipo: 'bicicleta', nome: 'Bicicleta' },
+  { tipo: 'futebol', nome: 'Futebol' },
+  { tipo: 'futevolei', nome: 'Futevôlei' },
+  { tipo: 'volei', nome: 'Vôlei' },
+  { tipo: 'volei_praia', nome: 'Vôlei de praia' },
   { tipo: 'corrida', nome: 'Corrida' },
+  { tipo: 'corrida_praia', nome: 'Corrida na praia' },
+  { tipo: 'bicicleta', nome: 'Bicicleta' },
   { tipo: 'caminhada', nome: 'Caminhada' },
   { tipo: 'natacao', nome: 'Natação' },
+  { tipo: 'basquete', nome: 'Basquete' },
+  { tipo: 'tenis', nome: 'Tênis' },
+  { tipo: 'beach_tennis', nome: 'Beach tennis' },
+  { tipo: 'luta', nome: 'Luta' },
   { tipo: 'eliptico', nome: 'Elíptico' },
   { tipo: 'remo', nome: 'Remo' },
   { tipo: 'outro', nome: 'Outra (escrever)' },
@@ -33,9 +42,12 @@ export function nomeDoCardio(c: Pick<Cardio, 'tipo' | 'notas'>): string {
   return TIPOS_DE_CARDIO.find((t) => t.tipo === c.tipo)?.nome ?? c.tipo
 }
 
-// O que vai embaixo do nome: duração e, fora de "outro" (onde as notas já são o nome), as notas.
+const NOME_DO_ESFORCO: Record<Esforco, string> = { leve: 'leve', medio: 'médio', forte: 'forte' }
+
+// O que vai embaixo do nome: duração, esforço, calorias estimadas e, fora de "outro" (onde as
+// notas já são o nome), as notas.
 export function detalheDoCardio(c: Cardio): string {
-  return [duracao(c.minutos), c.tipo === 'outro' ? null : c.notas].filter(Boolean).join(' · ')
+  return [duracao(c.minutos), c.esforco ? NOME_DO_ESFORCO[c.esforco] : null, c.kcal ? `cerca de ${c.kcal} kcal` : null, c.tipo === 'outro' ? null : c.notas].filter(Boolean).join(' · ')
 }
 
 // 60 -> "1 h", 90 -> "1 h 30 min", 45 -> "45 min".

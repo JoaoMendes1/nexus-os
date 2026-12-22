@@ -1,13 +1,13 @@
 import { BellRing, CalendarDays, CalendarHeart, Check, Coffee, HeartPulse, MessageCircle, Minus, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { academia } from '../academia/api'
 import { lerDia } from '../academia/formato'
 import { mensagemDeErro } from '../auth/passkey'
 import { avisosLigadosAqui, suporteAvisos } from '../avisos/push'
 import { Cartao } from '../components/ui/Cartao'
-import { botaoSecundario } from '../components/ui/classes'
 import { treinador as api } from './api'
+import { chip, ComoEstou, EscolherDor } from './ComoEstou'
+import { TreinosDaSemana } from './TreinosDaSemana'
 import type { DiaDaSemana, MotivoDaFalta, Treinador } from './tipos'
 
 const MOTIVOS: { valor: MotivoDaFalta; rotulo: string }[] = [
@@ -18,10 +18,6 @@ const MOTIVOS: { valor: MotivoDaFalta; rotulo: string }[] = [
   { valor: 'compromisso', rotulo: 'Viagem ou compromisso' },
   { valor: 'sem_vontade', rotulo: 'Faltou vontade' },
 ]
-
-const DIAS_DE_PAUSA = [3, 7, 14]
-const chip =
-  'rounded-full border border-border bg-surface-2 px-4 py-2.5 text-sm font-semibold hover:border-xp disabled:opacity-60'
 
 // O treinador: o que ele tem a dizer agora, a pergunta sobre as faltas e a semana até a meta.
 // `aoMudar` avisa a tela que o treino do dia pode ter mudado (folga, dor).
@@ -38,20 +34,23 @@ export function CartaoTreinador({
   const [erro, setErro] = useState('')
   const [comDor, setComDor] = useState(false)
 
-  async function executar(acao: () => Promise<Treinador>) {
+  async function executar(acao: () => Promise<Treinador>): Promise<boolean> {
     setOcupado(true)
     setErro('')
     try {
       aoAtualizar(await acao())
       setComDor(false)
       aoMudar()
+      return true
     } catch (e) {
       setErro(mensagemDeErro(e))
+      return false
     } finally {
       setOcupado(false)
     }
   }
 
+  const hojeNaSemana = dados.semana.dias.find((d) => d.hoje)
   const alternarFolga = (d: DiaDaSemana) =>
     executar(async () => {
       await (d.marcado ? api.desfazerFolga(d.data) : api.folgar(d.data))
@@ -70,13 +69,37 @@ export function CartaoTreinador({
         </div>
       </div>
 
+      {/* O título às vezes fala de outra coisa (falta, meta batida): o recado do corpo não some. */}
+      {dados.hoje.porque && !dados.texto.includes(dados.hoje.porque) && !dados.amanha && (
+        <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
+          <span className="font-semibold">{dados.hoje.titulo}.</span> {dados.hoje.porque}
+        </p>
+      )}
+      {dados.cuidado && (
+        <p className="mt-3 rounded-xl border border-forca px-3 py-2.5 text-sm">{dados.cuidado}</p>
+      )}
+
+      {dados.confirmar.map((c) => (
+        <div key={c.id} role="group" aria-label={`${c.nome} de ontem`} className="mt-4 rounded-xl border border-border p-3">
+          <p className="font-semibold">Teve {c.nome.toLowerCase()} ontem?</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {(['leve', 'medio', 'forte'] as const).map((e) => (
+              <button key={e} type="button" className={chip} disabled={ocupado} onClick={() => void executar(() => api.confirmarEsporte(c.id, c.dia, true, e))}>
+                Sim, {e === 'medio' ? 'médio' : e}
+              </button>
+            ))}
+            <button type="button" className={chip} disabled={ocupado} onClick={() => void executar(() => api.confirmarEsporte(c.id, c.dia, false))}>
+              Não teve
+            </button>
+          </div>
+        </div>
+      ))}
+
       {dados.perguntar.length > 0 &&
         (comDor ? (
-          <EscolherDor
-            ocupado={ocupado}
-            aoVoltar={() => setComDor(false)}
-            aoEscolher={(grupo, dias) => void executar(() => api.responder({ motivo: 'dor', grupo, dias }))}
-          />
+          <div className="mt-4">
+            <EscolherDor ocupado={ocupado} aoVoltar={() => setComDor(false)} aoEscolher={(d) => void executar(() => api.responder({ motivo: 'dor', ...d }))} />
+          </div>
         ) : (
           <div role="group" aria-label="Por que você não treinou?" className="mt-4 flex flex-wrap gap-2">
             {MOTIVOS.map((m) => (
@@ -94,16 +117,29 @@ export function CartaoTreinador({
         ))}
 
       {dados.pausas.map((p) => (
-        <p key={p.grupo} className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
-          <HeartPulse aria-hidden="true" className="size-4 shrink-0 text-forca" />
-          <span className="flex-1">
-            <span className="font-semibold">{p.grupo}</span> em pausa até {lerDia(p.ate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
-          </span>
-          <button type="button" className="py-1 font-semibold text-xp" disabled={ocupado} onClick={() => void executar(() => api.retomar(p.grupo))}>
-            Já passou
-          </button>
-        </p>
+        <div key={p.grupo} className="mt-4 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <HeartPulse aria-hidden="true" className="size-4 shrink-0 text-forca" />
+            <span className="flex-1">
+              <span className="font-semibold">{p.grupo}</span> {p.voltando ? 'voltando aos poucos' : 'em pausa'}
+              {!p.alerta && ` até ${lerDia(p.ate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`}
+            </span>
+            <button type="button" className="py-1 font-semibold text-xp" disabled={ocupado} onClick={() => void executar(() => api.retomar(p.grupo))}>
+              {p.alerta ? 'Já tive avaliação' : p.voltando ? 'Voltei ao normal' : 'Já passou'}
+            </button>
+          </p>
+          {p.conselho && <p className="mt-1 text-text-muted">{p.conselho}</p>}
+        </div>
       ))}
+
+      {hojeNaSemana && dados.hoje.nivel === 'descansar' && (hojeNaSemana.estado === 'treino' || hojeNaSemana.estado === 'livre') && (
+        <button type="button" className={`${chip} mt-3 inline-flex items-center gap-2`} disabled={ocupado} onClick={() => void alternarFolga(hojeNaSemana)}>
+          <Coffee aria-hidden="true" className="size-4" />
+          Folgar hoje
+        </button>
+      )}
+
+      <ComoEstou dados={dados} ocupado={ocupado} executar={executar} />
 
       <div className="mt-5 border-t border-border pt-4">
         <p className="font-semibold">{dados.semana.frase}</p>
@@ -115,7 +151,8 @@ export function CartaoTreinador({
             </li>
           ))}
         </ol>
-        <p className="mt-3 text-sm text-text-muted">Não vai poder num desses dias? Toque nele para folgar.</p>
+        <TreinosDaSemana semana={dados.semana} ocupado={ocupado} aoEscolher={(dias) => executar(() => api.adaptarSemana(dias))} />
+        <p className="mt-2 text-sm text-text-muted">Não vai poder num desses dias? Toque nele para folgar.</p>
       </div>
 
       {erro && (
@@ -192,54 +229,6 @@ function Dia({ dia, ocupado, aoTocar }: { dia: DiaDaSemana; ocupado: boolean; ao
 function inicioDeHoje(): Date {
   const d = new Date()
   return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
-
-// Dor pede dois toques: onde e por quanto tempo. Os grupos são os do catálogo do usuário.
-function EscolherDor({
-  ocupado,
-  aoVoltar,
-  aoEscolher,
-}: {
-  ocupado: boolean
-  aoVoltar: () => void
-  aoEscolher: (grupo: string, dias: number) => void
-}) {
-  const [grupos, setGrupos] = useState<string[] | null>(null)
-  const [grupo, setGrupo] = useState('')
-  const [erro, setErro] = useState('')
-  useEffect(() => {
-    academia
-      .exercicios()
-      .then((lista) => setGrupos([...new Set(lista.flatMap((e) => (e.grupo ? [e.grupo] : [])))].sort((a, b) => a.localeCompare(b))))
-      .catch((e: unknown) => setErro(mensagemDeErro(e)))
-  }, [])
-
-  return (
-    <div className="mt-4 flex flex-col gap-3">
-      <p className="font-semibold">{grupo ? `Quantos dias sem treinar ${grupo.toLowerCase()}?` : 'Onde dói?'}</p>
-      {erro && (
-        <p role="alert" className="text-sm">
-          {erro}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {grupo
-          ? DIAS_DE_PAUSA.map((n) => (
-              <button key={n} type="button" className={chip} disabled={ocupado} onClick={() => aoEscolher(grupo, n)}>
-                {n} dias
-              </button>
-            ))
-          : grupos?.map((g) => (
-              <button key={g} type="button" className={chip} onClick={() => setGrupo(g)}>
-                {g}
-              </button>
-            ))}
-      </div>
-      <button type="button" className={`${botaoSecundario} self-start py-2 text-sm`} onClick={() => (grupo ? setGrupo('') : aoVoltar())}>
-        Voltar
-      </button>
-    </div>
-  )
 }
 
 // Só convida quem pode ligar os avisos e ainda não ligou neste aparelho.

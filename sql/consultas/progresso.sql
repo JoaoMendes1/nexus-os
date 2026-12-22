@@ -53,7 +53,7 @@ WHERE id = $1 AND user_id = $2;
 
 -- name: HistoricoDoExercicio :many
 -- Todas as séries do exercício, do treino mais antigo para o mais novo.
-SELECT ws.id AS sessao_id, ws.started_at, ws.imported, pw.name AS treino,
+SELECT ws.id AS sessao_id, ws.started_at, ws.imported, pw.name AS treino, ws.variation,
        sl.load_kg, sl.reps, sl.rir, sl.warmup
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
