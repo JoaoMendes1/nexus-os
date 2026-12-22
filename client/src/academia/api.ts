@@ -29,8 +29,9 @@ export const academia = {
   apagarFoto: (id: number) => api<void>(`${base}/exercicios/${id}/foto`, { metodo: 'DELETE' }),
   urlFoto: (id: number, versao?: number) => `${base}/exercicios/${id}/foto${versao ? `?v=${versao}` : ''}`,
 
-  comecar: (treinoId: number | null) =>
-    api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId } }),
+  // curto: só os exercícios da versão curta do treino.
+  comecar: (treinoId: number | null, curto = false) =>
+    api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId, curto } }),
   adicionar: (sessao: number, exercicioId: number) =>
     api<Estado>(`${base}/sessoes/${sessao}/exercicios`, { metodo: 'POST', corpo: { exercicio_id: exercicioId } }),
   trocar: (sessao: number, item: number, exercicioId: number) =>
