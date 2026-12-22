@@ -301,6 +301,8 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
     dia.estado === 'faltou' || dia.estado === 'previsto' || dia.estado === 'descanso' || (dia.hoje && dia.estado !== 'feito' && dia.estado !== 'atividade')
   // Atividade e treino se registram de hoje para trás (comparar AAAA-MM-DD como texto basta).
   const passouOuHoje = dia.data <= hoje
+  // A folga da semana é suposta pelo app: se houve treino, tem de dar para registrar.
+  const semTreinoRegistrado = dia.estado === 'faltou' || dia.estado === 'atividade' || dia.descanso?.da_semana === true
   return (
     <Cartao id="detalhe-do-dia" titulo={dia.hoje ? 'Hoje' : 'Dia escolhido'} className="scroll-mt-4">
       <p className="font-display text-xl font-bold tracking-wide">{dataPorExtenso(dia.data)}</p>
@@ -308,8 +310,8 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
         <p className={`mt-1 flex items-center gap-1.5 text-sm font-semibold ${estilo.texto}`}>
           {estilo.Icone && <estilo.Icone aria-hidden="true" className="size-4" />}
           {estilo.nome}
-          {dia.descanso?.compensado
-            ? ' compensado pela meta da semana'
+          {dia.descanso?.da_semana
+            ? ': folga da semana'
             : dia.descanso?.automatico
               ? ' depois de um ciclo seguido'
               : ''}
@@ -389,7 +391,11 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
         </div>
       )}
 
-      {(dia.estado === 'faltou' || dia.estado === 'atividade') && (
+      {dia.descanso?.da_semana && (
+        <p className="mt-1 text-sm text-text-muted">Sete dias menos a sua meta de treinos são folga. Falta é só o que passa disso.</p>
+      )}
+
+      {semTreinoRegistrado && (
         <Link to={`/treino/registrar?data=${dia.data}`} className={`${botaoSecundario} mt-4`}>
           <NotebookPen aria-hidden="true" className="size-4" />
           Treinei nesse dia: registrar
@@ -398,7 +404,7 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
       {passouOuHoje && (
         // Exercício de força fora do treino (abdominal, flexão): séries e repetições, sem mexer
         // no treino do dia. O que é medido em tempo vai no formulário de atividade, abaixo.
-        <Link to={`/treino/registrar?data=${dia.data}&avulso=1`} className={`${botaoSecundario} ${dia.estado === 'faltou' || dia.estado === 'atividade' ? 'mt-2' : 'mt-4'}`}>
+        <Link to={`/treino/registrar?data=${dia.data}&avulso=1`} className={`${botaoSecundario} ${semTreinoRegistrado ? 'mt-2' : 'mt-4'}`}>
           <Plus aria-hidden="true" className="size-4" />
           Exercícios avulsos (ex.: abdominal)
         </Link>
@@ -411,7 +417,7 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
       )}
 
       {passouOuHoje && <FormCardio dia={dia} aoMudar={aoMudar} />}
-      {podeDescansar && !dia.descanso?.automatico && <ControleDescanso dia={dia} aoMudar={aoMudar} />}
+      {podeDescansar && (!dia.descanso?.automatico || dia.descanso.da_semana) && <ControleDescanso dia={dia} aoMudar={aoMudar} />}
     </Cartao>
   )
 }

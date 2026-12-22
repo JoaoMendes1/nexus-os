@@ -235,6 +235,10 @@ nunca altera o histórico.
   (`montarAgenda`), testada sem banco.
 - Faltou só conta a partir do primeiro treino registrado. Treino feito vence um descanso
   marcado no mesmo dia.
+- Folgas da semana: sete dias menos a meta daquela semana. De segunda a domingo, cada dia
+  passado sem musculação (vazio, descanso ou só cardio) gasta uma. Dia vazio com folga
+  sobrando é `descanso` (`da_semana`); só o excedente é `faltou`. O treinador lê a mesma
+  agenda, então só pergunta o motivo do que passou das folgas.
 - Descanso marcado fica em `rest_days` (dia local + motivo). Descanso automático: depois de
   tantos dias seguidos de treino (feitos ou previstos) quantos treinos o plano ativo tem.
 - Previsto: a partir de hoje, a recomendação do dia (`recomendacao.go`) roda dia a dia sobre

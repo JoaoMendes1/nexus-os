@@ -173,7 +173,7 @@ func (s *Servidor) registrarFerramentas() {
 
 	ferramenta(s, "agenda", EscopoLer,
 		"A agenda de um mês, dia a dia, igual à tela Agenda do app: feito (treino de musculação), atividade (só cardio, "+
-			"descanso ativo), descanso, faltou, previsto (o treino que a recomendação daria naquele dia) e vazio. "+
+			"descanso ativo), descanso (da_semana: folga que cabe nos sete dias menos a meta), faltou (passou das folgas da semana), previsto (o treino que a recomendação daria naquele dia) e vazio. "+
 			"Cada dia traz os treinos (nome e exercícios) e o cardio. Sem mês, é o mês atual. Para o detalhe série "+
 			"por série, use historico.",
 		func(ctx context.Context, c chamador, in entradaAgenda) (string, error) {

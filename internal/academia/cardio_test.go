@@ -66,7 +66,8 @@ func TestCardioNaAgendaEDescansoAtivo(t *testing.T) {
 	if d := diaNaAgenda(t, a, "2026-12-11"); len(d.Cardio) != 0 || d.Cardio == nil {
 		t.Fatalf("dia sem cardio deve ter lista vazia: %+v", d)
 	}
-	if a.Resumo.Atividades != 1 || a.Resumo.Faltas != 4 {
+	// Meta de 6: os dias 6 e 7 são as folgas das suas semanas; 11 e 12 passam delas.
+	if a.Resumo.Atividades != 1 || a.Resumo.Faltas != 2 {
 		t.Fatalf("resumo: %+v", a.Resumo)
 	}
 

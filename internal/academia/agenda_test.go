@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
 
 // Dados inventados: o PPL de exemplo de recomendacao_test.go, num dezembro qualquer.
@@ -31,7 +33,7 @@ func fatosDoHistorico(hoje time.Time, historico map[string]string) fatos {
 func entradaDeDezembro(hoje time.Time, historico map[string]string, marcados map[string]*string) entradaDaAgenda {
 	inicio, fim := gridDoMes(2026, time.December, time.UTC)
 	e := entradaDaAgenda{inicio: inicio, fim: fim, mes: time.December, hoje: hoje,
-		feitos: map[string][]TreinoDaAgenda{}, marcados: marcados, fatos: fatosDoHistorico(hoje, historico)}
+		feitos: map[string][]TreinoDaAgenda{}, marcados: marcados, fatos: fatosDoHistorico(hoje, historico), metaPadrao: 6}
 	for d, nome := range historico {
 		e.feitos[d] = treinoFeito(nome)
 		if e.primeiro.IsZero() || diaDe(d).Before(e.primeiro) {
@@ -80,9 +82,9 @@ func TestAgendaMarcaFeitoFaltouDescansoEPrevisto(t *testing.T) {
 	casos := map[string]string{
 		"2026-11-30": estadoVazio,    // antes do primeiro treino
 		"2026-12-05": estadoFeito,    // primeiro treino
-		"2026-12-06": estadoFaltou,   // depois dele, sem treino
+		"2026-12-06": estadoDescanso, // a folga daquela semana
 		"2026-12-07": estadoDescanso, // marcado, sem motivo
-		"2026-12-11": estadoFaltou,
+		"2026-12-11": estadoFaltou,   // a folga da semana foi o dia 7
 		"2026-12-16": estadoPrevisto, // hoje sem treino
 		"2026-12-25": estadoDescanso, // marcado no futuro
 	}
@@ -101,7 +103,7 @@ func TestAgendaMarcaFeitoFaltouDescansoEPrevisto(t *testing.T) {
 	if d := diaNaAgenda(t, a, "2027-01-01"); d.DoMes {
 		t.Fatal("1º de janeiro contado como dezembro")
 	}
-	if a.Resumo.Feitos != 6 || a.Resumo.Faltas != 4 || a.Resumo.Descansos < 2 || a.Resumo.Previstos == 0 {
+	if a.Resumo.Feitos != 6 || a.Resumo.Faltas != 3 || a.Resumo.Descansos < 2 || a.Resumo.Previstos == 0 {
 		t.Fatalf("resumo: %+v", a.Resumo)
 	}
 }
@@ -253,57 +255,81 @@ func TestAgendaPelaAPI(t *testing.T) {
 	}
 }
 
-func TestAgendaCompensaFaltaQuandoBateMetaDaSemana(t *testing.T) {
-	// Meta de 6 dias: faltou na quarta (16/12), mas treinou seg, ter, qui, sex, sáb e
-	// compensou no domingo (20/12). A quarta vira descanso automático compensado, sem falta.
-	hoje := diaDe("2026-12-21")
-	historico := map[string]string{
-		"2026-12-14": "Push A",
-		"2026-12-15": "Pull A",
-		"2026-12-17": "Legs A",
-		"2026-12-18": "Push B",
-		"2026-12-19": "Pull B",
-		"2026-12-20": "Legs B",
+// Folgas da semana = 7 − meta: os primeiros dias vazios são descanso, só o excedente é falta.
+func TestFolgasDaSemanaPelaMeta(t *testing.T) {
+	semana := []string{"2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"}
+	const x, d, v, a = estadoFeito, estadoDescanso, estadoFaltou, estadoAtividade
+	casos := map[string]struct {
+		meta    int
+		hoje    string
+		treinos []int // índice do dia na semana
+		marcado []int
+		cardio  []int
+		espera  []string
+	}{
+		"meta 5 com quatro treinos: duas folgas e uma falta": {5, "2026-12-22", []int{0, 1, 2, 4}, nil, nil, []string{x, x, x, d, x, d, v}},
+		"meta 3: quatro folgas":                              {3, "2026-12-22", []int{0, 2, 4}, nil, nil, []string{x, d, x, d, x, d, d}},
+		"meta cumprida nunca tem falta":                      {6, "2026-12-22", []int{0, 1, 3, 4, 5, 6}, nil, nil, []string{x, x, d, x, x, x, x}},
+		"meta 7 não tem folga":                               {7, "2026-12-22", []int{0, 1, 2, 4, 5}, nil, nil, []string{x, x, x, v, x, x, v}},
+		"descanso marcado gasta folga":                       {5, "2026-12-22", []int{1, 2, 3}, []int{0}, nil, []string{d, x, x, x, d, v, v}},
+		"só cardio gasta folga, mas não é falta":             {5, "2026-12-22", []int{1, 2, 3}, nil, []int{0, 6}, []string{a, x, x, x, d, v, a}},
+		"semana em andamento: dia que cabe na folga":         {5, "2026-12-17", []int{0}, nil, nil, []string{x, d, d, estadoPrevisto}},
 	}
-	e := entradaDeDezembro(hoje, historico, map[string]*string{})
-	e.metaPadrao = 6
+	for nome, c := range casos {
+		t.Run(nome, func(t *testing.T) {
+			// O treino do dia 1º deixa a semana toda depois do primeiro treino registrado.
+			historico := map[string]string{"2026-12-01": "Push A"}
+			for _, i := range c.treinos {
+				historico[semana[i]] = "Legs A"
+			}
+			marcados := map[string]*string{}
+			for _, i := range c.marcado {
+				marcados[semana[i]] = nil
+			}
+			e := entradaDeDezembro(diaDe(c.hoje), historico, marcados)
+			e.cardio = map[string][]Cardio{}
+			for _, i := range c.cardio {
+				e.cardio[semana[i]] = []Cardio{{Tipo: "corrida", Minutos: 30}}
+			}
+			e.metaPadrao = c.meta
+			ag := montarAgenda(e)
+			for i, estado := range c.espera {
+				dia := diaNaAgenda(t, ag, semana[i])
+				if dia.Estado != estado {
+					t.Errorf("%s: %s, esperado %s", semana[i], dia.Estado, estado)
+				}
+				if dia.Estado == estadoDescanso && dia.Descanso.DaSemana == dia.Descanso.Marcado {
+					t.Errorf("%s: descanso é marcado ou folga da semana, nunca os dois: %+v", semana[i], dia.Descanso)
+				}
+			}
+		})
+	}
+}
+
+// Cada semana usa a meta que valia nela, e a conta atravessa a virada do ano.
+func TestFolgasUsamAMetaDeCadaSemana(t *testing.T) {
+	historico := map[string]string{"2026-12-14": "Push A", "2026-12-28": "Push A", "2026-12-29": "Pull A", "2026-12-31": "Legs A"}
+	e := entradaDeDezembro(diaDe("2027-01-04"), historico, map[string]*string{})
+	e.metaPadrao = 1
+	e.metas = []xp.Meta{{Desde: diaDe("2026-12-28"), Dias: 5}}
 	a := montarAgenda(e)
+	for data, estado := range map[string]string{
+		"2026-12-15": estadoDescanso, "2026-12-20": estadoDescanso, // meta 1: seis folgas
+		"2026-12-30": estadoDescanso, "2027-01-01": estadoDescanso, "2027-01-02": estadoFaltou, // meta 5
+	} {
+		if d := diaNaAgenda(t, a, data); d.Estado != estado {
+			t.Errorf("%s: %s, esperado %s", data, d.Estado, estado)
+		}
+	}
+}
 
-	quarta := diaNaAgenda(t, a, "2026-12-16")
-	if quarta.Estado != estadoDescanso || quarta.Descanso == nil || !quarta.Descanso.Automatico || !quarta.Descanso.Compensado {
-		t.Fatalf("quarta deveria ser descanso compensado: %+v (%+v)", quarta, quarta.Descanso)
-	}
-	if a.Resumo.Faltas != 0 {
-		t.Fatalf("semana com meta 6/6 cumprida não pode ter falta: %+v", a.Resumo)
-	}
-
-	// Se faltou quarta e sexta (só 5 treinos com meta 6), ainda não compensou: continuam faltas.
-	delete(historico, "2026-12-18")
-	eNaoCompensou := entradaDeDezembro(hoje, historico, map[string]*string{})
-	eNaoCompensou.metaPadrao = 6
-	a2 := montarAgenda(eNaoCompensou)
-	if d := diaNaAgenda(t, a2, "2026-12-16"); d.Estado != estadoFaltou {
-		t.Fatalf("quarta sem bater meta deveria ser faltou: %+v", d)
-	}
-	if d := diaNaAgenda(t, a2, "2026-12-18"); d.Estado != estadoFaltou {
-		t.Fatalf("sexta sem bater meta deveria ser faltou: %+v", d)
-	}
-
-	// Virada de mês: quarta 30/12 compensada no domingo 03/01 (meta 6).
-	hojeJan := diaDe("2027-01-04")
-	virada := map[string]string{
-		"2026-12-28": "Push A",
-		"2026-12-29": "Pull A",
-		"2026-12-31": "Legs A",
-		"2027-01-01": "Push B",
-		"2027-01-02": "Pull B",
-		"2027-01-03": "Legs B",
-	}
-	ev := entradaDeDezembro(hojeJan, virada, map[string]*string{})
-	ev.metaPadrao = 6
-	av := montarAgenda(ev)
-	if d := diaNaAgenda(t, av, "2026-12-30"); d.Estado != estadoDescanso || d.Descanso == nil || !d.Descanso.Compensado {
-		t.Fatalf("30/12 na virada deveria ser descanso compensado: %+v", d)
+// O avulso registrado antes não pode dar nome ao dia do treino do plano.
+func TestTreinoDoPlanoVemAntesDoAvulso(t *testing.T) {
+	e := entradaDeDezembro(diaDe("2026-12-17"), map[string]string{"2026-12-16": "Pull B"}, map[string]*string{})
+	e.feitos["2026-12-16"] = append([]TreinoDaAgenda{{ID: 9}}, e.feitos["2026-12-16"]...)
+	ts := diaNaAgenda(t, montarAgenda(e), "2026-12-16").Treinos
+	if len(ts) != 2 || ts[0].Treino == nil || *ts[0].Treino != "Pull B" || ts[1].ID != 9 {
+		t.Fatalf("ordem: %+v", ts)
 	}
 }
 

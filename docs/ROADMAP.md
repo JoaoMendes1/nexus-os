@@ -59,7 +59,7 @@ Academia:
 - [x] Sugestão de carga por progressão dupla, desligável por exercício do plano (#9)
 - [x] Próximo treino pela sequência, não pelo dia da semana (#4)
 - [x] Registrar treino já feito de uma vez, pela tela ou pelo Claude (#15)
-- [x] Agenda do mês: feito, faltou, descanso (marcado, automático após ciclo e compensado quando bate a meta semanal) e previsto pela recomendação do dia (#21, #50)
+- [x] Agenda do mês: feito, faltou, descanso (marcado, automático após ciclo e folga da semana: 7 dias menos a meta) e previsto pela recomendação do dia (#21, #50)
 - [x] Cardio (bicicleta, corrida...) com tipo e duração, na agenda como atividade e pelo MCP `registrar_cardio` (#23)
 - [x] Histórico e agenda pelo Claude: ferramentas `historico` (período) e `agenda` (mês) no MCP (#28)
 - [x] Editar treino já registrado (séries, peso, reps, exercícios, dia), pela Agenda e pelo MCP `corrigir_treino` (#31)

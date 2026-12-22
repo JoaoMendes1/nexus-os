@@ -62,7 +62,7 @@ export type Descanso = {
   motivo: string | null
   automatico: boolean
   marcado: boolean
-  compensado?: boolean
+  da_semana?: boolean // folga da semana: 7 dias menos a meta
 }
 
 export type DiaDaAgenda = {
