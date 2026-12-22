@@ -8,6 +8,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AbsenceReason struct {
+	UserID    pgtype.UUID
+	Day       pgtype.Date
+	Reason    string
+	CreatedAt pgtype.Timestamptz
+}
+
 type AiWeeklyReview struct {
 	UserID      pgtype.UUID
 	WeekStart   pgtype.Date
@@ -86,6 +93,12 @@ type McpToken struct {
 	OauthClientID pgtype.Text
 }
 
+type MusclePause struct {
+	UserID      pgtype.UUID
+	MuscleGroup string
+	Until       pgtype.Date
+}
+
 type OauthClient struct {
 	ID           string
 	Name         string
@@ -134,6 +147,27 @@ type PlanWorkout struct {
 	PlanID   int64
 	Name     string
 	Sequence int32
+}
+
+type PushDevice struct {
+	ID        int64
+	UserID    pgtype.UUID
+	Endpoint  string
+	P256dh    string
+	Auth      string
+	CreatedAt pgtype.Timestamptz
+}
+
+type PushKey struct {
+	OnlyRow    bool
+	PublicKey  string
+	PrivateKey string
+}
+
+type PushSetting struct {
+	UserID   pgtype.UUID
+	SendAt   int16
+	LastSent pgtype.Date
 }
 
 type RecoveryCode struct {
