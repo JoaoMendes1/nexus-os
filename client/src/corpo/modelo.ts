@@ -31,7 +31,11 @@ type Cabecalho = {
   passo_delta: number
   posicoes: number
   faces: number
-  bermuda: number
+  partes: number
+  uv: number
+  passo_uv: number
+  relevo_cm: number
+  gemeos: { n: number; pares: number }
   bermuda_de: number
   bermuda_ate: number
   macro: Record<string, { n: number; indices: number; deltas: number }>
@@ -48,7 +52,12 @@ export class Modelo {
   readonly n: number
   readonly base: Float32Array
   readonly faces: Uint16Array
-  readonly bermuda: Uint8Array
+  readonly partes: Uint8Array // 0 pele, 1 pele que pode ser bermuda, 2 capacete, 3 tênis
+  // Pele: lugar na imagem do relevo (0 a 1). Capacete e tênis: ângulo em volta e para cima, em
+  // radianos, para o desenho deles sair no shader.
+  readonly uv: Float32Array
+  readonly relevoCm: number // quanto vale o branco da imagem do relevo
+  readonly gemeos: Uint16Array // pares de vértices no mesmo ponto, um de cada lado de uma emenda
   readonly barra: [number, number] // altura em que a bermuda começa e termina, em cm
   readonly variacoes: Variacao[] // mesma ordem das camadas do anel, sem a base
   readonly aneis: Record<Sitio, Anel>
@@ -83,7 +92,15 @@ export class Modelo {
 
     this.base = vetores(c.posicoes, n, c.passo_base, 100)
     this.faces = new Uint16Array(arquivo, dados + c.faces, c.triangulos * 3)
-    this.bermuda = new Uint8Array(arquivo, dados + c.bermuda, n)
+    this.partes = new Uint8Array(arquivo, dados + c.partes, n)
+    const uv = new Int16Array(arquivo, dados + c.uv, n * 2)
+    this.uv = new Float32Array(n * 2)
+    for (let i = 0; i < n; i++) {
+      this.uv[i * 2] = uv[i] * c.passo_uv
+      this.uv[i * 2 + 1] = uv[n + i] * c.passo_uv
+    }
+    this.relevoCm = c.relevo_cm
+    this.gemeos = new Uint16Array(arquivo, dados + c.gemeos.pares, c.gemeos.n * 2)
     this.barra = [c.bermuda_de, c.bermuda_ate]
     this.variacoes = [
       ...MACROS.map((m) => variacao(c.macro[m])),

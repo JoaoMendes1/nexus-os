@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { SITIOS, type Sitio } from './medidas'
 import { interpolar, type Mistura, type Modelo } from './modelo'
+import enderecoRelevo from './modelo/relevo.webp'
 
 // A cena 3D da tela Corpo: o boneco, as fitas métricas em volta dele, a luz e a câmera. Não
 // sabe de React: a tela manda o que mostrar e recebe, a cada quadro, onde cada fita está.
@@ -22,6 +23,57 @@ type Fita = {
   volta: number // quanto da volta já foi dada, 0 a 1
 }
 
+// Desenho do corpo no shader: relevo dos músculos, bermuda, capacete com visor e tênis.
+const DESENHO = `
+vec3 tinta = vec3(0.0);
+float visor = 0.0;
+float friso = 0.0;
+vec2 inclina = vec2(0.0); // quanto o relevo sobe de um pixel para o vizinho, em cm
+float caixa(vec2 p, vec2 meio, float raio) {
+  vec2 d = abs(p) - meio + raio;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - raio;
+}
+// Média de cinco pontos: a imagem só tem 256 alturas, e os degraus apareceriam de perto.
+float altura(vec2 p) {
+  vec2 d = 1.5 / vec2(textureSize(uRelevo, 0));
+  return 0.2 * (texture2D(uRelevo, p).r + texture2D(uRelevo, p + d).r + texture2D(uRelevo, p - d).r + texture2D(uRelevo, p + vec2(d.x, -d.y)).r + texture2D(uRelevo, p + vec2(-d.x, d.y)).r);
+}
+void pintar(float de, float ate) {
+  if (vParte > 2.5) {
+    // Tênis: sola clara com um friso.
+    float sola = 1.0 - smoothstep(1.5, 1.7, vAltura);
+    friso = (1.0 - smoothstep(0.12, 0.3, abs(vAltura - 2.1))) * 0.6;
+    tinta = mix(uBermuda, uPele, sola);
+    return;
+  }
+  if (vParte > 1.5) {
+    // Visor: faixa que dá a volta no rosto, mais alta na frente e com as pontas subindo.
+    float x = abs(vMapa.x);
+    float d = caixa(vec2(x, vMapa.y - 0.02 - 0.1 * x * x), vec2(1.32, 0.33 - 0.13 * x), 0.2);
+    float aa = fwidth(d) + 0.004;
+    visor = 1.0 - smoothstep(-aa, aa, d);
+    friso = (1.0 - smoothstep(0.008, 0.008 + aa, abs(d - 0.016))) * 0.8;
+    tinta = mix(uPele, uVisor, visor);
+    return;
+  }
+  float h = altura(vMapa);
+  float roupa = step(0.5, vParte) * smoothstep(de - 0.12, de + 0.12, vAltura) * (1.0 - smoothstep(ate - 0.12, ate + 0.12, vAltura));
+  float alto = uDefinicao * (1.0 - 0.6 * roupa);
+  inclina = alto * vec2(altura(vMapa + dFdx(vMapa)) - h, altura(vMapa + dFdy(vMapa)) - h);
+  // O sulco entre dois músculos recebe menos luz.
+  float fundo = (1.0 - smoothstep(0.0, 0.42, h)) * min(uDefinicao * 0.5, 1.0);
+  friso = step(0.5, vParte) * (1.0 - smoothstep(0.18, 0.3, min(abs(vAltura - de), abs(vAltura - ate)))) * 0.35;
+  tinta = mix(mix(uPele, uSulco, fundo * 0.8), uBermuda, roupa);
+}
+// A normal inclina conforme a altura muda de um pixel para o outro.
+vec3 comRelevo(vec3 pos, vec3 n, vec2 dh, float face) {
+  vec3 dx = dFdx(pos), dy = dFdy(pos);
+  vec3 r1 = cross(dy, n), r2 = cross(n, dx);
+  float det = dot(dx, r1) * face;
+  vec3 g = sign(det) * (dh.x * r1 + dh.y * r2);
+  return normalize(abs(det) * n - g);
+}`
+
 const MOLA = (atual: number, alvo: number, dt: number, rapidez: number) => atual + (alvo - atual) * (1 - Math.exp(-rapidez * dt))
 const suave = (t: number) => t * t * (3 - 2 * t)
 
@@ -39,8 +91,12 @@ export class CenaCorpo {
     uBalanco: { value: 0 },
     uRevela: { value: 0 },
     uPele: { value: new THREE.Color() },
+    uSulco: { value: new THREE.Color() },
     uBermuda: { value: new THREE.Color() },
+    uVisor: { value: new THREE.Color() },
     uBrilho: { value: new THREE.Color() },
+    uRelevo: { value: new THREE.Texture() },
+    uDefinicao: { value: 0 }, // cm de relevo dos músculos; zero até a imagem chegar
   }
 
   private mistura: Mistura
@@ -115,12 +171,18 @@ export class CenaCorpo {
     principal.shadow.radius = 5
     Object.assign(principal.shadow.camera, { left: -110, right: 110, top: 120, bottom: -120, near: 50, far: 700 })
     contraOuro.position.set(190, 150, -330)
+    contraOuro.target.position.set(0, 95, 0)
+    contraOuro.castShadow = true // sem sombra, a luz de trás vazaria para os sulcos do peito
+    contraOuro.shadow.mapSize.set(512, 512)
+    contraOuro.shadow.normalBias = 1.2
+    Object.assign(contraOuro.shadow.camera, { left: -110, right: 110, top: 120, bottom: -120, near: 50, far: 800 })
     contraBrasa.position.set(-210, 90, -290)
-    this.cena.add(...Object.values(this.luzes), principal.target)
+    this.cena.add(...Object.values(this.luzes), principal.target, contraOuro.target)
 
     this.aplicarForma()
     this.lerCores()
     this.ligarGestos()
+    this.carregarRelevo()
     if (parado) {
       this.uniformes.uRevela.value = 1
       for (const s of SITIOS) this.fitas[s].volta = 1
@@ -136,40 +198,62 @@ export class CenaCorpo {
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(modelo.n * 3), 3).setUsage(THREE.DynamicDrawUsage))
     g.setAttribute('aRespiro', new THREE.BufferAttribute(modelo.respiro, 3))
     g.setAttribute('aBalanco', new THREE.BufferAttribute(modelo.balanco, 3))
-    g.setAttribute('aBermuda', new THREE.BufferAttribute(Float32Array.from(modelo.bermuda), 1))
+    g.setAttribute('aParte', new THREE.BufferAttribute(Float32Array.from(modelo.partes), 1))
+    g.setAttribute('aMapa', new THREE.BufferAttribute(modelo.uv, 2))
     g.setAttribute('aDestaque', new THREE.BufferAttribute(new Float32Array(modelo.n), 1).setUsage(THREE.DynamicDrawUsage))
-    g.setAttribute('aCava', new THREE.BufferAttribute(new Float32Array(modelo.n), 1).setUsage(THREE.DynamicDrawUsage))
     g.setIndex(new THREE.BufferAttribute(modelo.faces, 1))
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 90, 0), 200)
 
-    const m = new THREE.MeshPhysicalMaterial({ roughness: 0.52, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.45, side: THREE.DoubleSide })
+    const m = new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0.35, clearcoat: 0.35, clearcoatRoughness: 0.4 })
     // Respirar e balançar somam na placa de vídeo: a malha não volta a ser enviada a cada quadro.
-    const mover = (sh: { vertexShader: string; uniforms: Record<string, unknown> }) => {
-      Object.assign(sh.uniforms, this.uniformes)
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aRespiro;\nattribute vec3 aBalanco;\nattribute float aBermuda;\nattribute float aDestaque;\nattribute float aCava;\nvarying float vCava;\nuniform float uRespiro;\nuniform float uBalanco;\nvarying float vBermuda;\nvarying float vDestaque;\nvarying float vAltura;')
-        .replace('#include <begin_vertex>', 'vec3 transformed = position + aRespiro * uRespiro + aBalanco * uBalanco;\nvBermuda = aBermuda;\nvDestaque = aDestaque;\nvCava = aCava;\nvAltura = position.y / ' + modelo.altura.toFixed(2) + ';')
-    }
     m.onBeforeCompile = (sh) => {
-      mover(sh)
+      Object.assign(sh.uniforms, this.uniformes)
+      const passados = 'varying float vParte;\nvarying vec2 vMapa;\nvarying float vDestaque;\nvarying float vAltura;'
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>\nattribute vec3 aRespiro;\nattribute vec3 aBalanco;\nattribute float aParte;\nattribute vec2 aMapa;\nattribute float aDestaque;\nuniform float uRespiro;\nuniform float uBalanco;\n${passados}`)
+        .replace('#include <begin_vertex>', `vec3 transformed = position + aRespiro * uRespiro + aBalanco * uBalanco;\nvParte = aParte;\nvMapa = aMapa;\nvDestaque = aDestaque;\nvAltura = position.y;`)
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uRevela;\nuniform vec3 uPele;\nuniform vec3 uBermuda;\nuniform vec3 uBrilho;\nvarying float vBermuda;\nvarying float vDestaque;\nvarying float vCava;\nvarying float vAltura;')
-        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vAltura > uRevela * 1.03) discard;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-float cm = vAltura * ${modelo.altura.toFixed(2)};
-float roupa = step(0.5, vBermuda) * smoothstep(${modelo.barra[0].toFixed(2)} - 0.12, ${modelo.barra[0].toFixed(2)} + 0.12, cm) * (1.0 - smoothstep(${modelo.barra[1].toFixed(2)} - 0.12, ${modelo.barra[1].toFixed(2)} + 0.12, cm));
-diffuseColor.rgb = mix(uPele, uBermuda, roupa);
-diffuseColor.rgb *= 1.0 + clamp(vCava, -1.0, 1.0) * mix(0.62, 0.3, roupa);\ndiffuseColor.rgb = mix(diffuseColor.rgb, uBrilho, vDestaque * 0.55);`)
+        .replace('#include <common>', `#include <common>\nuniform float uRevela;\nuniform vec3 uPele;\nuniform vec3 uSulco;\nuniform vec3 uBermuda;\nuniform vec3 uVisor;\nuniform vec3 uBrilho;\nuniform sampler2D uRelevo;\nuniform float uDefinicao;\n${passados}\n${DESENHO}`)
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (vAltura > uRevela * ${(modelo.altura * 1.03).toFixed(2)}) discard;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\npintar(${modelo.barra[0].toFixed(2)}, ${modelo.barra[1].toFixed(2)});\ndiffuseColor.rgb = mix(tinta, uBrilho, vDestaque * 0.45);`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.12, visor);')
+        .replace('#include <normal_fragment_maps>', 'normal = comRelevo(-vViewPosition, normal, inclina, faceDirection);')
         .replace(
           '#include <emissivemap_fragment>',
           // A borda da varredura acende; a parte escolhida ganha um brilho leve.
-          '#include <emissivemap_fragment>\nfloat borda = (1.0 - smoothstep(0.0, 0.035, uRevela * 1.03 - vAltura)) * step(uRevela, 0.999);\ntotalEmissiveRadiance += uBrilho * (borda * 1.6 + vDestaque * 0.16);',
+          `#include <emissivemap_fragment>\nfloat borda = (1.0 - smoothstep(0.0, 6.0, uRevela * ${(modelo.altura * 1.03).toFixed(2)} - vAltura)) * step(uRevela, 0.999);\ntotalEmissiveRadiance += uBrilho * (borda * 1.6 + vDestaque * 0.16 + friso * 0.9);`,
         )
     }
     const corpo = new THREE.Mesh(g, m)
     corpo.castShadow = corpo.receiveShadow = true
     corpo.frustumCulled = false
     return corpo
+  }
+
+  // Sem a imagem (rede caiu), o corpo fica liso, mas continua com as medidas certas.
+  private carregarRelevo() {
+    new THREE.TextureLoader().load(
+      enderecoRelevo,
+      (t) => {
+        t.anisotropy = 4
+        this.uniformes.uRelevo.value = t
+        this.comRelevo = true
+        this.limpar.push(() => t.dispose())
+        this.definir()
+        this.pedirQuadro()
+      },
+      undefined,
+      (e) => console.error('relevo do corpo 3D', e),
+    )
+  }
+  private comRelevo = false
+
+  // Barriga pequena para a altura, músculo à mostra; barriga grande, corpo mais liso. É a
+  // cintura que decide porque é ela que acompanha a gordura, e quase todo mundo mede.
+  private definir() {
+    const cintura = this.modelo.contorno('cintura', this.mistura) / this.modelo.altura
+    const forca = Math.min(1.05, Math.max(0.12, 1.05 - (cintura - 0.44) * 5.5))
+    this.uniformes.uDefinicao.value = this.comRelevo ? this.modelo.relevoCm * 2 * forca : 0
   }
 
   private criarFita(s: Sitio): Fita {
@@ -274,13 +358,20 @@ diffuseColor.rgb *= 1.0 + clamp(vCava, -1.0, 1.0) * mix(0.62, 0.3, roupa);\ndiff
     const escuro = fundo.getHSL({ h: 0, s: 0, l: 0 }).l < 0.5
     const u = this.uniformes
     const claro = escuro ? texto : superficie
-    u.uPele.value.copy(apagado).lerp(brasa, escuro ? 0.22 : 0.34).lerp(ouro, escuro ? 0.16 : 0.3).lerp(escuro ? fundo : claro, escuro ? 0.3 : 0.2)
-    u.uBermuda.value.copy(escuro ? borda : texto).lerp(apagado, escuro ? 0.12 : 0.22)
-    u.uBrilho.value.copy(ouro)
+    // Grafite quente nos dois temas: a fita dourada precisa saltar do corpo.
+    u.uPele.value.copy(apagado).lerp(escuro ? fundo : texto, escuro ? 0.5 : 0.45)
+    u.uSulco.value.copy(escuro ? fundo : texto).lerp(brasa, 0.05)
+    u.uBermuda.value.copy(escuro ? fundo : texto).lerp(apagado, 0.1)
+    u.uVisor.value.copy(escuro ? fundo : texto).multiplyScalar(0.5)
+    // No tema claro o ouro dos textos é escuro demais para aparecer em cima do grafite.
+    const aceso = ouro.clone()
+    const { h, s: viva, l } = ouro.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace)
+    aceso.setHSL(h, viva, Math.max(l, 0.55), THREE.SRGBColorSpace)
+    u.uBrilho.value.copy(aceso)
     for (const s of SITIOS) {
       const f = this.fitas[s].malha.material.uniforms
-      f.uCor.value.copy(ouro)
-      f.uTraco.value.copy(escuro ? fundo : superficie)
+      f.uCor.value.copy(aceso)
+      f.uTraco.value.copy(escuro ? fundo : texto)
     }
     const c = this.chao.material.uniforms
     c.uLinha.value.copy(borda).lerp(apagado, 0.35)
@@ -289,7 +380,7 @@ diffuseColor.rgb *= 1.0 + clamp(vCava, -1.0, 1.0) * mix(0.62, 0.3, roupa);\ndiff
     c.uForca.value = escuro ? 0.85 : 0.34
     this.luzes.principal.color.copy(new THREE.Color(1, 1, 1)).lerp(ouro, 0.12)
     this.luzes.principal.intensity = escuro ? 2.6 : 2.8
-    this.luzes.contraOuro.color.copy(ouro)
+    this.luzes.contraOuro.color.copy(aceso)
     this.luzes.contraOuro.intensity = escuro ? 5 : 2.2
     this.luzes.contraBrasa.color.copy(brasa)
     this.luzes.contraBrasa.intensity = escuro ? 4.2 : 1.8
@@ -508,54 +599,17 @@ diffuseColor.rgb *= 1.0 + clamp(vCava, -1.0, 1.0) * mix(0.62, 0.3, roupa);\ndiff
     this.modelo.posicoes(this.mistura, g.attributes.position.array as Float32Array)
     g.attributes.position.needsUpdate = true
     g.computeVertexNormals()
-    this.sombrearRelevo()
+    this.costurarNormais()
+    this.definir()
   }
 
-  // Relevo: vale entre músculos escurece, crista clareia. É o que faz o músculo aparecer sem
-  // textura. Cada vértice é comparado com a média dos vizinhos, na direção da normal.
-  private sombrearRelevo() {
-    const g = this.corpo.geometry
-    const { n, faces } = this.modelo
-    const pos = g.attributes.position.array
-    const nor = g.attributes.normal.array
-    const cava = g.attributes.aCava as THREE.BufferAttribute
-    let valor = new Float32Array(n)
-    const peso = new Float32Array(n)
-    const lado = (a: number, b: number) => {
-      const [i, j] = [a * 3, b * 3]
-      const [dx, dy, dz] = [pos[j] - pos[i], pos[j + 1] - pos[i + 1], pos[j + 2] - pos[i + 2]]
-      const d2 = dx * dx + dy * dy + dz * dz + 0.05
-      valor[a] -= (dx * nor[i] + dy * nor[i + 1] + dz * nor[i + 2]) / d2
-      valor[b] += (dx * nor[j] + dy * nor[j + 1] + dz * nor[j + 2]) / d2
-      peso[a]++
-      peso[b]++
-    }
-    for (let f = 0; f < faces.length; f += 3) {
-      lado(faces[f], faces[f + 1])
-      lado(faces[f + 1], faces[f + 2])
-      lado(faces[f + 2], faces[f])
-    }
-    for (let i = 0; i < n; i++) valor[i] /= peso[i] || 1
-    // Espalha: sem isto, o relevo mostraria a grade da malha, e não o músculo.
-    for (let volta = 0; volta < 3; volta++) {
-      const novo = new Float32Array(n)
-      peso.fill(0)
-      for (let f = 0; f < faces.length; f += 3) {
-        const [a, b, c] = [faces[f], faces[f + 1], faces[f + 2]]
-        const soma = valor[a] + valor[b] + valor[c]
-        novo[a] += soma
-        novo[b] += soma
-        novo[c] += soma
-        peso[a] += 3
-        peso[b] += 3
-        peso[c] += 3
-      }
-      for (let i = 0; i < n; i++) novo[i] /= peso[i] || 1
-      valor = novo
-    }
-    // Uma superfície convexa comum (um cilindro de braço) fica perto de zero.
-    for (let i = 0; i < n; i++) (cava.array as Float32Array)[i] = (valor[i] - 0.05) * 13
-    cava.needsUpdate = true
+  // Na emenda da imagem o vértice é duplo, e cada um só vê as faces do seu lado: sem juntar as
+  // normais, apareceria um risco.
+  private costurarNormais() {
+    const nor = this.corpo.geometry.attributes.normal.array
+    const { gemeos } = this.modelo
+    for (let i = 0; i < gemeos.length; i += 2) for (let k = 0; k < 3; k++) nor[gemeos[i + 1] * 3 + k] += nor[gemeos[i] * 3 + k]
+    for (let i = 0; i < gemeos.length; i += 2) for (let k = 0; k < 3; k++) nor[gemeos[i] * 3 + k] = nor[gemeos[i + 1] * 3 + k]
   }
 
   // Quanto cada vértice pertence à parte escolhida: a variação dela já diz quem mexe.
