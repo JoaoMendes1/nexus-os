@@ -23,7 +23,7 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/academia/` | Módulo de treino: catálogo, fotos próprias (`MEDIA_DIR`), planos, treino ao vivo, agenda com compensação semanal, cardio, progresso e análise geral |
 | `internal/xp/` | Motor de eventos, XP, níveis, patentes, missões semanais, liga pessoal e conquistas |
 | `internal/ia/` | Cascata gratuita de IA (`Groq` → `OpenRouter` → `Gemini`) + parser local, comandos por voz/texto, RAG híbrido (RRF), revisão semanal em cache e AI Evals |
-| `internal/servidormcp/` | Servidor MCP (25 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
+| `internal/servidormcp/` | Servidor MCP (27 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
@@ -133,6 +133,16 @@ nunca altera o histórico.
   a resposta traz `parecido` (`parecido.go`): o exercício do mesmo grupo cujo nome começa com as
   mesmas palavras, fora os que já estão no treino. É só referência: não preenche a carga nem entra
   na progressão, porque o peso muda de um aparelho para outro. A tela oferece trocar por ele.
+- **Pular com motivo** (`pular.go`): o motivo fica em `session_exercises.skip_reason` e aparece na
+  agenda e no `historico`. O item continua no treino, sem série inventada, então não conta como
+  treino do grupo muscular nem completa o treino do plano. Vale também para quem parou no meio: as
+  séries feitas ficam. Registrar uma série desfaz o pulo. A edição do treino concluído não mostra o
+  pulado sem séries, mas o mantém.
+- **Juntar dois cadastros do mesmo aparelho** (`juntar.go`): treinos, plano, treino aberto e memórias
+  passam a apontar para o exercício que fica; nenhuma série é regravada, então séries e notas não
+  mudam. O nome que sai vai para `exercises.merged_names`: a conversa ainda o entende e a importação
+  não o recria. Recusa quando a unidade é diferente ou quando os dois estão no mesmo treino do plano.
+  Não tem volta: a tela pede para segurar o botão, e o MCP exige o nome exato.
 - **Descartar** só vale para treino sem série. Com série, o caminho é concluir. Treino sem
   série tem atalho "Cancelar treino" no topo, e começar outro treino descarta o vazio sozinho
   (inclusive pelo MCP), em vez de travar com "já existe um treino em andamento".

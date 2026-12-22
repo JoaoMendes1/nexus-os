@@ -470,6 +470,34 @@ func (q *Queries) DefinirFotoDoExercicio(ctx context.Context, arg DefinirFotoDoE
 	return result.RowsAffected(), nil
 }
 
+const definirMotivoDePular = `-- name: DefinirMotivoDePular :execrows
+UPDATE session_exercises se SET skip_reason = $1
+FROM workout_sessions ws
+WHERE se.id = $2 AND se.user_id = $3 AND se.session_id = $4
+  AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL
+`
+
+type DefinirMotivoDePularParams struct {
+	Motivo    pgtype.Text
+	ID        int64
+	UserID    pgtype.UUID
+	SessionID int64
+}
+
+// Pular e desfazer (motivo NULL). Só em treino aberto.
+func (q *Queries) DefinirMotivoDePular(ctx context.Context, arg DefinirMotivoDePularParams) (int64, error) {
+	result, err := q.db.Exec(ctx, definirMotivoDePular,
+		arg.Motivo,
+		arg.ID,
+		arg.UserID,
+		arg.SessionID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const descartarSessaoDeTreino = `-- name: DescartarSessaoDeTreino :execrows
 DELETE FROM workout_sessions ws
 WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NULL
@@ -552,7 +580,8 @@ func (q *Queries) InserirExercicioNaPosicao(ctx context.Context, arg InserirExer
 }
 
 const itensDoTreinoConcluido = `-- name: ItensDoTreinoConcluido :many
-SELECT se.id, se.exercise_id, se.notes,
+SELECT se.id, se.exercise_id, se.notes, se.skip_reason,
+       (SELECT count(*) FROM set_logs sl WHERE sl.session_exercise_id = se.id) AS total_series,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo
@@ -571,6 +600,8 @@ type ItensDoTreinoConcluidoRow struct {
 	ID               int64
 	ExerciseID       int64
 	Notes            pgtype.Text
+	SkipReason       pgtype.Text
+	TotalSeries      int64
 	Name             string
 	MuscleGroup      pgtype.Text
 	SecondaryMuscles []string
@@ -598,6 +629,8 @@ func (q *Queries) ItensDoTreinoConcluido(ctx context.Context, arg ItensDoTreinoC
 			&i.ID,
 			&i.ExerciseID,
 			&i.Notes,
+			&i.SkipReason,
+			&i.TotalSeries,
 			&i.Name,
 			&i.MuscleGroup,
 			&i.SecondaryMuscles,
@@ -621,12 +654,27 @@ func (q *Queries) ItensDoTreinoConcluido(ctx context.Context, arg ItensDoTreinoC
 	return items, nil
 }
 
+const limparMotivoDePular = `-- name: LimparMotivoDePular :exec
+UPDATE session_exercises SET skip_reason = NULL
+WHERE id = $1 AND user_id = $2 AND skip_reason IS NOT NULL
+`
+
+type LimparMotivoDePularParams struct {
+	ID     int64
+	UserID pgtype.UUID
+}
+
+func (q *Queries) LimparMotivoDePular(ctx context.Context, arg LimparMotivoDePularParams) error {
+	_, err := q.db.Exec(ctx, limparMotivoDePular, arg.ID, arg.UserID)
+	return err
+}
+
 const listarExercicios = `-- name: ListarExercicios :many
 
 
 SELECT id, name, muscle_group, secondary_muscles, equipment, load_unit, reps_unit,
        load_step_kg AS load_step_kg, per_side, video_url, setup_notes, instructions,
-       (photo_mime IS NOT NULL)::boolean AS has_photo
+       (photo_mime IS NOT NULL)::boolean AS has_photo, merged_names
 FROM exercises
 WHERE user_id = $1
 ORDER BY lower(name)
@@ -646,6 +694,7 @@ type ListarExerciciosRow struct {
 	SetupNotes       pgtype.Text
 	Instructions     pgtype.Text
 	HasPhoto         bool
+	MergedNames      []string
 }
 
 // Consultas da academia. Toda consulta filtra por user_id: o id do usuário vem da sessão,
@@ -675,6 +724,7 @@ func (q *Queries) ListarExercicios(ctx context.Context, userID pgtype.UUID) ([]L
 			&i.SetupNotes,
 			&i.Instructions,
 			&i.HasPhoto,
+			&i.MergedNames,
 		); err != nil {
 			return nil, err
 		}
@@ -687,7 +737,7 @@ func (q *Queries) ListarExercicios(ctx context.Context, userID pgtype.UUID) ([]L
 }
 
 const listarExerciciosDaSessao = `-- name: ListarExerciciosDaSessao :many
-SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id,
+SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,
@@ -716,6 +766,7 @@ type ListarExerciciosDaSessaoRow struct {
 	Position                  int32
 	ExerciseID                int64
 	SubstitutedFromExerciseID pgtype.Int8
+	SkipReason                pgtype.Text
 	Name                      string
 	MuscleGroup               pgtype.Text
 	SecondaryMuscles          []string
@@ -754,6 +805,7 @@ func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerci
 			&i.Position,
 			&i.ExerciseID,
 			&i.SubstitutedFromExerciseID,
+			&i.SkipReason,
 			&i.Name,
 			&i.MuscleGroup,
 			&i.SecondaryMuscles,

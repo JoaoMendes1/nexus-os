@@ -1,15 +1,17 @@
 import { AnimatePresence } from 'motion/react'
-import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus, Sun, WifiOff } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus, SkipForward, Sun, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { academia } from '../academia/api'
 import { useDescanso, DESCANSO_PADRAO_S } from '../academia/descanso'
 import { Dica, ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
 import { ehErroDeRede, enfileirarSerieOffline, lerFilaOffline, salvarFilaOffline, type SerieNaFila } from '../academia/filaOffline'
 import { formatarHora, formatarNumero, gruposDe, listarGrupos } from '../academia/formato'
+import { JuntarExercicio } from '../academia/JuntarExercicio'
+import { PularExercicio } from '../academia/PularExercicio'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import { TimerDescanso } from '../academia/TimerDescanso'
 import { TreinoDoDia } from '../academia/TreinoDoDia'
-import type { Estado, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
+import type { Estado, Exercicio, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { Esqueleto } from '../components/movimento/Esqueleto'
@@ -21,6 +23,11 @@ import { nomeDoMotivo } from '../xp/tipos'
 
 function seriesValidas(e: ExercicioDaSessao): number {
   return e.series.filter((s) => !s.aquecimento).length
+}
+
+// Falta fazer: nem bateu as séries do plano, nem foi pulado.
+function pendente(e: ExercicioDaSessao): boolean {
+  return !e.pulado && seriesValidas(e) < (e.alvo?.series ?? 1)
 }
 
 export function Treino() {
@@ -93,8 +100,7 @@ function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boo
 
 // Abre no primeiro exercício que ainda não bateu as séries válidas do plano.
 function exercicioInicial(s: SessaoAtual): number | null {
-  const pendente = s.exercicios.find((e) => seriesValidas(e) < (e.alvo?.series ?? 1))
-  return (pendente ?? s.exercicios[0])?.id ?? null
+  return (s.exercicios.find(pendente) ?? s.exercicios[0])?.id ?? null
 }
 
 function TreinoAoVivo({
@@ -110,6 +116,9 @@ function TreinoAoVivo({
 }) {
   const [focoId, setFocoId] = useState<number | null>(() => exercicioInicial(sessao))
   const [seletor, setSeletor] = useState<null | 'adicionar' | { trocar: ExercicioDaSessao }>(null)
+  const [pulando, setPulando] = useState<ExercicioDaSessao | null>(null)
+  // `b` ainda não escolhido: a lista de exercícios abre antes.
+  const [juntando, setJuntando] = useState<{ a: Exercicio; b?: Exercicio } | null>(null)
   const [concluindo, setConcluindo] = useState(false)
   const [telaAcesa, setTelaAcesa] = useState(false)
   const [filaOffline, setFilaOffline] = useState<SerieNaFila[]>(() => lerFilaOffline().filter((f) => f.sessao === sessao.id))
@@ -216,7 +225,21 @@ function TreinoAoVivo({
   const grupos = gruposDe(sessao.exercicios.map((e) => e.exercicio))
   const titulo = grupos.length > 0 ? capitalizar(listarGrupos(grupos)) : (sessao.treino ?? 'Treino livre')
   const feitos = sessao.exercicios.filter((e) => seriesValidas(e) >= (e.alvo?.series ?? 1)).length
+  const pulados = sessao.exercicios.filter((e) => e.pulado).length
   const agora = useAgora(30_000)
+
+  // Pulou: vai para o próximo que falta, dando a volta se for preciso.
+  function pular(alvo: ExercicioDaSessao, motivo: string) {
+    setPulando(null)
+    void executar(async () => {
+      const novo = await academia.pular(sessao.id, alvo.id, motivo)
+      const lista = novo.sessao?.exercicios ?? []
+      const i = lista.findIndex((e) => e.id === alvo.id)
+      const proximo = [...lista.slice(i + 1), ...lista.slice(0, i)].find(pendente)
+      if (proximo) setFocoId(proximo.id)
+      return novo
+    })
+  }
   const minutos = Math.max(0, Math.round((agora - new Date(sessao.iniciada_em).getTime()) / 60_000))
 
   return (
@@ -301,6 +324,7 @@ function TreinoAoVivo({
         <nav aria-label="Exercícios do treino" className="hidden rounded-2xl border border-border bg-surface p-2 lg:block">
           <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-wider text-text-muted uppercase">
             Exercícios · {feitos} de {total} {feitos === 1 ? 'feito' : 'feitos'}
+            {pulados > 0 && ` · ${pulados} ${pulados === 1 ? 'pulado' : 'pulados'}`}
           </p>
           <ListaDoTreino sessao={sessao} focoId={item?.id ?? null} aoEscolher={setFocoId} />
           <button
@@ -327,7 +351,7 @@ function TreinoAoVivo({
                 <strong className="text-text">
                   {indice + 1} de {total}
                 </strong>{' '}
-                · toque para pular
+                · toque para ir direto a um
               </p>
               <div ref={faixaRef} className="sem-barra flex gap-1.5 overflow-x-auto pb-1">
                 {sessao.exercicios.map((e, i) => {
@@ -348,8 +372,9 @@ function TreinoAoVivo({
                       }`}
                     >
                       <span className="numero">{i + 1}</span>
-                      <span className="max-w-28 truncate">{e.exercicio.nome}</span>
-                      {concluido && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
+                      <span className={`max-w-28 truncate ${e.pulado ? 'line-through' : ''}`}>{e.exercicio.nome}</span>
+                      {e.pulado && <span className="sr-only">(pulado)</span>}
+                      {!e.pulado && concluido && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
                     </button>
                   )
                 })}
@@ -359,8 +384,8 @@ function TreinoAoVivo({
 
           {item ? (
             <ExercicioAtual
-              // Trocar por outro exercício recomeça o formulário: o peso do anterior não serve.
-              key={`${item.id}-${item.exercicio.id}`}
+              // Trocar por outro exercício ou juntar dois recomeça o formulário: o peso sugerido muda.
+              key={`${item.id}-${item.exercicio.id}-${item.ultima_vez?.data ?? ''}`}
               item={item}
               ocupado={ocupado}
               aoRegistrar={registrar}
@@ -368,6 +393,9 @@ function TreinoAoVivo({
               aoApagar={(s) => void executar(() => academia.apagar(s.id))}
               aoTrocar={() => setSeletor({ trocar: item })}
               aoTrocarPor={(id) => void executar(() => academia.trocar(sessao.id, item.id, id))}
+              aoPular={() => setPulando(item)}
+              aoDesfazerPulo={() => void executar(() => academia.desfazerPulo(sessao.id, item.id))}
+              aoJuntar={(outro) => setJuntando({ a: item.exercicio, b: outro })}
               aoAtualizarExercicio={() => aoRecarregar()}
             />
           ) : (
@@ -449,6 +477,35 @@ function TreinoAoVivo({
           }}
         />
       )}
+      {pulando && (
+        <PularExercicio
+          nome={pulando.exercicio.nome}
+          temSerie={pulando.series.length > 0}
+          aoPular={(motivo) => pular(pulando, motivo)}
+          aoFechar={() => setPulando(null)}
+        />
+      )}
+      {juntando && !juntando.b && (
+        <SeletorExercicio
+          titulo={`Qual é o mesmo que ${juntando.a.nome}?`}
+          ignorar={[juntando.a.id]}
+          grupoPreferido={juntando.a.grupo}
+          aoFechar={() => setJuntando(null)}
+          aoEscolher={(ex) => setJuntando({ a: juntando.a, b: ex })}
+        />
+      )}
+      {juntando?.b && (
+        <JuntarExercicio
+          a={juntando.a}
+          b={juntando.b}
+          ocupado={ocupado}
+          aoFechar={() => setJuntando(null)}
+          aoJuntar={(sai, fica) => {
+            setJuntando(null)
+            void executar(() => academia.juntar(sai.id, fica.id))
+          }}
+        />
+      )}
       </AnimatePresence>
     </>
   )
@@ -481,7 +538,7 @@ function ListaDoTreino({
     <ol className="flex flex-col gap-0.5">
       {sessao.exercicios.map((e, i) => {
         const meta = e.alvo?.series ?? 1
-        const feito = e.series.length >= meta
+        const feito = !e.pulado && e.series.length >= meta
         const atual = e.id === focoId
         return (
           <li key={e.id}>
@@ -499,10 +556,11 @@ function ListaDoTreino({
                   feito ? 'bg-riqueza text-bg' : atual ? 'bg-xp text-bg' : 'bg-surface-2 text-text-muted'
                 }`}
               >
-                {feito ? <Check className="size-4" /> : i + 1}
+                {feito ? <Check className="size-4" /> : e.pulado ? <SkipForward className="size-4" /> : i + 1}
               </span>
-              <span className="min-w-0 flex-1">{e.exercicio.nome}</span>
+              <span className={`min-w-0 flex-1 ${e.pulado ? 'text-text-muted line-through' : ''}`}>{e.exercicio.nome}</span>
               <span className="sr-only">
+                {e.pulado ? 'pulado, ' : ''}
                 {e.series.length} de {meta} séries
               </span>
             </button>

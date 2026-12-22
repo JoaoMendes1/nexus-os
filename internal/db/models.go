@@ -61,6 +61,7 @@ type Exercise struct {
 	SetupNotes       pgtype.Text
 	Instructions     pgtype.Text
 	PhotoMime        pgtype.Text
+	MergedNames      []string
 }
 
 type McpAction struct {
@@ -167,6 +168,7 @@ type SessionExercise struct {
 	Position                  int32
 	SubstitutedFromExerciseID pgtype.Int8
 	Notes                     pgtype.Text
+	SkipReason                pgtype.Text
 }
 
 type SetLog struct {

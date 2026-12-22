@@ -26,6 +26,16 @@ WHERE se.user_id = @user_id AND ws.finished_at IS NOT NULL
   AND EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id)
 ORDER BY se.session_id, se.position;
 
+-- Os exercícios pulados e o motivo, inclusive os que tiveram alguma série antes de parar.
+-- name: PuladosDosTreinosDoPeriodo :many
+SELECT se.session_id, e.name, se.skip_reason::text AS motivo
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE se.user_id = @user_id AND ws.finished_at IS NOT NULL AND se.skip_reason IS NOT NULL
+  AND ws.started_at >= @de AND ws.started_at < @ate
+ORDER BY se.session_id, se.position;
+
 -- O primeiro treino concluído: antes dele, dia sem treino não é "faltou".
 -- name: PrimeiroTreinoConcluido :one
 SELECT min(started_at)::timestamptz AS primeiro FROM workout_sessions

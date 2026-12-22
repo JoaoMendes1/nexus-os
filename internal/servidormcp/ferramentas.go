@@ -145,7 +145,7 @@ func (s *Servidor) registrarFerramentas() {
 			"o cardio e os descansos marcados. Use para \"o que eu fiz semana passada\", para conferir um dia "+
 			"específico ou antes de dizer que algo não foi registrado. Sem datas, traz os últimos 30 dias. "+
 			"Exercício com séries vazias ou carga nula aparece assim de propósito: as notas dizem o porquê (por exemplo, "+
-			"carga ambígua no registro original); conte isso ao usuário em vez de supor um número. "+
+			"carga ambígua no registro original) e \"pulado\" traz o motivo quando o usuário pulou o exercício; conte isso ao usuário em vez de supor um número. "+
 			"\"importado\" é treino de antes do app, trazido pela importação.",
 		func(ctx context.Context, c chamador, in entradaHistorico) (string, error) {
 			h, err := s.academia.HistoricoDoPeriodo(ctx, c.uid, in.De, in.Ate, time.Now())

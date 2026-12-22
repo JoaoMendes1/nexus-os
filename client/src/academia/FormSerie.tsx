@@ -1,4 +1,4 @@
-import { Flame, Check, Minus, Plus, Trash2 } from 'lucide-react'
+import { Flame, Check, Mic, Minus, Plus, Trash2 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { BotaoAcao } from '../components/movimento/BotaoAcao'
@@ -6,6 +6,7 @@ import { useAcao } from '../components/movimento/useAcao'
 import { mola } from '../components/movimento/molas'
 import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { botao, botaoPasso, botaoSecundario, campo } from '../components/ui/classes'
+import { useAbrirAssistente } from '../ia/assistente'
 import { CalculadoraAnilhas } from './CalculadoraAnilhas'
 import { ehHalter, formatarNumero, lerNumero } from './formato'
 import type { Sugestao } from './sugestao'
@@ -54,6 +55,7 @@ export function FormSerie({
   // "Repetições em reserva" é para quem quer: fica fechado até alguém pedir.
   const [detalhes, setDetalhes] = useState(corrigindo?.rir != null)
   const acao = useAcao()
+  const abrirAssistente = useAbrirAssistente()
   const { mostrarOk } = acao
   useEffect(() => {
     if (acabouDeSalvar) mostrarOk()
@@ -198,6 +200,17 @@ export function FormSerie({
           icone={<Check aria-hidden="true" className="size-5" />}
           rotulo={corrigindo ? 'Salvar' : `Salvar série ${numero}`}
         />
+        {/* No celular, o microfone fica aqui: flutuando, ele cobria o botão de salvar. */}
+        {!corrigindo && abrirAssistente && (
+          <button
+            type="button"
+            onClick={abrirAssistente}
+            aria-label="Abrir comando de voz e memória"
+            className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-2 text-xp sm:hidden"
+          >
+            <Mic aria-hidden="true" className="size-5" />
+          </button>
+        )}
       </div>
       {corrigindo && podeApagar && aoApagar && (
         <SegurarParaConfirmar

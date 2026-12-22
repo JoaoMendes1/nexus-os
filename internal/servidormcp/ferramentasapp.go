@@ -61,6 +61,17 @@ type entradaTrocar struct {
 	Por       string `json:"por" jsonschema:"exercício do catálogo que entra no lugar"`
 }
 
+type entradaPular struct {
+	Exercicio string `json:"exercicio" jsonschema:"exercício do treino em andamento que o usuário vai pular"`
+	Motivo    string `json:"motivo,omitempty" jsonschema:"o motivo, com as palavras do usuário (até 200 letras); obrigatório, menos para desfazer"`
+	Desfazer  bool   `json:"desfazer,omitempty" jsonschema:"true volta o exercício para a lista do que falta"`
+}
+
+type entradaJuntar struct {
+	Sai  string `json:"sai" jsonschema:"nome exato do exercício que deixa de existir (veja listar_exercicios)"`
+	Fica string `json:"fica" jsonschema:"nome exato do exercício que continua e recebe o histórico do outro"`
+}
+
 type entradaDescanso struct {
 	Dia    string `json:"dia,omitempty" jsonschema:"AAAA-MM-DD, hoje, amanhã, ontem ou nome do dia da semana (o mais recente); vazio é hoje"`
 	Motivo string `json:"motivo,omitempty" jsonschema:"motivo curto, se o usuário disser (até 80 letras)"`
@@ -397,6 +408,52 @@ func (s *Servidor) registrarFerramentasDoApp() {
 			return emJSON(map[string]any{"saiu": it.Exercicio.Nome, "entrou": novo.Nome})
 		})
 
+	ferramenta(s, "pular_exercicio", EscopoRegistrar,
+		"No treino em andamento, marca um exercício como pulado, com o motivo (\"a academia fecha em 10 minutos\", dor, "+
+			"aparelho ocupado). O motivo aparece na agenda e no historico. Não apaga séries já feitas nem muda o plano. "+
+			"Pergunte o motivo se o usuário não disser. Registrar uma série depois desfaz o pulo; desfazer=true também.",
+		func(ctx context.Context, c chamador, in entradaPular) (string, error) {
+			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
+			if err != nil {
+				return "", err
+			}
+			it, err := exercicioDoTreinoAberto(e, in.Exercicio)
+			if err != nil {
+				return "", err
+			}
+			if in.Desfazer {
+				if err := s.academia.DesfazerPulo(ctx, c.uid, e.Sessao.ID, it.ID); err != nil {
+					return "", err
+				}
+				return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "pulado": false})
+			}
+			if err := s.academia.PularNoTreinoAberto(ctx, c.uid, e.Sessao.ID, it.ID, in.Motivo); err != nil {
+				return "", err
+			}
+			return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "pulado": true, "motivo": strings.TrimSpace(in.Motivo), "series_que_ficam": len(it.Series)})
+		})
+
+	ferramenta(s, "juntar_exercicios", EscopoRegistrar,
+		"Junta dois cadastros do mesmo aparelho com nomes diferentes: tudo do que sai (séries, notas, plano, treino em "+
+			"andamento) passa para o que fica, sem regravar nada, e o que sai deixa de existir. Não dá para desfazer. "+
+			"Só use quando o usuário disser que é o mesmo aparelho; mostre qual nome fica e qual sai e peça confirmação "+
+			"antes de chamar. Se por_lado_diferente vier true, avise que a carga passa a aparecer do jeito do que ficou.",
+		func(ctx context.Context, c chamador, in entradaJuntar) (string, error) {
+			sai, err := s.exercicioPeloNomeExato(ctx, c, in.Sai)
+			if err != nil {
+				return "", err
+			}
+			fica, err := s.exercicioPeloNomeExato(ctx, c, in.Fica)
+			if err != nil {
+				return "", err
+			}
+			r, err := s.academia.JuntarExercicios(ctx, c.uid, sai.ID, fica.ID)
+			if err != nil {
+				return "", err
+			}
+			return emJSON(map[string]any{"juntado": r})
+		})
+
 	ferramenta(s, "marcar_descanso", EscopoRegistrar,
 		"Marca um dia como descanso na agenda (passado ou futuro), como o app faz. O dia aparece como descanso, não "+
 			"como falta. Confirme com o usuário a data que voltar.",
@@ -461,6 +518,21 @@ func (s *Servidor) registrarFerramentasDoApp() {
 			}
 			return emJSON(map[string]any{"meta_dias_por_semana": in.Dias})
 		})
+}
+
+// exercicioPeloNomeExato não aceita nome parcial: a junção não se desfaz, então um nome que só
+// combina em parte não pode escolher o exercício.
+func (s *Servidor) exercicioPeloNomeExato(ctx context.Context, c chamador, nome string) (academia.Exercicio, error) {
+	lista, err := s.academia.Exercicios(ctx, c.uid)
+	if err != nil {
+		return academia.Exercicio{}, err
+	}
+	for _, ex := range lista {
+		if academia.MesmoNome(ex.Nome, nome) {
+			return ex, nil
+		}
+	}
+	return academia.Exercicio{}, &academia.Erro{Status: http.StatusNotFound, Mensagem: fmt.Sprintf("nenhum exercício com o nome exato %q; veja listar_exercicios", nome)}
 }
 
 // diaDoDescanso entende o dia dito; "amanhã" vale aqui, porque descanso se marca adiantado.

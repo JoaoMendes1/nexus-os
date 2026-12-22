@@ -137,6 +137,49 @@ func (q *Queries) PrimeiroTreinoConcluido(ctx context.Context, userID pgtype.UUI
 	return primeiro, err
 }
 
+const puladosDosTreinosDoPeriodo = `-- name: PuladosDosTreinosDoPeriodo :many
+SELECT se.session_id, e.name, se.skip_reason::text AS motivo
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE se.user_id = $1 AND ws.finished_at IS NOT NULL AND se.skip_reason IS NOT NULL
+  AND ws.started_at >= $2 AND ws.started_at < $3
+ORDER BY se.session_id, se.position
+`
+
+type PuladosDosTreinosDoPeriodoParams struct {
+	UserID pgtype.UUID
+	De     pgtype.Timestamptz
+	Ate    pgtype.Timestamptz
+}
+
+type PuladosDosTreinosDoPeriodoRow struct {
+	SessionID int64
+	Name      string
+	Motivo    string
+}
+
+// Os exercícios pulados e o motivo, inclusive os que tiveram alguma série antes de parar.
+func (q *Queries) PuladosDosTreinosDoPeriodo(ctx context.Context, arg PuladosDosTreinosDoPeriodoParams) ([]PuladosDosTreinosDoPeriodoRow, error) {
+	rows, err := q.db.Query(ctx, puladosDosTreinosDoPeriodo, arg.UserID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PuladosDosTreinosDoPeriodoRow{}
+	for rows.Next() {
+		var i PuladosDosTreinosDoPeriodoRow
+		if err := rows.Scan(&i.SessionID, &i.Name, &i.Motivo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const treinosDoPeriodo = `-- name: TreinosDoPeriodo :many
 
 SELECT ws.id, ws.started_at, ws.finished_at, ws.imported, pw.name AS treino,

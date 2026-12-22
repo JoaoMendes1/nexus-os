@@ -118,6 +118,7 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			Series:    seriesPorItem[it.ID],
 			UltimaVez: ultimaPorExercicio[it.ExerciseID],
 			Memorias:  memoriasCache[it.ExerciseID],
+			Pulado:    texto(it.SkipReason),
 		}
 		if e.Series == nil {
 			e.Series = []Serie{}

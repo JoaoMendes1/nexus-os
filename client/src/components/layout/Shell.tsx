@@ -1,9 +1,10 @@
 import { Hexagon, Mic, Sparkles } from 'lucide-react'
-import { useContext, useState } from 'react'
+import { useCallback, useContext, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { NAVEGACAO } from '../../app/navegacao'
 import { NOME_APP } from '../../app/nome'
 import { SessaoContext } from '../../auth/sessao'
+import { AssistenteContext } from '../../ia/assistente'
 import { AssistenteComando } from '../../ia/AssistenteComando'
 import { useAppClaudeConectado } from '../../mcp/conexaoClaude'
 import { LinkClaude } from '../../mcp/LinkClaude'
@@ -22,6 +23,10 @@ export function Shell() {
   const sessao = useContext(SessaoContext)
   const nome = sessao.estado === 'dentro' ? sessao.usuario.nome : null
   const [assistenteAberto, setAssistenteAberto] = useState(false)
+  const abrirAssistente = useCallback(() => setAssistenteAberto(true), [])
+  // Nas telas de treino o botão flutuante cobriria os campos e o salvar; no treino ao vivo, o
+  // microfone fica ao lado do "Salvar série" (FormSerie).
+  const microfoneFlutua = !pathname.startsWith('/treino')
 
   return (
     <div className="min-h-dvh sm:flex">
@@ -75,7 +80,7 @@ export function Shell() {
         <div className="mt-auto flex flex-col gap-2">
           <button
             type="button"
-            onClick={() => setAssistenteAberto(true)}
+            onClick={abrirAssistente}
             title="Comando de voz e memória"
             className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2.5 text-sm font-semibold text-text hover:border-xp"
           >
@@ -97,18 +102,22 @@ export function Shell() {
       <main className="w-full min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 sm:pb-8 lg:px-9 lg:pt-8 xl:max-w-[1440px]">
         {/* A tela nova entra subindo e saindo do borrado, em vez de trocar de uma vez. */}
         <div key={pathname} className="entrar-pagina">
-          <Outlet />
+          <AssistenteContext value={abrirAssistente}>
+            <Outlet />
+          </AssistenteContext>
         </div>
       </main>
 
-      <button
-        type="button"
-        onClick={() => setAssistenteAberto(true)}
-        aria-label="Abrir comando de voz e memória"
-        className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex size-12 items-center justify-center rounded-full border border-xp/60 bg-surface-2 text-xp shadow-lg sm:hidden"
-      >
-        <Mic aria-hidden="true" className="size-5" />
-      </button>
+      {microfoneFlutua && (
+        <button
+          type="button"
+          onClick={abrirAssistente}
+          aria-label="Abrir comando de voz e memória"
+          className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex size-12 items-center justify-center rounded-full border border-xp/60 bg-surface-2 text-xp shadow-lg sm:hidden"
+        >
+          <Mic aria-hidden="true" className="size-5" />
+        </button>
+      )}
 
       <nav
         aria-label="Navegação principal"

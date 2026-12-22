@@ -83,8 +83,10 @@ type ExercicioDaSessao struct {
 	Exercicio  Exercicio   `json:"exercicio"`
 	Substituiu *Referencia `json:"substituiu"`
 	Alvo       *Alvo       `json:"alvo"`
-	Series     []Serie     `json:"series"`
-	UltimaVez  *UltimaVez  `json:"ultima_vez"`
+	// Pulado é o motivo de não fazer (ou de parar no meio); nil quando não foi pulado.
+	Pulado    *string    `json:"pulado"`
+	Series    []Serie    `json:"series"`
+	UltimaVez *UltimaVez `json:"ultima_vez"`
 	// Parecido só vem quando o exercício ainda não tem peso no histórico e há outro próximo que
 	// tem. É referência, não sugestão de carga.
 	Parecido *Parecido `json:"parecido,omitempty"`

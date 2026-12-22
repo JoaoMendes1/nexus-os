@@ -58,6 +58,8 @@ export type ExercicioDaSessao = {
   exercicio: Exercicio
   substituiu: { id: number; nome: string } | null
   alvo: Alvo | null
+  // Motivo de ter pulado (ou parado no meio); null quando não pulou.
+  pulado?: string | null
   series: Serie[]
   ultima_vez: { data: string; series: SerieAnterior[] } | null
   progressao: Progressao | null

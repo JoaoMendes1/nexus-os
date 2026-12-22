@@ -136,3 +136,33 @@ func TestTreinoAoVivoPelaConversa(t *testing.T) {
 		t.Fatalf("meu xp: %s", txt)
 	}
 }
+
+func TestPularEJuntarPelaConversa(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario()
+	a.exec("INSERT INTO exercises (user_id, name) VALUES ($1, 'Voador de teste'), ($1, 'Voador na máquina de teste')", uid)
+	token, _ := a.criarToken(uid, EscopoLer, EscopoRegistrar)
+	s := a.conectar(token)
+	a.exec("INSERT INTO workout_sessions (user_id, started_at) VALUES ($1, now())", uid)
+	chamar(t, s, "registrar_serie", map[string]any{"exercicio": "voador na máquina de teste", "carga_kg": 66, "reps": 12})
+
+	if txt, erro := chamar(t, s, "pular_exercicio", map[string]any{"exercicio": "voador"}); !erro || !strings.Contains(txt, "motivo") {
+		t.Fatalf("sem motivo: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "pular_exercicio", map[string]any{"exercicio": "voador", "motivo": "a academia fecha"}); erro || !strings.Contains(txt, `"pulado":true`) {
+		t.Fatalf("pular: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "pular_exercicio", map[string]any{"exercicio": "voador", "desfazer": true}); erro || !strings.Contains(txt, `"pulado":false`) {
+		t.Fatalf("desfazer: %s", txt)
+	}
+	// Nome parcial não escolhe exercício numa ação sem volta.
+	if txt, erro := chamar(t, s, "juntar_exercicios", map[string]any{"sai": "na máquina", "fica": "Voador de teste"}); !erro || !strings.Contains(txt, "nome exato") {
+		t.Fatalf("nome parcial: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "juntar_exercicios", map[string]any{"sai": "voador na maquina de teste", "fica": "voador de teste"}); erro || !strings.Contains(txt, `"series":1`) {
+		t.Fatalf("juntar: %s", txt)
+	}
+	if txt, _ := chamar(t, s, "listar_exercicios", nil); strings.Contains(txt, "máquina") {
+		t.Fatalf("catálogo: %s", txt)
+	}
+}

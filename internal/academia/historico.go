@@ -43,7 +43,8 @@ type ExercicioDoHistorico struct {
 	Nome    string          `json:"nome"`
 	PorLado bool            `json:"por_lado"`
 	Notas   *string         `json:"notas"`
-	Series  []SerieAnterior `json:"series"` // pode vir vazia: aí as notas dizem o porquê
+	Pulado  *string         `json:"pulado,omitempty"` // motivo, quando o usuário pulou ou parou no meio
+	Series  []SerieAnterior `json:"series"`           // pode vir vazia: aí as notas ou o motivo do pulo dizem o porquê
 }
 
 type DescansoMarcado struct {
@@ -181,7 +182,7 @@ func montarTreinosDoHistorico(linhas []db.SeriesDoPeriodoRow, fuso *time.Locatio
 		if l.ItemID.Int64 != itemAtual {
 			itemAtual = l.ItemID.Int64
 			t.Exercicios = append(t.Exercicios, ExercicioDoHistorico{
-				Nome: l.Exercicio.String, PorLado: l.PerSide.Bool, Notas: texto(l.NotasExercicio), Series: []SerieAnterior{},
+				Nome: l.Exercicio.String, PorLado: l.PerSide.Bool, Notas: texto(l.NotasExercicio), Pulado: texto(l.SkipReason), Series: []SerieAnterior{},
 			})
 		}
 		if !l.SetNumber.Valid {
