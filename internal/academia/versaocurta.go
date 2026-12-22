@@ -1,0 +1,122 @@
+package academia
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// Versão curta do treino e corte por grupo em pausa: as duas formas de o treino do dia se
+// adaptar sem mexer no plano.
+
+const (
+	minutosCurta      = 35
+	economiaMinima    = 15 // a versão curta só aparece se poupar ao menos isto
+	segundosPorSerie  = 45
+	descansoPadraoSeg = 90
+)
+
+// segundosDoItem estima o tempo de um exercício (a mesma conta de duracaoEstimada, na tela).
+func segundosDoItem(it ItemDoDia) int {
+	descanso := descansoPadraoSeg
+	if it.Alvo.DescansoS != nil {
+		descanso = int(*it.Alvo.DescansoS)
+	}
+	return int(it.Alvo.Series) * (segundosPorSerie + descanso)
+}
+
+// marcarVersaoCurta escolhe o que fazer com pouco tempo: primeiro um exercício de cada grupo,
+// na ordem do plano (os principais vêm antes), depois o que ainda couber. Marca os escolhidos
+// e devolve a duração em minutos, ou nil quando encurtar não vale a pena.
+func marcarVersaoCurta(itens []ItemDoDia) *int {
+	limite := minutosCurta * 60
+	total, usado := 0, 0
+	grupos := map[string]bool{}
+	marcar := func(i int) bool {
+		custo := segundosDoItem(itens[i])
+		// O primeiro entra sempre: um exercício longo sozinho ainda é o treino mais curto possível.
+		if usado > 0 && usado+custo > limite {
+			return false
+		}
+		itens[i].NaCurta = true
+		usado += custo
+		return true
+	}
+	for i, it := range itens {
+		total += segundosDoItem(it)
+		if g := grupoDoItem(it); !grupos[g] && marcar(i) {
+			grupos[g] = true
+		}
+	}
+	if total-usado < economiaMinima*60 {
+		for i := range itens {
+			itens[i].NaCurta = false
+		}
+		return nil
+	}
+	for i := range itens {
+		if !itens[i].NaCurta {
+			marcar(i)
+		}
+	}
+	if total-usado < economiaMinima*60 {
+		for i := range itens {
+			itens[i].NaCurta = false
+		}
+		return nil
+	}
+	min := (usado + 30) / 60
+	return &min
+}
+
+func grupoDoItem(it ItemDoDia) string {
+	if it.Exercicio.Grupo == nil {
+		return ""
+	}
+	return normalizar(*it.Exercicio.Grupo)
+}
+
+// cortarPausados tira os exercícios que usam um grupo em pausa, como músculo principal ou
+// secundário. Se nada sobrasse, devolve o treino inteiro: quem escolheu assim mesmo decide.
+func cortarPausados(f fatos, itens []ItemDoDia) (ficam []ItemDoDia, cortados []string) {
+	ficam, cortados = []ItemDoDia{}, []string{}
+	for _, it := range itens {
+		usaPausado := it.Exercicio.Grupo != nil && emPausa(f, *it.Exercicio.Grupo)
+		for _, m := range it.Exercicio.MusculosSecundarios {
+			usaPausado = usaPausado || emPausa(f, m)
+		}
+		if usaPausado {
+			cortados = append(cortados, it.Exercicio.Nome)
+			continue
+		}
+		ficam = append(ficam, it)
+	}
+	if len(ficam) == 0 {
+		return itens, []string{}
+	}
+	return ficam, cortados
+}
+
+// itensParaComecar são os exercícios que entram na sessão: os mesmos que a tela mostrou.
+func (s *Servico) itensParaComecar(ctx context.Context, uid pgtype.UUID, treinoID int64, curto bool) ([]ItemDoDia, error) {
+	f, _, err := s.carregarFatos(ctx, uid, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	itens, err := s.exerciciosDoTreino(ctx, uid, treinoID)
+	if err != nil {
+		return nil, err
+	}
+	itens, _ = cortarPausados(f, itens)
+	if !curto || marcarVersaoCurta(itens) == nil {
+		return itens, nil
+	}
+	curtos := itens[:0:0]
+	for _, it := range itens {
+		if it.NaCurta {
+			curtos = append(curtos, it)
+		}
+	}
+	return curtos, nil
+}

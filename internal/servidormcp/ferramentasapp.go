@@ -200,7 +200,46 @@ func exercicioDoTreinoAberto(e academia.Estado, nome string) (academia.Exercicio
 	return academia.ExercicioDaSessao{}, &academia.Erro{Status: http.StatusNotFound, Mensagem: fmt.Sprintf("nenhum exercício chamado %q no treino em andamento; o treino tem: %v", nome, nomes)}
 }
 
+type entradaResposta struct {
+	Motivo string `json:"motivo" jsonschema:"descanso (foi folga), sem_tempo, cansaco (ou doença), dor, compromisso (viagem, evento) ou sem_vontade"`
+	Grupo  string `json:"grupo,omitempty" jsonschema:"só com motivo dor: o grupo muscular que dói (ex.: Ombros)"`
+	Dias   int    `json:"dias,omitempty" jsonschema:"só com motivo dor: quantos dias pausar, contando hoje; vazio é 7"`
+}
+
+type entradaPausa struct {
+	Grupo   string `json:"grupo" jsonschema:"grupo muscular do catálogo (ex.: Ombros)"`
+	Dias    int    `json:"dias,omitempty" jsonschema:"quantos dias pausar, contando hoje (1 a 60); vazio é 7"`
+	Retomar bool   `json:"retomar,omitempty" jsonschema:"true acaba com a pausa antes da hora"`
+}
+
 func (s *Servidor) registrarFerramentasDoApp() {
+	ferramenta(s, "responder_treinador", EscopoRegistrar,
+		"Grava por que o usuário não treinou nos dias que o treinador perguntou (\"perguntar\" em treino_do_dia). Descanso tira "+
+			"os dias das faltas; dor põe o grupo em pausa, e os exercícios dele saem dos próximos treinos.",
+		func(ctx context.Context, c chamador, in entradaResposta) (string, error) {
+			t, err := s.academia.ResponderFalta(ctx, c.uid, academia.RespostaDaFalta{Motivo: in.Motivo, Grupo: in.Grupo, Dias: in.Dias}, time.Now())
+			if err != nil {
+				return "", err
+			}
+			return emJSON(t)
+		})
+
+	ferramenta(s, "pausar_grupo", EscopoRegistrar,
+		"Tira um grupo muscular dos treinos por alguns dias, por dor ou lesão, ou o traz de volta (retomar). O plano não muda.",
+		func(ctx context.Context, c chamador, in entradaPausa) (string, error) {
+			var t academia.Treinador
+			var err error
+			if in.Retomar {
+				t, err = s.academia.RetomarGrupo(ctx, c.uid, in.Grupo, time.Now())
+			} else {
+				t, err = s.academia.PausarGrupo(ctx, c.uid, in.Grupo, in.Dias, time.Now())
+			}
+			if err != nil {
+				return "", err
+			}
+			return emJSON(t)
+		})
+
 	ferramenta(s, "ver_plano", EscopoLer,
 		"Mostra os planos de treino do usuário, como a tela Plano do app: cada treino (Push A, Legs B...) com os "+
 			"exercícios na ordem, séries, faixa de repetições, carga alvo (total em kg), descanso, notas e se o app sugere "+

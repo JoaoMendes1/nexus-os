@@ -58,3 +58,33 @@ self.addEventListener('fetch', (event) => {
     )
   }
 })
+
+// Aviso do treinador (internal/avisos): chega com o app fechado. O navegador exige mostrar
+// uma notificação a cada push, então mensagem ilegível também mostra uma, genérica.
+self.addEventListener('push', (event) => {
+  let aviso = {}
+  try {
+    aviso = event.data ? event.data.json() : {}
+  } catch {
+    aviso = {}
+  }
+  event.waitUntil(
+    self.registration.showNotification(aviso.titulo || 'Seu treinador', {
+      body: aviso.texto || '',
+      icon: '/icone-192.png',
+      lang: 'pt-BR',
+      tag: 'treino',
+    }),
+  )
+})
+
+// Tocar no aviso traz o app que já está aberto, ou abre o Início.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((janelas) => {
+      const aberta = janelas[0]
+      return aberta ? aberta.focus() : self.clients.openWindow('/')
+    }),
+  )
+})
