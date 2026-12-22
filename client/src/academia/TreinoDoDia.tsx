@@ -155,8 +155,7 @@ function LinhaDoExercicio({ numero, item }: { numero: number; item: ItemDoDia })
   if (p?.acao === 'subir' && p.carga_kg === null) {
     carga = (
       <>
-        {formatarCarga(alvo.carga_kg, ex)}
-        {alvo.carga_kg !== null && ' · '}
+        {formatarCarga(p.carga_anterior_kg, ex)} ·{' '}
         <span className="font-semibold text-riqueza">pode subir o peso</span> (chegou ao máximo da última vez)
       </>
     )

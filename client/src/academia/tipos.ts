@@ -49,6 +49,9 @@ export type MemoriaCurta = {
   data: string
 }
 
+// O que já foi feito num exercício próximo, quando este ainda não tem peso no histórico.
+export type Parecido = { exercicio: Exercicio; ultima_vez: { data: string; series: SerieAnterior[] } }
+
 export type ExercicioDaSessao = {
   id: number
   posicao: number
@@ -58,6 +61,7 @@ export type ExercicioDaSessao = {
   series: Serie[]
   ultima_vez: { data: string; series: SerieAnterior[] } | null
   progressao: Progressao | null
+  parecido?: Parecido | null
   memorias?: MemoriaCurta[]
 }
 
@@ -78,6 +82,7 @@ export type ItemDoDia = {
   alvo: Alvo
   ultima_vez: { data: string; series: SerieAnterior[] } | null
   progressao: Progressao | null
+  parecido?: Parecido | null
 }
 
 // O treino do dia: qual, por quê (frase pronta) e o que fazer em cada exercício.

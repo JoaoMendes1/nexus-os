@@ -141,5 +141,22 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 		}
 		sessao.Exercicios = append(sessao.Exercicios, e)
 	}
+
+	noTreino, faltaPeso := map[int64]bool{}, false
+	for _, e := range sessao.Exercicios {
+		noTreino[e.Exercicio.ID] = true
+		faltaPeso = faltaPeso || !temCarga(e.UltimaVez)
+	}
+	if faltaPeso {
+		candidatos, err := s.exerciciosComCarga(ctx, uid)
+		if err != nil {
+			return sessao, err
+		}
+		for i := range sessao.Exercicios {
+			if e := &sessao.Exercicios[i]; !temCarga(e.UltimaVez) {
+				e.Parecido = maisParecido(e.Exercicio, candidatos, noTreino)
+			}
+		}
+	}
 	return sessao, nil
 }

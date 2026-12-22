@@ -53,6 +53,8 @@ type ItemDoDia struct {
 	Alvo       Alvo        `json:"alvo"`
 	UltimaVez  *UltimaVez  `json:"ultima_vez"`
 	Progressao *Progressao `json:"progressao"`
+	// Parecido só vem quando falta peso no histórico (ver ExercicioDaSessao.Parecido).
+	Parecido *Parecido `json:"parecido,omitempty"`
 }
 
 // TreinoDaSemana é um treino concluído na semana atual (segunda a domingo).
@@ -397,6 +399,23 @@ func (s *Servico) exerciciosDoTreino(ctx context.Context, uid pgtype.UUID, trein
 			item.Progressao = progressaoDupla(item.Exercicio, item.Alvo, item.UltimaVez)
 		}
 		lista = append(lista, item)
+	}
+
+	noTreino, faltaPeso := map[int64]bool{}, false
+	for _, it := range lista {
+		noTreino[it.Exercicio.ID] = true
+		faltaPeso = faltaPeso || !temCarga(it.UltimaVez)
+	}
+	if faltaPeso {
+		candidatos, err := s.exerciciosComCarga(ctx, uid)
+		if err != nil {
+			return nil, err
+		}
+		for i := range lista {
+			if it := &lista[i]; !temCarga(it.UltimaVez) {
+				it.Parecido = maisParecido(it.Exercicio, candidatos, noTreino)
+			}
+		}
 	}
 	return lista, nil
 }

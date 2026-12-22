@@ -1163,6 +1163,84 @@ func (q *Queries) TrocarExercicioDaSessao(ctx context.Context, arg TrocarExercic
 	return err
 }
 
+const ultimaVezComCarga = `-- name: UltimaVezComCarga :many
+SELECT e.id AS exercise_id, e.name, e.muscle_group, e.equipment, e.load_unit, e.reps_unit, e.per_side,
+       ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
+       sl.load_kg AS load_kg, sl.reps, sl.rir, sl.warmup
+FROM exercises e
+CROSS JOIN LATERAL (
+    SELECT ws.id, ws.started_at, ws.imported
+    FROM workout_sessions ws
+    JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
+    WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL
+      AND se.exercise_id = e.id
+      AND EXISTS (SELECT 1 FROM set_logs s
+                   WHERE s.session_exercise_id = se.id AND s.load_kg IS NOT NULL AND NOT s.warmup)
+    ORDER BY ws.started_at DESC
+    LIMIT 1
+) ant
+JOIN session_exercises se2 ON se2.session_id = ant.id AND se2.user_id = $1 AND se2.exercise_id = e.id
+JOIN set_logs sl ON sl.session_exercise_id = se2.id AND sl.user_id = $1
+WHERE e.user_id = $1 AND e.load_unit = 'kg'
+ORDER BY e.id, se2.position, sl.set_number
+`
+
+type UltimaVezComCargaRow struct {
+	ExerciseID     int64
+	Name           string
+	MuscleGroup    pgtype.Text
+	Equipment      pgtype.Text
+	LoadUnit       string
+	RepsUnit       string
+	PerSide        bool
+	StartedAt      pgtype.Timestamptz
+	Imported       bool
+	NotasExercicio pgtype.Text
+	SetNumber      int32
+	LoadKg         pgtype.Float8
+	Reps           pgtype.Int4
+	Rir            pgtype.Int4
+	Warmup         bool
+}
+
+// Todo exercício com peso já registrado, com as séries do treino concluído mais recente em que
+// isso aconteceu. Serve de referência para um exercício parecido que ainda não tem histórico.
+func (q *Queries) UltimaVezComCarga(ctx context.Context, userID pgtype.UUID) ([]UltimaVezComCargaRow, error) {
+	rows, err := q.db.Query(ctx, ultimaVezComCarga, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UltimaVezComCargaRow{}
+	for rows.Next() {
+		var i UltimaVezComCargaRow
+		if err := rows.Scan(
+			&i.ExerciseID,
+			&i.Name,
+			&i.MuscleGroup,
+			&i.Equipment,
+			&i.LoadUnit,
+			&i.RepsUnit,
+			&i.PerSide,
+			&i.StartedAt,
+			&i.Imported,
+			&i.NotasExercicio,
+			&i.SetNumber,
+			&i.LoadKg,
+			&i.Reps,
+			&i.Rir,
+			&i.Warmup,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ultimaVezDosExerciciosDaSessao = `-- name: UltimaVezDosExerciciosDaSessao :many
 SELECT atual.exercise_id, ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
        sl.load_kg AS load_kg, sl.reps, sl.rir, sl.warmup
