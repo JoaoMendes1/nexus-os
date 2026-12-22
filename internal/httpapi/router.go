@@ -48,6 +48,7 @@ type Deps struct {
 	Academia Modulo
 	XP       Modulo
 	IA       Modulo
+	Corpo    Modulo
 	Avisos   Modulo
 	// TokensMCP são as rotas de Ajustes que criam e revogam tokens do MCP (atrás do login).
 	TokensMCP Modulo
@@ -84,6 +85,9 @@ func NewRouter(d Deps) http.Handler {
 				}
 				if d.IA != nil {
 					r.Mount("/ia", d.IA.Rotas())
+				}
+				if d.Corpo != nil {
+					r.Mount("/corpo", d.Corpo.Rotas())
 				}
 				if d.Avisos != nil {
 					r.Mount("/avisos", d.Avisos.Rotas())
