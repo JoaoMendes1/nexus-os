@@ -22,6 +22,7 @@ export type TreinoDaAgenda = {
   minutos: number | null // null quando registrado depois
   exercicios: string[]
   series: number
+  // motivo vazio: concluiu o treino sem fazer e sem dizer por quê.
   pulados?: { exercicio: string; motivo: string }[]
 }
 

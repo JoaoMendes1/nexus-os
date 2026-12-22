@@ -1,11 +1,11 @@
-import { ClipboardList, Info, Play, Plus, Timer } from 'lucide-react'
+import { CalendarPlus, ClipboardList, Info, Play, Plus, Timer } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { botao, botaoSecundario } from '../components/ui/classes'
 import { Cartao } from '../components/ui/Cartao'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
 import { duracaoEstimada, formatarCarga, formatarMeta, resumirSerie, tituloDoTreino } from './formato'
-import type { Estado, ItemDoDia } from './tipos'
+import type { ComoComecar, Estado, ItemDoDia } from './tipos'
 
 // "O que fazer hoje": o treino recomendado, o porquê e cada exercício com a meta. Responde
 // à pergunta da tela inicial sem precisar abrir outra.
@@ -16,10 +16,11 @@ export function TreinoDoDia({
 }: {
   estado: Estado
   ocupado: boolean
-  aoComecar: (treinoId: number | null, curto?: boolean) => void
+  aoComecar: (treinoId: number | null, como?: ComoComecar) => void
 }) {
   const [escolhendo, setEscolhendo] = useState(false)
   const [querCurta, setQuerCurta] = useState(false)
+  const [semReposicao, setSemReposicao] = useState(false)
 
   if (estado.sessao) {
     const feitas = estado.sessao.exercicios.reduce((t, e) => t + e.series.length, 0)
@@ -58,7 +59,9 @@ export function TreinoDoDia({
   const outros = estado.treinos.filter((t) => t.id !== rec.treino.id)
   const minutosCurta = rec.minutos_curta ?? null
   const curta = querCurta && minutosCurta !== null
-  const exercicios = curta ? rec.exercicios.filter((e) => e.na_curta) : rec.exercicios
+  const reposto = rec.exercicios.find((e) => e.repor)
+  const exercicios = rec.exercicios.filter((e) => (curta ? e.na_curta : !(semReposicao && e.repor)))
+  const como: ComoComecar = { curto: curta, semReposicao }
   const cortados = rec.cortados ?? []
   const n = exercicios.length
   return (
@@ -75,7 +78,7 @@ export function TreinoDoDia({
           titulo={titulo}
           ocupado={ocupado}
           treinoId={rec.treino.id}
-          aoComecar={() => aoComecar(rec.treino.id, curta)}
+          aoComecar={() => aoComecar(rec.treino.id, como)}
           aoEscolher={() => setEscolhendo((v) => !v)}
         />
       </div>
@@ -86,6 +89,23 @@ export function TreinoDoDia({
       </p>
       {cortados.length > 0 && (
         <p className="mt-2 px-3 text-sm text-text-muted">Fora hoje, por causa da pausa: {cortados.join(', ')}.</p>
+      )}
+      {reposto?.repor && !curta && (
+        <div className="mt-2 flex items-start gap-2 rounded-xl border border-xp/40 px-3 py-2.5 text-sm">
+          <CalendarPlus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+          <span className="min-w-0 flex-1">
+            {semReposicao ? (
+              <>{reposto.exercicio.nome} ficou de fora hoje.</>
+            ) : (
+              <>
+                <strong>{reposto.exercicio.nome}</strong> ficou faltando no {reposto.repor.treino} e entrou aqui.
+              </>
+            )}
+          </span>
+          <button type="button" className="shrink-0 font-semibold underline" onClick={() => setSemReposicao((v) => !v)}>
+            {semReposicao ? 'Pôr de volta' : 'Hoje não'}
+          </button>
+        </div>
       )}
       {minutosCurta !== null && (
         <button
@@ -112,7 +132,7 @@ export function TreinoDoDia({
         titulo={titulo}
         treinoId={rec.treino.id}
         ocupado={ocupado}
-        aoComecar={() => aoComecar(rec.treino.id, curta)}
+        aoComecar={() => aoComecar(rec.treino.id, como)}
         aoEscolher={() => setEscolhendo((v) => !v)}
       />
 
@@ -197,6 +217,7 @@ function LinhaDoExercicio({ numero, item }: { numero: number; item: ItemDoDia })
           {meta}
           {carga && <> · {carga}</>}
         </span>
+        {item.repor && <span className="block text-sm font-semibold text-xp">Faltou no {item.repor.treino}</span>}
       </span>
     </li>
   )

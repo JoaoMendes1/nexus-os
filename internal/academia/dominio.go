@@ -46,18 +46,18 @@ func (s *Servico) EstadoDoTreino(ctx context.Context, uid pgtype.UUID) (Estado, 
 	return s.montarEstado(ctx, uid)
 }
 
+// ComoComecar são as escolhas de quem começa um treino do plano. O valor zero é o treino inteiro,
+// com o que houver para repor hoje.
+type ComoComecar struct {
+	// Curto deixa só os exercícios da versão curta, sem reposição.
+	Curto bool
+	// SemReposicao deixa de fora o exercício que ficou faltando em outro treino da semana.
+	SemReposicao bool
+}
+
 // Comecar abre a sessão e copia para ela os exercícios do treino do plano, na ordem. Daqui
 // em diante a sessão é independente: mudar o plano não mexe nela. treinoID nil é treino livre.
-func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64) error {
-	return s.comecarTreino(ctx, uid, treinoID, false)
-}
-
-// ComecarCurto abre a sessão só com os exercícios da versão curta do treino.
-func (s *Servico) ComecarCurto(ctx context.Context, uid pgtype.UUID, treinoID int64) error {
-	return s.comecarTreino(ctx, uid, &treinoID, true)
-}
-
-func (s *Servico) comecarTreino(ctx context.Context, uid pgtype.UUID, treinoID *int64, curto bool) error {
+func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64, como ComoComecar) error {
 	var treino pgtype.Int8
 	var itens []ItemDoDia
 	if treinoID != nil {
@@ -69,7 +69,7 @@ func (s *Servico) comecarTreino(ctx context.Context, uid pgtype.UUID, treinoID *
 			return naoEncontrado("treino do plano não encontrado")
 		}
 		treino = pgtype.Int8{Int64: *treinoID, Valid: true}
-		if itens, err = s.itensParaComecar(ctx, uid, *treinoID, curto); err != nil {
+		if itens, err = s.itensParaComecar(ctx, uid, *treinoID, como); err != nil {
 			return err
 		}
 	}
@@ -92,8 +92,12 @@ func (s *Servico) comecarTreino(ctx context.Context, uid pgtype.UUID, treinoID *
 			return err
 		}
 		for _, item := range itens {
+			var repor pgtype.Int2
+			if item.Repor != nil {
+				repor = pgtype.Int2{Int16: int16(item.Alvo.Series), Valid: true}
+			}
 			if _, err := q.AdicionarExercicioNaSessao(ctx, db.AdicionarExercicioNaSessaoParams{
-				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID,
+				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID, MakeupSets: repor,
 			}); err != nil {
 				return err
 			}

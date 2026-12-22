@@ -57,6 +57,7 @@ export function ExercicioAtual({
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-wide lg:text-3xl">{ex.nome}</h2>
+            {item.reposicao && <p className="text-sm font-semibold text-xp">Ficou faltando em outro treino da semana</p>}
             {item.substituiu && <p className="text-sm text-text-muted">no lugar de {item.substituiu.nome}</p>}
           </div>
           <button

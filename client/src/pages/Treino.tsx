@@ -7,6 +7,7 @@ import { Dica, ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
 import { ehErroDeRede, enfileirarSerieOffline, lerFilaOffline, salvarFilaOffline, type SerieNaFila } from '../academia/filaOffline'
 import { formatarHora, formatarNumero, gruposDe, listarGrupos } from '../academia/formato'
 import { JuntarExercicio } from '../academia/JuntarExercicio'
+import { OQueFaltou } from '../academia/OQueFaltou'
 import { PularExercicio } from '../academia/PularExercicio'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import { TimerDescanso } from '../academia/TimerDescanso'
@@ -92,7 +93,8 @@ function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boo
       <CabecalhoPagina titulo="Treino" subtitulo={estado.proximo ? `Plano: ${estado.proximo.plano}` : undefined} />
       <div className="cascata flex max-w-5xl flex-col gap-4">
         {estado.concluido && <ResumoConcluido concluido={estado.concluido} />}
-        <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id, curto) => void executar(() => academia.comecar(id, curto))} />
+        {estado.reposicao && <OQueFaltou reposicao={estado.reposicao} />}
+        <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id, como) => void executar(() => academia.comecar(id, como))} />
       </div>
     </>
   )
@@ -306,6 +308,7 @@ function TreinoAoVivo({
         <div className="mb-4">
           <Concluir
             temSerie={temSerie}
+            faltando={sessao.exercicios.filter((e) => seriesValidas(e) < (e.alvo?.series ?? 1)).map((e) => e.exercicio.nome)}
             ocupado={ocupado}
             aoConcluir={(notas) => {
               descanso.parar()
@@ -573,12 +576,14 @@ function ListaDoTreino({
 
 function Concluir({
   temSerie,
+  faltando,
   ocupado,
   aoConcluir,
   aoDescartar,
   aoVoltar,
 }: {
   temSerie: boolean
+  faltando: string[]
   ocupado: boolean
   aoConcluir: (notas: string) => void
   aoDescartar: () => void
@@ -590,6 +595,12 @@ function Concluir({
       {temSerie ? (
         <>
           <p className="font-display font-semibold">Concluir o treino?</p>
+          {faltando.length > 0 && (
+            <p className="text-sm">
+              <strong>{faltando.length === 1 ? 'Falta terminar 1 exercício' : `Falta terminar ${faltando.length} exercícios`}:</strong>{' '}
+              {faltando.join(', ')}. Pode concluir: eu digo em seguida o que vale repor.
+            </p>
+          )}
           <label className="flex flex-col gap-1 text-sm font-medium">
             Notas (opcional)
             <textarea

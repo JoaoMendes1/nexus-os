@@ -119,6 +119,16 @@ export function dataRelativa(texto: string, agora = new Date()): string {
   return lerDia(texto).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 }
 
+// "hoje", "amanhã" ou "na quinta".
+export function quando(data: string, agora = new Date()): string {
+  const d = lerDia(data)
+  const dias = Math.round((d.getTime() - new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime()) / 86_400_000)
+  if (dias === 0) return 'hoje'
+  if (dias === 1) return 'amanhã'
+  const nome = d.toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '')
+  return `${nome === 'sábado' || nome === 'domingo' ? 'no' : 'na'} ${nome}`
+}
+
 // Título do treino pelo que ele trabalha: "Treino de pernas". Sem grupo, o nome do plano.
 export function tituloDoTreino(grupos: string[], nome: string): string {
   return grupos[0] ? `Treino de ${grupos[0].toLowerCase()}` : nome

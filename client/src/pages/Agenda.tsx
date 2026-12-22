@@ -348,10 +348,11 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
             </ul>
           )}
           {t.pulados && (
-            <ul className="mt-2 flex flex-col gap-1 border-t border-border pt-2 text-sm text-text-muted" aria-label="Exercícios pulados">
+            <ul className="mt-2 flex flex-col gap-1 border-t border-border pt-2 text-sm text-text-muted" aria-label="Exercícios que ficaram de fora">
               {t.pulados.map((p, i) => (
                 <li key={i}>
-                  Pulou <span className="text-text">{p.exercicio}</span>: {p.motivo}
+                  {p.motivo ? 'Pulou' : 'Não fez'} <span className="text-text">{p.exercicio}</span>
+                  {p.motivo && `: ${p.motivo}`}
                 </li>
               ))}
             </ul>

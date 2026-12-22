@@ -67,10 +67,11 @@ VALUES (@user_id, sqlc.narg(plan_workout_id), now())
 RETURNING id;
 
 -- name: AdicionarExercicioNaSessao :one
-INSERT INTO session_exercises (user_id, session_id, exercise_id, position)
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets)
 VALUES (@user_id, @session_id, @exercise_id,
         (SELECT COALESCE(max(position), 0) + 1 FROM session_exercises
-          WHERE session_id = @session_id AND user_id = @user_id))
+          WHERE session_id = @session_id AND user_id = @user_id),
+        sqlc.narg(makeup_sets))
 RETURNING id;
 
 -- name: BuscarSessaoAberta :one
@@ -83,10 +84,12 @@ WHERE ws.user_id = $1 AND ws.finished_at IS NULL;
 SELECT EXISTS (SELECT 1 FROM workout_sessions
                 WHERE id = $1 AND user_id = $2 AND finished_at IS NULL);
 
--- O alvo vem do plano: mesma posição e mesmo exercício original. Um exercício adicionado na
--- hora não tem alvo; um trocado por substituto mantém séries e reps do original.
+-- O alvo vem do plano, pelo exercício original e não pela posição: a versão curta e o corte por
+-- pausa tiram exercícios e mudam as posições. Exercício reposto (makeup_sets) busca a faixa e a
+-- carga em outro treino do plano ativo. Um adicionado na hora, fora do plano, não tem alvo; um
+-- trocado por substituto mantém séries e reps do original.
 -- name: ListarExerciciosDaSessao :many
-SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason,
+SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.makeup_sets,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,
@@ -98,9 +101,15 @@ FROM session_exercises se
 JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
 JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
 LEFT JOIN exercises orig ON orig.id = se.substituted_from_exercise_id AND orig.user_id = se.user_id
-LEFT JOIN plan_exercises pe ON pe.plan_workout_id = ws.plan_workout_id AND pe.user_id = se.user_id
-      AND pe.position = se.position
-      AND pe.exercise_id = COALESCE(se.substituted_from_exercise_id, se.exercise_id)
+LEFT JOIN plan_exercises pe ON pe.user_id = se.user_id AND pe.id = (
+    SELECT p.id FROM plan_exercises p
+    JOIN plan_workouts pw ON pw.id = p.plan_workout_id AND pw.user_id = p.user_id
+    JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
+    WHERE p.user_id = se.user_id
+      AND p.exercise_id = COALESCE(se.substituted_from_exercise_id, se.exercise_id)
+      AND CASE WHEN se.makeup_sets IS NULL THEN p.plan_workout_id = ws.plan_workout_id ELSE wp.active END
+    ORDER BY (p.position = se.position) DESC, p.id
+    LIMIT 1)
 WHERE se.session_id = $1 AND se.user_id = $2
 ORDER BY se.position;
 

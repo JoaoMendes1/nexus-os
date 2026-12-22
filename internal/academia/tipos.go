@@ -83,6 +83,8 @@ type ExercicioDaSessao struct {
 	Exercicio  Exercicio   `json:"exercicio"`
 	Substituiu *Referencia `json:"substituiu"`
 	Alvo       *Alvo       `json:"alvo"`
+	// Reposicao diz que o exercício veio de outro treino da semana, onde ficou faltando.
+	Reposicao bool `json:"reposicao,omitempty"`
 	// Pulado é o motivo de não fazer (ou de parar no meio); nil quando não foi pulado.
 	Pulado    *string    `json:"pulado"`
 	Series    []Serie    `json:"series"`
@@ -118,6 +120,9 @@ type Estado struct {
 	Proximo *TreinoDoPlano `json:"proximo"`
 	// Recomendacao é o treino do dia com o porquê e os exercícios; só sem treino aberto.
 	Recomendacao *Recomendacao `json:"recomendacao"`
+	// Reposicao é o que ficou sem fazer nesta semana e o destino de cada exercício; só sem
+	// treino aberto, e nil quando nada faltou.
+	Reposicao *Reposicao `json:"reposicao"`
 	// Semana são os treinos concluídos desde segunda-feira.
 	Semana []TreinoDaSemana `json:"semana"`
 	// Treinos são todos os do plano ativo, para escolher outro que não o sugerido.

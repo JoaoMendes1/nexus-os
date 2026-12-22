@@ -96,7 +96,8 @@ type TreinoDaAgenda struct {
 	Pulados    []Pulado `json:"pulados,omitempty"`
 }
 
-// Pulado é um exercício que ficou de fora do treino, com o motivo que o usuário deu.
+// Pulado é um exercício que ficou de fora do treino, com o motivo que o usuário deu (vazio
+// quando ele concluiu sem dizer nada).
 type Pulado struct {
 	Exercicio string `json:"exercicio"`
 	Motivo    string `json:"motivo"`

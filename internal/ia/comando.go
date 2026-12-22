@@ -518,7 +518,7 @@ func (s *Servico) ExecutarComando(ctx context.Context, uid pgtype.UUID, cmd Coma
 				}
 			}
 		}
-		if err := s.academia.Comecar(ctx, uid, treinoID); err != nil {
+		if err := s.academia.Comecar(ctx, uid, treinoID, academia.ComoComecar{}); err != nil {
 			return ResultadoExecucao{}, err
 		}
 		return ResultadoExecucao{Ok: true, Acao: cmd.Acao, Mensagem: "Treino iniciado."}, nil

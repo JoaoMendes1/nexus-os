@@ -138,12 +138,15 @@ func (q *Queries) PrimeiroTreinoConcluido(ctx context.Context, userID pgtype.UUI
 }
 
 const puladosDosTreinosDoPeriodo = `-- name: PuladosDosTreinosDoPeriodo :many
-SELECT se.session_id, e.name, se.skip_reason::text AS motivo
+SELECT se.session_id, e.name, COALESCE(se.skip_reason, '')::text AS motivo
 FROM session_exercises se
 JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
 JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
-WHERE se.user_id = $1 AND ws.finished_at IS NOT NULL AND se.skip_reason IS NOT NULL
+WHERE se.user_id = $1 AND ws.finished_at IS NOT NULL
   AND ws.started_at >= $2 AND ws.started_at < $3
+  AND (se.skip_reason IS NOT NULL
+       OR (NOT ws.imported AND se.notes IS NULL
+           AND NOT EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id)))
 ORDER BY se.session_id, se.position
 `
 
@@ -159,7 +162,9 @@ type PuladosDosTreinosDoPeriodoRow struct {
 	Motivo    string
 }
 
-// Os exercícios pulados e o motivo, inclusive os que tiveram alguma série antes de parar.
+// Os exercícios pulados e o motivo, inclusive os que tiveram alguma série antes de parar, e os
+// que ficaram no treino sem nenhuma série nem nota (motivo vazio). Treino importado fica de fora
+// do segundo caso: lá, sem série quer dizer que o registro original não informou.
 func (q *Queries) PuladosDosTreinosDoPeriodo(ctx context.Context, arg PuladosDosTreinosDoPeriodoParams) ([]PuladosDosTreinosDoPeriodoRow, error) {
 	rows, err := q.db.Query(ctx, puladosDosTreinosDoPeriodo, arg.UserID, arg.De, arg.Ate)
 	if err != nil {

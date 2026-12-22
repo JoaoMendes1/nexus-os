@@ -211,6 +211,7 @@ type SessionExercise struct {
 	SubstitutedFromExerciseID pgtype.Int8
 	Notes                     pgtype.Text
 	SkipReason                pgtype.Text
+	MakeupSets                pgtype.Int2
 }
 
 type SetLog struct {

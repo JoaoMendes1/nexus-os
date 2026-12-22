@@ -168,6 +168,14 @@ nunca altera o histórico.
   treino do grupo muscular nem completa o treino do plano. Vale também para quem parou no meio: as
   séries feitas ficam. Registrar uma série desfaz o pulo. A edição do treino concluído não mostra o
   pulado sem séries, mas o mantém.
+- **Repor o que faltou** (`reposicao.go`): compara o que cada treino concluído da semana pedia com o que
+  foi feito, partindo do plano (a versão curta também conta). Para cada grupo, meta da semana menos
+  feitas menos previstas nos dias que a meta ainda usa (os mesmos do treinador). Cada exercício ganha um
+  destino: `repor` (dia e séries), `coberto`, `passar` ou `dor`. Nada é gravado: o plano é refeito a cada
+  leitura, então faltar ou treinar muda o resto sozinho. Só ao começar o treino do dia o exercício entra na
+  sessão, com as séries em `session_exercises.makeup_sets`; `sem_reposicao` o deixa de fora.
+- **A meta do exercício na sessão** é achada pelo exercício no treino do plano, não pela posição, que
+  muda quando a versão curta ou uma pausa tira alguém da lista.
 - **Juntar dois cadastros do mesmo aparelho** (`juntar.go`): treinos, plano, treino aberto e memórias
   passam a apontar para o exercício que fica; nenhuma série é regravada, então séries e notas não
   mudam. O nome que sai vai para `exercises.merged_names`: a conversa ainda o entende e a importação
