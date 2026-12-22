@@ -114,6 +114,7 @@ function TreinoAoVivo({
   const [telaAcesa, setTelaAcesa] = useState(false)
   const [filaOffline, setFilaOffline] = useState<SerieNaFila[]>(() => lerFilaOffline().filter((f) => f.sessao === sessao.id))
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null)
+  const faixaRef = useRef<HTMLDivElement>(null)
   const descanso = useDescanso()
 
   // Screen Wake Lock opcional: mantém a tela acesa durante o treino no celular.
@@ -183,6 +184,12 @@ function TreinoAoVivo({
   const indice = Math.max(0, sessao.exercicios.findIndex((e) => e.id === focoId))
   const item = sessao.exercicios[indice] as ExercicioDaSessao | undefined
   const total = sessao.exercicios.length
+  // Traz o exercício em foco para dentro da faixa, sem mexer na rolagem da página.
+  useEffect(() => {
+    const faixa = faixaRef.current
+    const chip = faixa?.children[indice] as HTMLElement | undefined
+    if (faixa && chip) faixa.scrollLeft = chip.offsetLeft - faixa.offsetLeft - (faixa.clientWidth - chip.offsetWidth) / 2
+  }, [indice])
   const temSerie = sessao.exercicios.some((e) => e.series.length > 0)
 
   async function registrar(v: Parameters<typeof academia.registrar>[2]) {
@@ -307,6 +314,11 @@ function TreinoAoVivo({
         </nav>
 
         <div className="flex min-w-0 flex-col gap-4">
+          {/* `contents`: a barra gruda no topo durante a coluna inteira, não só dentro da div. */}
+          <div className="contents xl:hidden">
+            <TimerDescanso descanso={descanso} />
+          </div>
+
           {/* No celular: chips clicáveis em linha para pular direto quando um aparelho está ocupado */}
           {total > 0 && (
             <div className="lg:hidden space-y-2">
@@ -317,7 +329,7 @@ function TreinoAoVivo({
                 </strong>{' '}
                 · toque para pular
               </p>
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
+              <div ref={faixaRef} className="sem-barra flex gap-1.5 overflow-x-auto pb-1">
                 {sessao.exercicios.map((e, i) => {
                   const concluido = seriesValidas(e) >= (e.alvo?.series ?? 1)
                   const ativo = i === indice
@@ -347,13 +359,15 @@ function TreinoAoVivo({
 
           {item ? (
             <ExercicioAtual
-              key={item.id}
+              // Trocar por outro exercício recomeça o formulário: o peso do anterior não serve.
+              key={`${item.id}-${item.exercicio.id}`}
               item={item}
               ocupado={ocupado}
               aoRegistrar={registrar}
               aoCorrigir={(s, v) => executar(() => academia.corrigir(s.id, v))}
               aoApagar={(s) => void executar(() => academia.apagar(s.id))}
               aoTrocar={() => setSeletor({ trocar: item })}
+              aoTrocarPor={(id) => void executar(() => academia.trocar(sessao.id, item.id, id))}
               aoAtualizarExercicio={() => aoRecarregar()}
             />
           ) : (
@@ -387,10 +401,6 @@ function TreinoAoVivo({
             <Plus aria-hidden="true" className="size-5" />
             Adicionar exercício
           </button>
-
-          <div className="xl:hidden">
-            <TimerDescanso descanso={descanso} />
-          </div>
 
           {!concluindo && (
             <button type="button" className={`${botaoSecundario} lg:hidden`} onClick={() => setConcluindo(true)}>

@@ -63,3 +63,16 @@
   para ver o resto?
 - **Conferência:** `go test -p 1 ./internal/servidormcp/ -run Historico` com
   `TEST_DATABASE_URL` definida.
+
+## Meta do plano que parece peso já feito
+
+- **Resolvida em 21/12/2026**, na issue #60.
+- **Incidente (21/12/2026):** no treino ao vivo, a remada aparecia com 36 kg preenchidos e sem
+  última vez. Quem treina tinha feito uma remada no treino anterior e concluiu que o registro
+  sumiu e que o peso estava errado.
+- **Causa:** o treino importado usou outro cadastro ("articulada", não "unilateral"). Sem
+  histórico no cadastro do plano, a tela usava a carga alvo sem dizer de onde ela vinha.
+- **O que torna isso silencioso:** nenhum dado se perdeu e nenhum erro aparece: cada parte
+  responde certo sobre o próprio cadastro.
+- **Pergunta obrigatória:** todo número preenchido pelo app diz se veio do plano ou do que foi feito?
+- **Conferência:** `go test -p 1 ./internal/academia/ -run Parecido` e `npm test -- Treino`.

@@ -19,6 +19,7 @@ export function FormSerie({
   exercicio,
   numero,
   sugestao,
+  cargaDoPlano = false,
   corrigindo,
   podeApagar,
   ocupado,
@@ -30,6 +31,8 @@ export function FormSerie({
   exercicio: Exercicio
   numero: number
   sugestao: Sugestao
+  // A carga que já vem preenchida é a meta do plano, não algo que já foi feito.
+  cargaDoPlano?: boolean
   corrigindo?: Serie
   podeApagar?: boolean
   ocupado: boolean
@@ -42,7 +45,8 @@ export function FormSerie({
   const divisor = exercicio.por_lado ? 2 : 1
   const inicial = corrigindo ? { cargaKg: corrigindo.carga_kg, reps: corrigindo.reps } : sugestao
 
-  const [carga, setCarga] = useState(inicial.cargaKg === null ? '' : formatarNumero(inicial.cargaKg / divisor))
+  const cargaInicial = inicial.cargaKg === null ? '' : formatarNumero(inicial.cargaKg / divisor)
+  const [carga, setCarga] = useState(cargaInicial)
   const [reps, setReps] = useState(inicial.reps === null ? '' : String(inicial.reps))
   const [rir, setRir] = useState<number | null>(corrigindo?.rir ?? null)
   const [aquecimento, setAquecimento] = useState<boolean>(Boolean(corrigindo?.aquecimento))
@@ -102,7 +106,7 @@ export function FormSerie({
       {corrigindo && <p className="font-display font-semibold">Corrigir série {numero}</p>}
       <div className={`grid gap-3 ${semCarga ? '' : 'sm:grid-cols-2'}`}>
         {!semCarga && (
-          <Campo rotulo={rotuloCarga}>
+          <Campo rotulo={cargaDoPlano && carga === cargaInicial ? `${rotuloCarga} · meta do plano` : rotuloCarga}>
             <button type="button" className={botaoPasso} onClick={() => somarCarga(-passo)} aria-label="Diminuir carga">
               <Minus aria-hidden="true" className="size-5" />
             </button>

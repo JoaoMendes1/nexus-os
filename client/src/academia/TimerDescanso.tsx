@@ -2,7 +2,8 @@ import { Timer, Volume2, VolumeX } from 'lucide-react'
 import type { Descanso } from './descanso'
 import { formatarDescanso, formatarTempo } from './formato'
 
-// Descanso entre séries. No celular, barra presa acima do menu, só durante o descanso. No
+// Descanso entre séries. No celular, barra presa no topo, só durante o
+// descanso: embaixo ela cobriria o botão de salvar e ficaria sob o microfone. No
 // notebook, um cartão fixo na coluna da direita, que mostra o descanso do plano enquanto parado.
 export function TimerDescanso({
   descanso,
@@ -58,41 +59,37 @@ export function TimerDescanso({
 
   if (!descanso.ativo) return null
   return (
-    <>
-      {/* No celular a barra flutua sobre o fim da página; o espaço evita cobrir o último botão. */}
-      <div aria-hidden="true" className="h-20 sm:hidden" />
-      <div
-        role="timer"
-        aria-label="Descanso"
-        className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 px-4 sm:sticky sm:bottom-4 sm:px-0"
-      >
-        <div className="mx-auto flex max-w-md items-center gap-2.5 overflow-hidden rounded-2xl border border-border bg-surface-2 p-3 shadow-lg">
-          <Timer aria-hidden="true" className="size-5 shrink-0 text-disciplina" />
-          <div className="flex-1">
-            <p className="numero text-2xl font-bold">{formatarTempo(descanso.restante)}</p>
-            <div className="mt-1 h-1.5 rounded-full bg-border">
-              <div className="h-full rounded-full bg-disciplina" style={{ width: `${fracao * 100}%` }} />
-            </div>
+    <div
+      role="timer"
+      aria-label="Descanso"
+      className="sticky top-[calc(0.5rem+env(safe-area-inset-top))] z-10"
+    >
+      <div className="mx-auto flex max-w-md items-center gap-2.5 overflow-hidden rounded-2xl border border-border bg-surface-2 p-3 shadow-lg">
+        <Timer aria-hidden="true" className="size-5 shrink-0 text-disciplina" />
+        <div className="flex-1">
+          <p className="numero text-2xl font-bold">{formatarTempo(descanso.restante)}</p>
+          <div className="mt-1 h-1.5 rounded-full bg-border">
+            <div className="h-full rounded-full bg-disciplina" style={{ width: `${fracao * 100}%` }} />
           </div>
-          <button
-            type="button"
-            onClick={descanso.alternarSom}
-            aria-label={descanso.somAtivo ? 'Silenciar aviso do descanso' : 'Ativar som do descanso'}
-            className="rounded-lg p-1.5 text-text-muted"
-          >
-            {descanso.somAtivo ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-          </button>
-          <button type="button" className="rounded-lg px-2 py-2 font-semibold" onClick={() => descanso.ajustar(-15)}>
-            −15
-          </button>
-          <button type="button" className="rounded-lg px-2 py-2 font-semibold" onClick={() => descanso.ajustar(15)}>
-            +15
-          </button>
-          <button type="button" className="rounded-lg px-2 py-2 font-semibold text-text-muted" onClick={descanso.parar}>
-            Pular
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={descanso.alternarSom}
+          aria-label={descanso.somAtivo ? 'Silenciar aviso do descanso' : 'Ativar som do descanso'}
+          className="rounded-lg p-1.5 text-text-muted"
+        >
+          {descanso.somAtivo ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+        </button>
+        <button type="button" className="rounded-lg px-2 py-2 font-semibold" onClick={() => descanso.ajustar(-15)}>
+          −15
+        </button>
+        <button type="button" className="rounded-lg px-2 py-2 font-semibold" onClick={() => descanso.ajustar(15)}>
+          +15
+        </button>
+        <button type="button" className="rounded-lg px-2 py-2 font-semibold text-text-muted" onClick={descanso.parar}>
+          Pular
+        </button>
       </div>
-    </>
+    </div>
   )
 }

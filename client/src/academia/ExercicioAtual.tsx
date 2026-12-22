@@ -1,10 +1,10 @@
-import { BookOpen, History, Lightbulb, Pencil, Replace, StickyNote } from 'lucide-react'
+import { BookOpen, History, Info, Lightbulb, Pencil, Replace, StickyNote } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { FormSerie } from './FormSerie'
 import { dataRelativa, descreverSerie, formatarCarga, formatarDescanso, formatarMeta, ondeVaiACarga, resumirSerie } from './formato'
 import { ReferenciaExercicio } from './ReferenciaExercicio'
-import { sugerir } from './sugestao'
+import { pesoEhMetaDoPlano, semPesoNoHistorico, sugerir } from './sugestao'
 import type { Exercicio, ExercicioDaSessao, Serie, ValoresSerie } from './tipos'
 
 // O exercício em foco: o que fazer (em uma frase), as séries feitas e a próxima.
@@ -15,6 +15,7 @@ export function ExercicioAtual({
   aoCorrigir,
   aoApagar,
   aoTrocar,
+  aoTrocarPor,
   aoAtualizarExercicio,
 }: {
   item: ExercicioDaSessao
@@ -23,6 +24,7 @@ export function ExercicioAtual({
   aoCorrigir: (serie: Serie, v: ValoresSerie) => Promise<boolean>
   aoApagar: (serie: Serie) => void
   aoTrocar: () => void
+  aoTrocarPor?: (exercicioId: number) => void
   aoAtualizarExercicio?: (ex: Exercicio) => void
 }) {
   const [corrigindo, setCorrigindo] = useState<Serie | null>(null)
@@ -32,7 +34,11 @@ export function ExercicioAtual({
   const ex = item.exercicio
   const ultima = item.series.at(-1)
   const alvo = item.alvo
-  const carga = formatarCarga(item.progressao?.carga_kg ?? alvo?.carga_kg ?? null, ex)
+  const p = item.progressao
+  // Subir sem incremento cadastrado: o app sabe o peso anterior, não o próximo do aparelho.
+  const subirSemPeso = p?.acao === 'subir' && p.carga_kg === null
+  const carga = formatarCarga(p ? (p.carga_kg ?? p.carga_anterior_kg) : (alvo?.carga_kg ?? null), ex)
+  const metaDoPlano = pesoEhMetaDoPlano(item)
   const validasFeitas = item.series.filter((s) => !s.aquecimento).length
   const proxima = item.series.length + 1
   const pendentes = Math.max(0, (alvo?.series ?? 0) - validasFeitas - 1)
@@ -58,13 +64,20 @@ export function ExercicioAtual({
         {alvo && (
           <p className="text-base sm:text-lg">
             Faça <strong>{formatarMeta(alvo, ex, true)}</strong>
-            {carga && (
+            {carga && !metaDoPlano && (
               <>
                 {' '}
-                com <strong>{carga}</strong>
+                com {subirSemPeso && 'mais de '}
+                <strong>{carga}</strong>
               </>
             )}
             .
+            {carga && metaDoPlano && (
+              <>
+                {' '}
+                Meta do plano: <strong>{carga}</strong>.
+              </>
+            )}
           </p>
         )}
         {(alvo?.notas || alvo?.descanso_s || ex.notas_setup) && (
@@ -97,6 +110,10 @@ export function ExercicioAtual({
             <p className="text-text-muted">{item.memorias[0].texto}</p>
           </div>
         </div>
+      )}
+
+      {item.series.length === 0 && semPesoNoHistorico(item) && (metaDoPlano || item.parecido) && (
+        <SemHistorico item={item} carga={metaDoPlano ? carga : null} ocupado={ocupado} aoTrocarPor={aoTrocarPor} />
       )}
 
       {/* No celular, Dica e Última vez ficam compactas/colapsáveis para o formulário caber sem rolagem */}
@@ -194,6 +211,7 @@ export function ExercicioAtual({
               exercicio={ex}
               numero={proxima}
               sugestao={sugerir(item)}
+              cargaDoPlano={metaDoPlano}
               ocupado={ocupado}
               acabouDeSalvar={salvaAgora === proxima - 1}
               aoEnviar={async (v) => {
@@ -236,6 +254,53 @@ function quando(iso: string): string {
 
 function juntar(lista: string[]): string {
   return lista.length <= 1 ? (lista[0] ?? '') : `${lista.slice(0, -1).join(', ')} e ${lista.at(-1)}`
+}
+
+// Sem peso no histórico: diz que o número é só a meta do plano e mostra o que já foi feito num
+// exercício parecido. Se for o mesmo aparelho com outro nome, um toque troca por ele.
+function SemHistorico({
+  item,
+  carga,
+  ocupado,
+  aoTrocarPor,
+}: {
+  item: ExercicioDaSessao
+  carga: string | null
+  ocupado: boolean
+  aoTrocarPor?: (exercicioId: number) => void
+}) {
+  const parecido = item.parecido
+  return (
+    <div className="flex gap-3 rounded-xl border border-border bg-surface-2 p-3 text-sm">
+      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+      <div className="flex min-w-0 flex-col gap-2">
+        <p>
+          <strong>Você ainda não anotou peso neste exercício.</strong>
+          {carga && ' O número abaixo é a meta do plano: troque pelo peso que usar.'}
+        </p>
+        {parecido && (
+          <>
+            <p className="text-text-muted">
+              Parecido, {dataRelativa(parecido.ultima_vez.data)}: <strong className="text-text">{parecido.exercicio.nome}</strong>,{' '}
+              {parecido.ultima_vez.series.filter((s) => !s.aquecimento).map((s) => resumirSerie(s, parecido.exercicio)).join(', ')}
+              {parecido.exercicio.por_lado && ` (kg ${ondeVaiACarga(parecido.exercicio)})`}. O peso muda de um aparelho para outro.
+            </p>
+            {aoTrocarPor && (
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => aoTrocarPor(parecido.exercicio.id)}
+                className="flex items-center gap-2 self-start py-1 text-left font-semibold text-xp"
+              >
+                <Replace aria-hidden="true" className="size-4 shrink-0" />
+                Vou fazer esse: trocar
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  )
 }
 
 // A progressão dupla como conselho: o que foi feito, o que tentar hoje e o que vem depois.
