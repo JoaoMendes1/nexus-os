@@ -1,4 +1,4 @@
-import { ClipboardList, Info, Play, Plus } from 'lucide-react'
+import { ClipboardList, Info, Play, Plus, Timer } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { botao, botaoSecundario } from '../components/ui/classes'
@@ -16,9 +16,10 @@ export function TreinoDoDia({
 }: {
   estado: Estado
   ocupado: boolean
-  aoComecar: (treinoId: number | null) => void
+  aoComecar: (treinoId: number | null, curto?: boolean) => void
 }) {
   const [escolhendo, setEscolhendo] = useState(false)
+  const [querCurta, setQuerCurta] = useState(false)
 
   if (estado.sessao) {
     const feitas = estado.sessao.exercicios.reduce((t, e) => t + e.series.length, 0)
@@ -55,14 +56,18 @@ export function TreinoDoDia({
 
   const titulo = tituloDoTreino(rec.grupos, rec.treino.nome)
   const outros = estado.treinos.filter((t) => t.id !== rec.treino.id)
-  const n = rec.exercicios.length
+  const minutosCurta = rec.minutos_curta ?? null
+  const curta = querCurta && minutosCurta !== null
+  const exercicios = curta ? rec.exercicios.filter((e) => e.na_curta) : rec.exercicios
+  const cortados = rec.cortados ?? []
+  const n = exercicios.length
   return (
     <Cartao titulo="O que fazer hoje" destaque>
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
         <div className="min-w-0 flex-1">
           <p className="font-display text-3xl font-bold tracking-wide">{titulo}</p>
           <p className="text-text-muted">
-            {rec.treino.nome} · {n === 1 ? '1 exercício' : `${n} exercícios`} · {duracaoEstimada(rec.exercicios.map((e) => e.alvo))}
+            {rec.treino.nome} · {n === 1 ? '1 exercício' : `${n} exercícios`} · {duracaoEstimada(exercicios.map((e) => e.alvo))}
           </p>
         </div>
         <BotoesComecar
@@ -70,7 +75,7 @@ export function TreinoDoDia({
           titulo={titulo}
           ocupado={ocupado}
           treinoId={rec.treino.id}
-          aoComecar={() => aoComecar(rec.treino.id)}
+          aoComecar={() => aoComecar(rec.treino.id, curta)}
           aoEscolher={() => setEscolhendo((v) => !v)}
         />
       </div>
@@ -79,9 +84,25 @@ export function TreinoDoDia({
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <span>{rec.motivo}</span>
       </p>
+      {cortados.length > 0 && (
+        <p className="mt-2 px-3 text-sm text-text-muted">Fora hoje, por causa da pausa: {cortados.join(', ')}.</p>
+      )}
+      {minutosCurta !== null && (
+        <button
+          type="button"
+          aria-pressed={curta}
+          className={`mt-3 flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold ${
+            curta ? 'border-xp text-xp' : 'border-border bg-surface-2'
+          }`}
+          onClick={() => setQuerCurta((v) => !v)}
+        >
+          <Timer aria-hidden="true" className="size-4" />
+          {curta ? 'Versão curta. Voltar ao treino completo' : `Tenho pouco tempo (uns ${minutosCurta} min)`}
+        </button>
+      )}
 
       <ol className="mt-3 gap-8 xl:columns-2">
-        {rec.exercicios.map((e, i) => (
+        {exercicios.map((e, i) => (
           <LinhaDoExercicio key={e.exercicio.id + '-' + i} numero={i + 1} item={e} />
         ))}
       </ol>
@@ -91,7 +112,7 @@ export function TreinoDoDia({
         titulo={titulo}
         treinoId={rec.treino.id}
         ocupado={ocupado}
-        aoComecar={() => aoComecar(rec.treino.id)}
+        aoComecar={() => aoComecar(rec.treino.id, curta)}
         aoEscolher={() => setEscolhendo((v) => !v)}
       />
 

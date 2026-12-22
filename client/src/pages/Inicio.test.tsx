@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Estado } from '../academia/tipos'
+import type { Treinador } from '../treinador/tipos'
 import type { ResumoXP } from '../xp/tipos'
 import { Inicio } from './Inicio'
 
@@ -55,12 +56,36 @@ const resumoXP: ResumoXP = {
   extrato: [{ atributo: 'disciplina', xp: 60, motivo: 'missao_semanal', detalhe: 'Superar-se', quando: '2026-12-16T10:00:00-03:00' }],
 }
 
-const chamadas: { url: string; metodo: string }[] = []
+const treinador: Treinador = {
+  titulo: 'Você não treinou sábado e domingo',
+  texto: 'O que aconteceu?',
+  perguntar: ['2026-12-19', '2026-12-20'],
+  semana: {
+    meta: 5,
+    feitos: 0,
+    folgas: 1,
+    situacao: 'com_folga',
+    frase: 'Faltam 5 treinos e restam 6 dias: dá para folgar 1.',
+    lembrete: '',
+    dias: [
+      { data: '2026-12-21', hoje: false, estado: 'faltou', treino: null, feriado: null, marcado: false },
+      { data: '2026-12-22', hoje: true, estado: 'treino', treino: 'Legs A', feriado: null, marcado: false },
+      { data: '2026-12-25', hoje: false, estado: 'treino', treino: 'Pull A', feriado: 'Natal', marcado: false },
+    ],
+  },
+  pausas: [],
+}
+
+const chamadas: { url: string; metodo: string; corpo?: unknown }[] = []
 
 beforeEach(() => {
   chamadas.length = 0
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    chamadas.push({ url, metodo: init?.method ?? 'GET' })
+    chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body ? JSON.parse(init.body as string) : undefined })
+    if (url === '/api/academia/treinador') return Response.json(treinador)
+    if (url.startsWith('/api/academia/treinador/')) return Response.json({ ...treinador, titulo: 'Combinado', perguntar: [] })
+    if (url.startsWith('/api/academia/descansos/')) return new Response(null, { status: 204 })
+    if (url === '/api/academia/exercicios') return Response.json({ exercicios: [exercicio] })
     const corpo = url === '/api/xp' ? resumoXP : estado
     return new Response(JSON.stringify(corpo), { status: 200, headers: { 'Content-Type': 'application/json' } })
   })
@@ -92,4 +117,58 @@ it('mostra a patente, a liga e as missões da semana com o progresso', async () 
   expect(screen.getByText('(cumprida)')).toBeInTheDocument()
   expect(screen.getByRole('progressbar', { name: 'Progresso: Subir a régua' })).toHaveAttribute('aria-valuenow', '2')
   expect(screen.getByText('Missão da semana: Superar-se')).toBeInTheDocument()
+})
+
+it('pergunta pelas faltas, manda o motivo e recarrega o treino do dia', async () => {
+  render(
+    <MemoryRouter>
+      <Inicio />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Você não treinou sábado e domingo')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Sem tempo' }))
+  expect(await screen.findByText('Combinado')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Sem tempo' })).toBeNull()
+  expect(chamadas).toContainEqual({ url: '/api/academia/treinador/resposta', metodo: 'POST', corpo: { motivo: 'sem_tempo' } })
+  await waitFor(() => expect(chamadas.filter((c) => c.url === '/api/academia/treino-atual')).toHaveLength(2))
+})
+
+it('dor pergunta onde e por quantos dias antes de mandar', async () => {
+  render(
+    <MemoryRouter>
+      <Inicio />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Dor' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Pernas' }))
+  fireEvent.click(screen.getByRole('button', { name: '7 dias' }))
+  expect(await screen.findByText('Combinado')).toBeInTheDocument()
+  expect(chamadas).toContainEqual({ url: '/api/academia/treinador/resposta', metodo: 'POST', corpo: { motivo: 'dor', grupo: 'Pernas', dias: 7 } })
+})
+
+it('tocar num dia previsto marca folga nele', async () => {
+  render(
+    <MemoryRouter>
+      <Inicio />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /sexta-feira, Natal, treino previsto, Pull A/ }))
+  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/descansos/2026-12-25', metodo: 'PUT', corpo: { motivo: 'Folga' } }))
+})
+
+it('com pouco tempo, mostra e começa só a versão curta', async () => {
+  const rec = estado.recomendacao!
+  const extra = { ...rec.exercicios[0], exercicio: { ...exercicio, id: 8, nome: 'Extensora de teste' }, na_curta: false }
+  estado.recomendacao = { ...rec, minutos_curta: 35, exercicios: [{ ...rec.exercicios[0], na_curta: true }, extra] }
+  render(
+    <MemoryRouter>
+      <Inicio />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Extensora de teste')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /pouco tempo/ }))
+  expect(screen.queryByText('Extensora de teste')).toBeNull()
+  fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
+  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: true } }))
+  estado.recomendacao = rec
 })

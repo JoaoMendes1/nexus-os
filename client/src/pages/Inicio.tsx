@@ -13,6 +13,9 @@ import { seguirCursor } from '../components/movimento/seguirCursor'
 import { Cartao } from '../components/ui/Cartao'
 import { useAppClaudeConectado } from '../mcp/conexaoClaude'
 import { LinkClaude } from '../mcp/LinkClaude'
+import { treinador as apiTreinador } from '../treinador/api'
+import { CartaoTreinador } from '../treinador/CartaoTreinador'
+import type { Treinador } from '../treinador/tipos'
 import { BarraXP } from '../xp/BarraXP'
 import { CartaoConquistas } from '../xp/CartaoConquistas'
 import { CartaoSemana } from '../xp/CartaoSemana'
@@ -29,19 +32,29 @@ export function Inicio() {
   const [erro, setErro] = useState('')
   const navegar = useNavigate()
 
-  useEffect(() => {
+  const [treinador, setTreinador] = useState<Treinador | null | undefined>(undefined) // undefined: carregando
+
+  const carregarEstado = useCallback(() => {
     academia
       .estado()
       .then(setEstado)
       .catch((e: unknown) => setErro(mensagemDeErro(e)))
   }, [])
+  useEffect(() => {
+    carregarEstado()
+    // Sem o treinador a tela continua útil: o treino do dia e a semana simples aparecem.
+    apiTreinador
+      .ver()
+      .then(setTreinador)
+      .catch(() => setTreinador(null))
+  }, [carregarEstado])
 
   const comecar = useCallback(
-    async (treinoId: number | null) => {
+    async (treinoId: number | null, curto = false) => {
       setOcupado(true)
       setErro('')
       try {
-        await academia.comecar(treinoId)
+        await academia.comecar(treinoId, curto)
         void navegar('/treino')
       } catch (e) {
         setErro(mensagemDeErro(e))
@@ -62,8 +75,10 @@ export function Inicio() {
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="cascata flex flex-col gap-4">
+          {treinador === undefined && <Esqueleto linhas={3} />}
+          {treinador && <CartaoTreinador dados={treinador} aoAtualizar={setTreinador} aoMudar={carregarEstado} />}
           {estado ? (
-            <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void comecar(id)} />
+            <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id, curto) => void comecar(id, curto)} />
           ) : (
             !erro && <Esqueleto linhas={5} />
           )}
@@ -79,7 +94,7 @@ export function Inicio() {
               <ConteudoAtalho Icone={Sparkles} titulo="Falar com o Claude" texto="Registrar por conversa" />
             </LinkClaude>
           </div>
-          {estado && <Semana semana={estado.semana} />}
+          {estado && treinador === null && <Semana semana={estado.semana} />}
           {xp && xp.extrato.length > 0 && <Acontecimentos xp={xp} />}
         </div>
       </div>

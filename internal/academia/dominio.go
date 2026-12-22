@@ -48,7 +48,17 @@ func (s *Servico) EstadoDoTreino(ctx context.Context, uid pgtype.UUID) (Estado, 
 // Comecar abre a sessão e copia para ela os exercícios do treino do plano, na ordem. Daqui
 // em diante a sessão é independente: mudar o plano não mexe nela. treinoID nil é treino livre.
 func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64) error {
+	return s.comecarTreino(ctx, uid, treinoID, false)
+}
+
+// ComecarCurto abre a sessão só com os exercícios da versão curta do treino.
+func (s *Servico) ComecarCurto(ctx context.Context, uid pgtype.UUID, treinoID int64) error {
+	return s.comecarTreino(ctx, uid, &treinoID, true)
+}
+
+func (s *Servico) comecarTreino(ctx context.Context, uid pgtype.UUID, treinoID *int64, curto bool) error {
 	var treino pgtype.Int8
+	var itens []ItemDoDia
 	if treinoID != nil {
 		existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: *treinoID, UserID: uid})
 		if err != nil {
@@ -58,6 +68,9 @@ func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64)
 			return naoEncontrado("treino do plano não encontrado")
 		}
 		treino = pgtype.Int8{Int64: *treinoID, Valid: true}
+		if itens, err = s.itensParaComecar(ctx, uid, *treinoID, curto); err != nil {
+			return err
+		}
 	}
 
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -77,18 +90,9 @@ func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64)
 		if err != nil {
 			return err
 		}
-		if !treino.Valid {
-			return nil
-		}
-		itens, err := q.ListarExerciciosDoTreinoDoPlano(ctx, db.ListarExerciciosDoTreinoDoPlanoParams{
-			PlanWorkoutID: treino.Int64, UserID: uid,
-		})
-		if err != nil {
-			return err
-		}
 		for _, item := range itens {
 			if _, err := q.AdicionarExercicioNaSessao(ctx, db.AdicionarExercicioNaSessaoParams{
-				UserID: uid, SessionID: sessao, ExerciseID: item.ExerciseID,
+				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID,
 			}); err != nil {
 				return err
 			}
