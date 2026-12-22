@@ -58,6 +58,8 @@ export type ExercicioDaSessao = {
   exercicio: Exercicio
   substituiu: { id: number; nome: string } | null
   alvo: Alvo | null
+  // Veio de outro treino da semana, onde ficou faltando.
+  reposicao?: boolean
   // Motivo de ter pulado (ou parado no meio); null quando não pulou.
   pulado?: string | null
   series: Serie[]
@@ -87,7 +89,29 @@ export type ItemDoDia = {
   parecido?: Parecido | null
   // Entra na versão curta do treino.
   na_curta?: boolean
+  // Não é deste treino: ficou faltando em outro da semana e volta hoje.
+  repor?: { treino: string; data: string }
 }
+
+// Um exercício que ficou sem terminar nesta semana e o que fazer com ele (decidido no servidor).
+export type ExercicioFaltando = {
+  exercicio_id: number
+  nome: string
+  grupo: string
+  treino: string
+  data: string
+  series_do_plano: number
+  series_que_faltaram: number
+  destino: 'repor' | 'coberto' | 'passar' | 'dor'
+  porque: string
+  // Só com destino "repor".
+  em: { data: string; treino: string; series: number } | null
+}
+
+export type Reposicao = { frase: string; exercicios: ExercicioFaltando[] }
+
+// Escolhas de quem começa um treino do plano.
+export type ComoComecar = { curto?: boolean; semReposicao?: boolean }
 
 // O treino do dia: qual, por quê (frase pronta) e o que fazer em cada exercício.
 export type Recomendacao = {
@@ -107,6 +131,8 @@ export type Estado = {
   proximo: TreinoDoPlano | null
   // Só sem treino aberto.
   recomendacao: Recomendacao | null
+  // Só sem treino aberto; null quando nada ficou faltando na semana.
+  reposicao?: Reposicao | null
   // Treinos concluídos desde segunda-feira, com a data (AAAA-MM-DD).
   semana: { data: string; treino: string | null }[]
   treinos: TreinoDoPlano[]

@@ -99,8 +99,9 @@ func cortarPausados(f fatos, itens []ItemDoDia) (ficam []ItemDoDia, cortados []s
 }
 
 // itensParaComecar são os exercícios que entram na sessão: os mesmos que a tela mostrou.
-func (s *Servico) itensParaComecar(ctx context.Context, uid pgtype.UUID, treinoID int64, curto bool) ([]ItemDoDia, error) {
-	f, _, err := s.carregarFatos(ctx, uid, time.Now())
+func (s *Servico) itensParaComecar(ctx context.Context, uid pgtype.UUID, treinoID int64, como ComoComecar) ([]ItemDoDia, error) {
+	agora := time.Now()
+	f, _, err := s.carregarFatos(ctx, uid, agora)
 	if err != nil {
 		return nil, err
 	}
@@ -109,8 +110,19 @@ func (s *Servico) itensParaComecar(ctx context.Context, uid pgtype.UUID, treinoI
 		return nil, err
 	}
 	itens, _ = cortarPausados(f, itens)
-	if !curto || marcarVersaoCurta(itens) == nil {
-		return itens, nil
+	if !como.Curto || marcarVersaoCurta(itens) == nil {
+		if como.Curto || como.SemReposicao {
+			return itens, nil
+		}
+		r, err := s.Repor(ctx, uid, agora)
+		if err != nil {
+			return nil, err
+		}
+		item, err := s.itemParaRepor(ctx, uid, r, treinoID, agora)
+		if err != nil || item == nil {
+			return itens, err
+		}
+		return encaixar(itens, *item), nil
 	}
 	curtos := itens[:0:0]
 	for _, it := range itens {

@@ -3,8 +3,9 @@ import { useCallback, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { academia } from '../academia/api'
 import { dataRelativa, lerDia } from '../academia/formato'
+import { AvisoDoQueFaltou } from '../academia/OQueFaltou'
 import { TreinoDoDia } from '../academia/TreinoDoDia'
-import type { Estado } from '../academia/tipos'
+import type { ComoComecar, Estado } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
 import { SessaoContext } from '../auth/sessao'
 import { Esqueleto } from '../components/movimento/Esqueleto'
@@ -50,11 +51,11 @@ export function Inicio() {
   }, [carregarEstado])
 
   const comecar = useCallback(
-    async (treinoId: number | null, curto = false) => {
+    async (treinoId: number | null, como?: ComoComecar) => {
       setOcupado(true)
       setErro('')
       try {
-        await academia.comecar(treinoId, curto)
+        await academia.comecar(treinoId, como)
         void navegar('/treino')
       } catch (e) {
         setErro(mensagemDeErro(e))
@@ -77,8 +78,9 @@ export function Inicio() {
         <div className="cascata flex flex-col gap-4">
           {treinador === undefined && <Esqueleto linhas={3} />}
           {treinador && <CartaoTreinador dados={treinador} aoAtualizar={setTreinador} aoMudar={carregarEstado} />}
+          {estado?.reposicao && <AvisoDoQueFaltou reposicao={estado.reposicao} />}
           {estado ? (
-            <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id, curto) => void comecar(id, curto)} />
+            <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id, como) => void comecar(id, como)} />
           ) : (
             !erro && <Esqueleto linhas={5} />
           )}

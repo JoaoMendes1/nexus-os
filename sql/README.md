@@ -43,6 +43,7 @@
 | `005_xp.sql` | Eventos dos módulos (`events`) e extrato de XP (`xp_ledger`) | Pelo `cmd/migrate` (ainda não está no servidor) |
 | `006_mcp.sql` | Tokens do servidor MCP (só o hash) e registro de cada ação | Pelo `cmd/migrate` (ainda não está no servidor) |
 | `020_medidas_corpo.sql` | Medidas do corpo por dia (peso, altura e contornos) | Pelo `cmd/migrate` |
+| `022_reposicao.sql` | Séries pedidas de um exercício reposto no treino | Pelo `cmd/migrate` |
 
 As consultas que o Go usa ficam em `consultas/`. O `sqlc` gera o código Go delas em
 `internal/db` (`docker compose run --rm sqlc`), e o CI confere se o código gerado está em dia.

@@ -39,8 +39,9 @@ type estadoComResumo struct {
 }
 
 type entradaComecar struct {
-	Treino string `json:"treino,omitempty" jsonschema:"nome do treino do plano (ex.: Push A); vazio começa o recomendado de hoje"`
-	Curto  bool   `json:"curto,omitempty" jsonschema:"true quando o usuário tem pouco tempo: só os exercícios principais (os com na_curta em treino_do_dia), uns 35 minutos"`
+	Treino       string `json:"treino,omitempty" jsonschema:"nome do treino do plano (ex.: Push A); vazio começa o recomendado de hoje"`
+	Curto        bool   `json:"curto,omitempty" jsonschema:"true quando o usuário tem pouco tempo: só os exercícios principais (os com na_curta em treino_do_dia), uns 35 minutos"`
+	SemReposicao bool   `json:"sem_reposicao,omitempty" jsonschema:"true quando o usuário não quer hoje o exercício que ficou faltando em outro treino (o que vem com repor em treino_do_dia)"`
 }
 
 type entradaSerie struct {
@@ -130,6 +131,9 @@ func (s *Servidor) registrarFerramentas() {
 			"nesse caso o alvo é só a meta do plano e \"parecido\", se vier, traz o que já foi feito num exercício "+
 			"próximo: pergunte se é o mesmo aparelho antes de tratar como o mesmo, e nunca suponha a carga. "+
 			"\"tudo_registrado\" conta todos os treinos e cardios que existem. "+
+			"\"reposicao\" traz o que ficou sem fazer nos treinos desta semana e o destino de cada exercício, já decidido "+
+			"pelas séries do grupo na semana: siga o destino e o porquê, sem sugerir dobrar ou trocar treino. O que volta "+
+			"hoje já está na lista de exercícios, com repor. "+
 			"\"treinador\" diz como está a semana contra a meta e, em \"perguntar\", os dias sem treino que ainda não têm "+
 			"motivo: pergunte sem cobrar e grave com responder_treinador.",
 		func(ctx context.Context, c chamador, _ semEntrada) (string, error) {
@@ -215,12 +219,7 @@ func (s *Servidor) registrarFerramentas() {
 				}
 				id = &t.ID
 			}
-			if in.Curto {
-				err = s.academia.ComecarCurto(ctx, c.uid, *id)
-			} else {
-				err = s.academia.Comecar(ctx, c.uid, id)
-			}
-			if err != nil {
+			if err := s.academia.Comecar(ctx, c.uid, id, academia.ComoComecar{Curto: in.Curto, SemReposicao: in.SemReposicao}); err != nil {
 				return "", err
 			}
 			e, err = s.academia.EstadoDoTreino(ctx, c.uid)

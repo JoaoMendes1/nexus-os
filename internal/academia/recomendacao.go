@@ -71,6 +71,8 @@ type ItemDoDia struct {
 	Parecido *Parecido `json:"parecido,omitempty"`
 	// NaCurta diz se o exercício entra na versão curta do treino.
 	NaCurta bool `json:"na_curta"`
+	// Repor vem quando o exercício não é deste treino: ficou faltando em outro da semana.
+	Repor *OrigemDaReposicao `json:"repor,omitempty"`
 }
 
 // TreinoDaSemana é um treino concluído na semana atual (segunda a domingo).

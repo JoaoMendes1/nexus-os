@@ -12,10 +12,11 @@ import (
 )
 
 const adicionarExercicioNaSessao = `-- name: AdicionarExercicioNaSessao :one
-INSERT INTO session_exercises (user_id, session_id, exercise_id, position)
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets)
 VALUES ($1, $2, $3,
         (SELECT COALESCE(max(position), 0) + 1 FROM session_exercises
-          WHERE session_id = $2 AND user_id = $1))
+          WHERE session_id = $2 AND user_id = $1),
+        $4)
 RETURNING id
 `
 
@@ -23,10 +24,16 @@ type AdicionarExercicioNaSessaoParams struct {
 	UserID     pgtype.UUID
 	SessionID  int64
 	ExerciseID int64
+	MakeupSets pgtype.Int2
 }
 
 func (q *Queries) AdicionarExercicioNaSessao(ctx context.Context, arg AdicionarExercicioNaSessaoParams) (int64, error) {
-	row := q.db.QueryRow(ctx, adicionarExercicioNaSessao, arg.UserID, arg.SessionID, arg.ExerciseID)
+	row := q.db.QueryRow(ctx, adicionarExercicioNaSessao,
+		arg.UserID,
+		arg.SessionID,
+		arg.ExerciseID,
+		arg.MakeupSets,
+	)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
@@ -738,7 +745,7 @@ func (q *Queries) ListarExercicios(ctx context.Context, userID pgtype.UUID) ([]L
 }
 
 const listarExerciciosDaSessao = `-- name: ListarExerciciosDaSessao :many
-SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason,
+SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.makeup_sets,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,
@@ -750,9 +757,15 @@ FROM session_exercises se
 JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
 JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
 LEFT JOIN exercises orig ON orig.id = se.substituted_from_exercise_id AND orig.user_id = se.user_id
-LEFT JOIN plan_exercises pe ON pe.plan_workout_id = ws.plan_workout_id AND pe.user_id = se.user_id
-      AND pe.position = se.position
-      AND pe.exercise_id = COALESCE(se.substituted_from_exercise_id, se.exercise_id)
+LEFT JOIN plan_exercises pe ON pe.user_id = se.user_id AND pe.id = (
+    SELECT p.id FROM plan_exercises p
+    JOIN plan_workouts pw ON pw.id = p.plan_workout_id AND pw.user_id = p.user_id
+    JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
+    WHERE p.user_id = se.user_id
+      AND p.exercise_id = COALESCE(se.substituted_from_exercise_id, se.exercise_id)
+      AND CASE WHEN se.makeup_sets IS NULL THEN p.plan_workout_id = ws.plan_workout_id ELSE wp.active END
+    ORDER BY (p.position = se.position) DESC, p.id
+    LIMIT 1)
 WHERE se.session_id = $1 AND se.user_id = $2
 ORDER BY se.position
 `
@@ -768,6 +781,7 @@ type ListarExerciciosDaSessaoRow struct {
 	ExerciseID                int64
 	SubstitutedFromExerciseID pgtype.Int8
 	SkipReason                pgtype.Text
+	MakeupSets                pgtype.Int2
 	Name                      string
 	MuscleGroup               pgtype.Text
 	SecondaryMuscles          []string
@@ -790,8 +804,10 @@ type ListarExerciciosDaSessaoRow struct {
 	TargetSuggestProgression  pgtype.Bool
 }
 
-// O alvo vem do plano: mesma posição e mesmo exercício original. Um exercício adicionado na
-// hora não tem alvo; um trocado por substituto mantém séries e reps do original.
+// O alvo vem do plano, pelo exercício original e não pela posição: a versão curta e o corte por
+// pausa tiram exercícios e mudam as posições. Exercício reposto (makeup_sets) busca a faixa e a
+// carga em outro treino do plano ativo. Um adicionado na hora, fora do plano, não tem alvo; um
+// trocado por substituto mantém séries e reps do original.
 func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerciciosDaSessaoParams) ([]ListarExerciciosDaSessaoRow, error) {
 	rows, err := q.db.Query(ctx, listarExerciciosDaSessao, arg.SessionID, arg.UserID)
 	if err != nil {
@@ -807,6 +823,7 @@ func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerci
 			&i.ExerciseID,
 			&i.SubstitutedFromExerciseID,
 			&i.SkipReason,
+			&i.MakeupSets,
 			&i.Name,
 			&i.MuscleGroup,
 			&i.SecondaryMuscles,

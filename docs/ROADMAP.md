@@ -69,6 +69,7 @@ Academia:
 - [x] Treino do dia recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela e no MCP (#14)
 - [x] Medidas do corpo num humanoide 3D animado: 14 contornos, peso e altura, linha do tempo e formulário guiado; pelo Claude, `medidas_corpo` e `registrar_medidas` (#57)
 - [x] Treinador ativo no Início: percebe as faltas, pergunta o motivo e reage (descanso, dor com grupo em pausa), plano da semana até a meta com folgas, feriados nacionais e versão curta do treino (#55)
+- [x] Treino incompleto: lista o que faltou, repõe só o que a semana não cobre (até 1 exercício por treino) e diz o porquê (#67)
 - [x] Aviso diário no celular (Web Push), com hora escolhida em Ajustes (#55)
 - [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
       repositório (#5)

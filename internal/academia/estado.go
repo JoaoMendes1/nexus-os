@@ -22,7 +22,8 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 	for _, t := range treinos {
 		estado.Treinos = append(estado.Treinos, TreinoDoPlano{ID: t.ID, Nome: t.Name, Plano: t.PlanName})
 	}
-	rec, semana, err := s.Recomendar(ctx, uid, time.Now())
+	agora := time.Now()
+	rec, semana, err := s.Recomendar(ctx, uid, agora)
 	if err != nil {
 		return estado, err
 	}
@@ -33,6 +34,18 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 
 	aberta, err := s.q.BuscarSessaoAberta(ctx, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if estado.Reposicao, err = s.Repor(ctx, uid, agora); err != nil {
+			return estado, err
+		}
+		if rec != nil {
+			item, err := s.itemParaRepor(ctx, uid, estado.Reposicao, rec.Treino.ID, agora)
+			if err != nil {
+				return estado, err
+			}
+			if item != nil {
+				rec.Exercicios = encaixar(rec.Exercicios, *item)
+			}
+		}
 		estado.Recomendacao = rec
 		return estado, nil
 	}
@@ -119,6 +132,7 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			UltimaVez: ultimaPorExercicio[it.ExerciseID],
 			Memorias:  memoriasCache[it.ExerciseID],
 			Pulado:    texto(it.SkipReason),
+			Reposicao: it.MakeupSets.Valid,
 		}
 		if e.Series == nil {
 			e.Series = []Serie{}
@@ -130,6 +144,9 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			e.Alvo = &Alvo{
 				Series: it.TargetSets.Int32, RepsMin: it.TargetRepsMin.Int32, RepsMax: it.TargetRepsMax.Int32,
 				DescansoS: inteiro(it.TargetRestSeconds), Notas: texto(it.TargetNotes),
+			}
+			if it.MakeupSets.Valid {
+				e.Alvo.Series = int32(it.MakeupSets.Int16)
 			}
 			// A carga alvo é do exercício original: com substituto, ela não vale.
 			if !it.SubstitutedFromExerciseID.Valid {

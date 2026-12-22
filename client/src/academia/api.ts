@@ -1,5 +1,6 @@
 import { api } from '../api/cliente'
 import type {
+  ComoComecar,
   Estado,
   Exercicio,
   ItemDoDia,
@@ -29,9 +30,9 @@ export const academia = {
   apagarFoto: (id: number) => api<void>(`${base}/exercicios/${id}/foto`, { metodo: 'DELETE' }),
   urlFoto: (id: number, versao?: number) => `${base}/exercicios/${id}/foto${versao ? `?v=${versao}` : ''}`,
 
-  // curto: só os exercícios da versão curta do treino.
-  comecar: (treinoId: number | null, curto = false) =>
-    api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId, curto } }),
+  // curto: só os exercícios da versão curta. semReposicao: sem o que faltou em outro treino.
+  comecar: (treinoId: number | null, { curto = false, semReposicao = false }: ComoComecar = {}) =>
+    api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId, curto, sem_reposicao: semReposicao } }),
   adicionar: (sessao: number, exercicioId: number) =>
     api<Estado>(`${base}/sessoes/${sessao}/exercicios`, { metodo: 'POST', corpo: { exercicio_id: exercicioId } }),
   trocar: (sessao: number, item: number, exercicioId: number) =>

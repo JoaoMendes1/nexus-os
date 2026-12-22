@@ -202,6 +202,8 @@ type pedidoComecar struct {
 	TreinoID *int64 `json:"treino_id"`
 	// Curto começa só com os exercícios da versão curta.
 	Curto bool `json:"curto"`
+	// SemReposicao deixa de fora o exercício que ficou faltando em outro treino da semana.
+	SemReposicao bool `json:"sem_reposicao"`
 }
 
 func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
@@ -213,7 +215,7 @@ func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	if err := s.comecarTreino(r.Context(), uid, p.TreinoID, p.Curto); err != nil {
+	if err := s.Comecar(r.Context(), uid, p.TreinoID, ComoComecar{Curto: p.Curto, SemReposicao: p.SemReposicao}); err != nil {
 		responderErro(w, err, "começar treino")
 		return
 	}
