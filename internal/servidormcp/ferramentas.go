@@ -127,6 +127,8 @@ func (s *Servidor) registrarFerramentas() {
 			"\"semana\" traz só os treinos desde a segunda-feira desta semana, não o histórico: para dias anteriores, "+
 			"cardio e o detalhe de cada treino, use historico. \"ultima_vez\" nula quer dizer que o exercício nunca teve "+
 			"série registrada (comum num treino feito pela primeira vez), não que o histórico sumiu; "+
+			"nesse caso o alvo é só a meta do plano e \"parecido\", se vier, traz o que já foi feito num exercício "+
+			"próximo: pergunte se é o mesmo aparelho antes de tratar como o mesmo, e nunca suponha a carga. "+
 			"\"tudo_registrado\" conta todos os treinos e cardios que existem. "+
 			"\"treinador\" diz como está a semana contra a meta e, em \"perguntar\", os dias sem treino que ainda não têm "+
 			"motivo: pergunte sem cobrar e grave com responder_treinador.",

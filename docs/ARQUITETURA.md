@@ -130,6 +130,10 @@ nunca altera o histórico.
   ficam.
 - **"Última vez":** as séries do mesmo exercício no treino concluído mais recente em que ele
   teve série, importado ou não.
+- **Sem peso no histórico,** a carga alvo aparece como "meta do plano", não como peso já feito, e
+  a resposta traz `parecido` (`parecido.go`): o exercício do mesmo grupo cujo nome começa com as
+  mesmas palavras, fora os que já estão no treino. É só referência: não preenche a carga nem entra
+  na progressão, porque o peso muda de um aparelho para outro. A tela oferece trocar por ele.
 - **Descartar** só vale para treino sem série. Com série, o caminho é concluir. Treino sem
   série tem atalho "Cancelar treino" no topo, e começar outro treino descarta o vazio sozinho
   (inclusive pelo MCP), em vez de travar com "já existe um treino em andamento".
@@ -143,7 +147,8 @@ nunca altera o histórico.
   - carga de trabalho é a usada em mais séries (no empate, a maior);
   - se o número de séries do plano chegou ao topo da faixa com ela, sugere subir o
     incremento do exercício (por lado, quando o aparelho é por lado) e voltar ao começo da
-    faixa; sem incremento cadastrado, diz para subir sem inventar o peso;
+    faixa; sem incremento cadastrado, diz para subir sem inventar o
+    peso, e o formulário parte da carga da última vez;
   - senão, manter a carga e buscar o topo da faixa.
   - Desligada por exercício do plano (`suggest_progression`), com substituto, sem histórico
     ou em exercício de peso do corpo. A carga sugerida preenche a primeira série.

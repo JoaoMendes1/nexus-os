@@ -85,6 +85,9 @@ type ExercicioDaSessao struct {
 	Alvo       *Alvo       `json:"alvo"`
 	Series     []Serie     `json:"series"`
 	UltimaVez  *UltimaVez  `json:"ultima_vez"`
+	// Parecido só vem quando o exercício ainda não tem peso no histórico e há outro próximo que
+	// tem. É referência, não sugestão de carga.
+	Parecido *Parecido `json:"parecido,omitempty"`
 	// Progressao é a sugestão da progressão dupla; null quando não se aplica.
 	Progressao *Progressao `json:"progressao"`
 	// Memorias traz observações recentes do exercício para alertar na hora da execução.
