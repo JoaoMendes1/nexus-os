@@ -197,21 +197,22 @@ it('outroMes atravessa a virada do ano', () => {
   expect(outroMes('2026-05', -14)).toBe('2025-03')
 })
 
-it('mostra descanso compensado pela meta da semana quando a falta foi compensada', async () => {
-  const comCompensado: TipoAgenda = {
+it('folga da semana aparece como descanso e ainda deixa registrar treino ou dar um motivo', async () => {
+  const comFolga: TipoAgenda = {
     ...agenda,
     dias: agenda.dias.map((d) =>
       d.data === '2026-12-15'
-        ? { ...d, estado: 'descanso', descanso: { motivo: null, automatico: true, marcado: false, compensado: true } }
+        ? { ...d, estado: 'descanso', descanso: { motivo: null, automatico: true, marcado: false, da_semana: true } }
         : d,
     ),
   }
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify(comCompensado), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+    vi.fn(async () => new Response(JSON.stringify(comFolga), { status: 200, headers: { 'Content-Type': 'application/json' } })),
   )
   abrir()
   fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro: Descanso/ }))
-  expect(screen.getByText(/Descanso compensado pela meta da semana/)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Marcar descanso' })).not.toBeInTheDocument()
+  expect(screen.getByText(/Descanso: folga da semana/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Treinei nesse dia/ })).toHaveAttribute('href', '/treino/registrar?data=2026-12-15')
+  expect(screen.getByRole('button', { name: 'Marcar descanso' })).toBeInTheDocument()
 })

@@ -24,14 +24,17 @@ import (
 //     não mexe na recomendação, que olha só os grupos musculares;
 //   - descanso: marcado pelo usuário, com motivo opcional; automático depois de um ciclo
 //     inteiro seguido (tantos dias de treino em sequência quantos treinos o plano tem: no
-//     PPL de seis, seis dias e um de folga); ou compensado quando o usuário faltou num dia,
-//     treinou no dia de folga e cumpriu a meta semanal de dias;
+//     PPL de seis, seis dias e um de folga); ou folga da semana (abaixo);
 //   - faltou: dia passado sem treino nem descanso, a partir do primeiro treino registrado,
-//     em semana que ainda não cumpriu a meta de dias;
+//     quando as folgas da semana já acabaram;
 //   - previsto: de hoje em diante, o treino que a recomendação daria naquele dia se o usuário
 //     treinasse todo dia que não é descanso. É a mesma regra do treino do dia, rodada dia a
 //     dia: por isso, se ele faltar, a agenda anda junto sozinha;
 //   - vazio: antes do primeiro treino, sem plano ativo, ou longe demais para prever.
+//
+// Folgas da semana: sete dias menos a meta (meta de 5, duas folgas). De segunda a domingo,
+// cada dia passado sem musculação gasta uma, seja vazio, descanso ou só cardio. Dia vazio com
+// folga sobrando é descanso; só o excedente é falta. Quem cumpre a meta nunca tem falta.
 
 const (
 	diasParaPrever  = 92 // a previsão para aqui: mais longe que isso, o dia fica vazio
@@ -76,13 +79,13 @@ type DiaDaAgenda struct {
 	Cardio   []Cardio         `json:"cardio"` // atividades do dia, em qualquer estado
 }
 
-// Descanso de um dia. Automatico cobre o descanso depois de um ciclo seguido e o descanso
-// compensado pela meta semanal; Marcado diz se há marcação manual (que pode ser desfeita).
+// Descanso de um dia. Automatico cobre o descanso depois de um ciclo seguido e a folga da
+// semana (DaSemana); Marcado diz se há marcação manual (que pode ser desfeita).
 type Descanso struct {
 	Motivo     *string `json:"motivo"`
 	Automatico bool    `json:"automatico"`
 	Marcado    bool    `json:"marcado"`
-	Compensado bool    `json:"compensado,omitempty"`
+	DaSemana   bool    `json:"da_semana,omitempty"`
 }
 
 // TreinoDaAgenda é o resumo de um treino concluído, para tocar no dia e ver o que foi feito.
@@ -132,14 +135,18 @@ func metaNaSemana(e entradaDaAgenda, segunda time.Time) int {
 	return dias
 }
 
-func diasTreinadosNaSemana(feitos map[string][]TreinoDaAgenda, segunda time.Time) int {
-	total := 0
-	for i := range 7 {
-		if len(feitos[segunda.AddDate(0, 0, i).Format(formatoData)]) > 0 {
-			total++
+// treinoDoPlanoPrimeiro ordena os treinos de um dia: o do plano dá nome ao dia, mesmo com um
+// avulso (abdominal, flexão) registrado antes dele. Devolve uma cópia.
+func treinoDoPlanoPrimeiro(treinos []TreinoDaAgenda) []TreinoDaAgenda {
+	var doPlano, avulsos []TreinoDaAgenda
+	for _, t := range treinos {
+		if t.Treino != nil {
+			doPlano = append(doPlano, t)
+		} else {
+			avulsos = append(avulsos, t)
 		}
 	}
-	return total
+	return append(doPlano, avulsos...)
 }
 
 func montarAgenda(e entradaDaAgenda) Agenda {
@@ -157,7 +164,7 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 	}
 	comeco = segundaDaSemana(comeco.AddDate(0, 0, -diasAntesDoGrid))
 
-	seguidos := 0
+	seguidos, folgas := 0, 0
 	for d := comeco; !d.After(e.fim); d = d.AddDate(0, 0, 1) {
 		chave := d.Format(formatoData)
 		dia := DiaDaAgenda{Data: chave, DoMes: d.Month() == e.mes, Hoje: d.Equal(e.hoje), Treinos: []TreinoDaAgenda{}, Cardio: []Cardio{}}
@@ -170,14 +177,15 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		}
 		cicloCompleto := ciclo > 0 && seguidos >= ciclo
 		futuro := !d.Before(e.hoje)
-		segunda := segundaDaSemana(d)
-		meta := metaNaSemana(e, segunda)
-		semanaCompensada := meta > 0 && diasTreinadosNaSemana(e.feitos, segunda) >= meta
+		comecou := !e.primeiro.IsZero() && !d.Before(e.primeiro)
+		if d.Weekday() == time.Monday {
+			folgas = 7 - metaNaSemana(e, d)
+		}
 
 		switch {
 		case len(e.feitos[chave]) > 0:
 			dia.Estado = estadoFeito
-			dia.Treinos = e.feitos[chave]
+			dia.Treinos = treinoDoPlanoPrimeiro(e.feitos[chave])
 		case len(dia.Cardio) > 0:
 			dia.Estado = estadoAtividade
 		case marcado:
@@ -185,18 +193,20 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		case cicloCompleto && (futuro || !d.Before(e.primeiro)):
 			dia.Estado = estadoDescanso
 			dia.Descanso = &Descanso{Automatico: true}
-		case !futuro && semanaCompensada && !e.primeiro.IsZero() && !d.Before(e.primeiro):
+		case !futuro && !comecou:
+			dia.Estado = estadoVazio
+		case !futuro && folgas > 0:
 			dia.Estado = estadoDescanso
-			dia.Descanso = &Descanso{Automatico: true, Compensado: true}
+			dia.Descanso = &Descanso{Automatico: true, DaSemana: true}
 		case !futuro:
 			dia.Estado = estadoFaltou
-			if e.primeiro.IsZero() || d.Before(e.primeiro) {
-				dia.Estado = estadoVazio
-			}
 		case ciclo > 0 && d.Before(limite):
 			dia.Estado = estadoPrevisto
 		default:
 			dia.Estado = estadoVazio
+		}
+		if !futuro && comecou && dia.Estado != estadoFeito {
+			folgas--
 		}
 
 		// Hoje sem treino recebe o treino previsto mesmo em dia de descanso: é a sugestão
