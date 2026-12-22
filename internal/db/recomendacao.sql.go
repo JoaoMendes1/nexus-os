@@ -191,10 +191,10 @@ SELECT ws.id AS sessao_id, ws.started_at, pw.id AS plan_workout_id, pw.name AS t
        (SELECT count(*) FROM set_logs sl
          JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
          WHERE se.session_id = ws.id AND se.user_id = ws.user_id AND NOT sl.warmup
-           AND COALESCE(se.substituted_from_exercise_id, se.exercise_id) = pe.exercise_id)::int AS feitas,
+           AND pe.exercise_id IN (se.exercise_id, se.substituted_from_exercise_id))::int AS feitas,
        COALESCE((SELECT max(se.skip_reason) FROM session_exercises se
          WHERE se.session_id = ws.id AND se.user_id = ws.user_id
-           AND COALESCE(se.substituted_from_exercise_id, se.exercise_id) = pe.exercise_id), '')::text AS motivo
+           AND pe.exercise_id IN (se.exercise_id, se.substituted_from_exercise_id)), '')::text AS motivo
 FROM workout_sessions ws
 JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
 JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id AND wp.active
@@ -226,6 +226,7 @@ type PedidoEFeitoNoPeriodoRow struct {
 
 // O que cada treino do plano ativo pedia e o que foi feito dele, nos treinos concluídos de um
 // período. Parte do plano, não da sessão: exercício cortado pela versão curta também faltou.
+// Vale o exercício feito ou o que ele substituiu: o plano pode ter adotado o substituto depois.
 func (q *Queries) PedidoEFeitoNoPeriodo(ctx context.Context, arg PedidoEFeitoNoPeriodoParams) ([]PedidoEFeitoNoPeriodoRow, error) {
 	rows, err := q.db.Query(ctx, pedidoEFeitoNoPeriodo, arg.UserID, arg.De, arg.Ate)
 	if err != nil {

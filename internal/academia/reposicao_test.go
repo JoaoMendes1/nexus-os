@@ -211,3 +211,29 @@ func TestEncaixarNoGrupoOuNoFim(t *testing.T) {
 		t.Fatal("sem o grupo, no fim")
 	}
 }
+
+// Trocou um exercício na hora e depois o plano adotou o substituto: ele foi feito, não faltou.
+func TestSubstitutoAdotadoPeloPlanoNaoFalta(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario("Teste")
+	antigo, novo := a.exercicio(uid, pedidoExercicio{Nome: "Remada antiga"}), a.exercicio(uid, pedidoExercicio{Nome: "Remada nova"})
+	ids := a.plano(uid, map[string][]int64{"A": {antigo}}, []string{"A"})
+	var e Estado
+	a.pedir(uid, "POST", "/sessoes", map[string]any{"treino_id": ids["A"]}, &e)
+	base := "/sessoes/" + itoa(e.Sessao.ID)
+	item := e.Sessao.Exercicios[0].ID
+	a.pedir(uid, "POST", base+"/exercicios/"+itoa(item)+"/trocar", map[string]any{"exercicio_id": novo}, nil)
+	for range 3 {
+		a.pedir(uid, "POST", base+"/series", pedidoSerie{SessaoExercicioID: item, CargaKg: f(40), Reps: n(10)}, nil)
+	}
+	a.pedir(uid, "POST", base+"/concluir", map[string]any{}, &e)
+	if e.Reposicao != nil {
+		t.Fatalf("substituto feito: %+v", e.Reposicao)
+	}
+	if _, err := a.pool.Exec(context.Background(), "UPDATE plan_exercises SET exercise_id = $1 WHERE exercise_id = $2", novo, antigo); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := a.servico.Repor(context.Background(), uid, time.Now()); err != nil || r != nil {
+		t.Fatalf("plano com o substituto: %+v %v", r, err)
+	}
+}
