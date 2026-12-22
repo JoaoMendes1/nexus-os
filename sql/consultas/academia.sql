@@ -7,7 +7,7 @@
 -- name: ListarExercicios :many
 SELECT id, name, muscle_group, secondary_muscles, equipment, load_unit, reps_unit,
        load_step_kg AS load_step_kg, per_side, video_url, setup_notes, instructions,
-       (photo_mime IS NOT NULL)::boolean AS has_photo
+       (photo_mime IS NOT NULL)::boolean AS has_photo, merged_names
 FROM exercises
 WHERE user_id = $1
 ORDER BY lower(name);
@@ -86,7 +86,7 @@ SELECT EXISTS (SELECT 1 FROM workout_sessions
 -- O alvo vem do plano: mesma posição e mesmo exercício original. Um exercício adicionado na
 -- hora não tem alvo; um trocado por substituto mantém séries e reps do original.
 -- name: ListarExerciciosDaSessao :many
-SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id,
+SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,
@@ -172,6 +172,17 @@ SET substituted_from_exercise_id = CASE
     END,
     exercise_id = @exercise_id
 WHERE id = @id AND user_id = @user_id;
+
+-- Pular e desfazer (motivo NULL). Só em treino aberto.
+-- name: DefinirMotivoDePular :execrows
+UPDATE session_exercises se SET skip_reason = sqlc.narg(motivo)
+FROM workout_sessions ws
+WHERE se.id = @id AND se.user_id = @user_id AND se.session_id = @session_id
+  AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL;
+
+-- name: LimparMotivoDePular :exec
+UPDATE session_exercises SET skip_reason = NULL
+WHERE id = $1 AND user_id = $2 AND skip_reason IS NOT NULL;
 
 -- name: RegistrarSerie :one
 INSERT INTO set_logs (user_id, session_exercise_id, set_number, load_kg, reps, rir, warmup)
@@ -274,7 +285,8 @@ WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NOT NULL
 FOR UPDATE OF ws;
 
 -- name: ItensDoTreinoConcluido :many
-SELECT se.id, se.exercise_id, se.notes,
+SELECT se.id, se.exercise_id, se.notes, se.skip_reason,
+       (SELECT count(*) FROM set_logs sl WHERE sl.session_exercise_id = se.id) AS total_series,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo

@@ -52,7 +52,7 @@ func (q *Queries) ResumoDoHistorico(ctx context.Context, userID pgtype.UUID) (Re
 const seriesDoPeriodo = `-- name: SeriesDoPeriodo :many
 
 SELECT ws.id AS sessao_id, ws.started_at, ws.imported, ws.notes AS notas_treino, pw.name AS treino,
-       se.id AS item_id, e.name AS exercicio, e.per_side, se.notes AS notas_exercicio,
+       se.id AS item_id, e.name AS exercicio, e.per_side, se.notes AS notas_exercicio, se.skip_reason,
        sl.set_number, sl.load_kg, sl.reps, sl.rir, sl.warmup
 FROM workout_sessions ws
 LEFT JOIN plan_workouts pw     ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
@@ -80,6 +80,7 @@ type SeriesDoPeriodoRow struct {
 	Exercicio      pgtype.Text
 	PerSide        pgtype.Bool
 	NotasExercicio pgtype.Text
+	SkipReason     pgtype.Text
 	SetNumber      pgtype.Int4
 	LoadKg         pgtype.Float8
 	Reps           pgtype.Int4
@@ -109,6 +110,7 @@ func (q *Queries) SeriesDoPeriodo(ctx context.Context, arg SeriesDoPeriodoParams
 			&i.Exercicio,
 			&i.PerSide,
 			&i.NotasExercicio,
+			&i.SkipReason,
 			&i.SetNumber,
 			&i.LoadKg,
 			&i.Reps,

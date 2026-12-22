@@ -93,6 +93,13 @@ type TreinoDaAgenda struct {
 	Minutos    *int     `json:"minutos"` // nil quando registrado depois (sem duração real)
 	Exercicios []string `json:"exercicios"`
 	Series     int      `json:"series"`
+	Pulados    []Pulado `json:"pulados,omitempty"`
+}
+
+// Pulado é um exercício que ficou de fora do treino, com o motivo que o usuário deu.
+type Pulado struct {
+	Exercicio string `json:"exercicio"`
+	Motivo    string `json:"motivo"`
 }
 
 // entradaDaAgenda são os fatos já lidos do banco; montarAgenda é pura, testada sem banco.
@@ -355,8 +362,16 @@ func (s *Servico) agendaEntre(ctx context.Context, uid pgtype.UUID, inicio, fim 
 	for _, n := range nomes {
 		exercicios[n.SessionID] = append(exercicios[n.SessionID], n.Name)
 	}
+	linhasPulados, err := s.q.PuladosDosTreinosDoPeriodo(ctx, db.PuladosDosTreinosDoPeriodoParams{UserID: uid, De: periodo(comeco), Ate: periodo(depois)})
+	if err != nil {
+		return Agenda{}, err
+	}
+	pulados := map[int64][]Pulado{}
+	for _, p := range linhasPulados {
+		pulados[p.SessionID] = append(pulados[p.SessionID], Pulado{Exercicio: p.Name, Motivo: p.Motivo})
+	}
 	for _, t := range treinos {
-		item := TreinoDaAgenda{ID: t.ID, Treino: texto(t.Treino), Importado: t.Imported, Series: int(t.Series), Exercicios: exercicios[t.ID]}
+		item := TreinoDaAgenda{Pulados: pulados[t.ID], ID: t.ID, Treino: texto(t.Treino), Importado: t.Imported, Series: int(t.Series), Exercicios: exercicios[t.ID]}
 		if item.Exercicios == nil {
 			item.Exercicios = []string{}
 		}

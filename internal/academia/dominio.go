@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -120,8 +121,15 @@ func (s *Servico) RegistrarSerie(ctx context.Context, uid pgtype.UUID, sessao in
 		return err
 	}
 	aquecimento := p.Aquecimento != nil && *p.Aquecimento
-	_, err = s.q.RegistrarSerie(ctx, db.RegistrarSerieParams{
-		UserID: uid, SessionExerciseID: p.SessaoExercicioID, LoadKg: carga, Reps: reps, Rir: rir, Warmup: aquecimento,
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if _, err := q.RegistrarSerie(ctx, db.RegistrarSerieParams{
+			UserID: uid, SessionExerciseID: p.SessaoExercicioID, LoadKg: carga, Reps: reps, Rir: rir, Warmup: aquecimento,
+		}); err != nil {
+			return err
+		}
+		// Fez uma série: o exercício não está mais pulado.
+		return q.LimparMotivoDePular(ctx, db.LimparMotivoDePularParams{ID: p.SessaoExercicioID, UserID: uid})
 	})
 	if violouUnico(err) {
 		// Dois envios quase juntos: o segundo perdeu a corrida pelo número da série.
@@ -194,6 +202,15 @@ func (s *Servico) ExercicioPorNome(ctx context.Context, uid pgtype.UUID, nome st
 	}
 	escolhido, ok := EscolherPorNome(nomes, nome)
 	if !ok {
+		// Nome de um cadastro que foi juntado a outro: vale o que ficou.
+		for _, l := range linhas {
+			if slices.ContainsFunc(l.MergedNames, func(n string) bool { return normalizarNome(n) == normalizarNome(nome) }) {
+				escolhido, ok = l.Name, true
+				break
+			}
+		}
+	}
+	if !ok {
 		return Exercicio{}, naoEncontrado(mensagemSemNome(nomes, nome))
 	}
 	for _, l := range linhas {
@@ -260,6 +277,9 @@ var semAcento = strings.NewReplacer(
 func normalizarNome(s string) string {
 	return strings.Join(strings.Fields(semAcento.Replace(strings.ToLower(s))), " ")
 }
+
+// MesmoNome compara dois nomes sem ligar para maiúsculas, acentos e espaços.
+func MesmoNome(a, b string) bool { return normalizarNome(a) == normalizarNome(b) }
 
 // HistoricoDoExercicio é o progresso de um exercício: treinos, recordes e quadro.
 func (s *Servico) HistoricoDoExercicio(ctx context.Context, uid pgtype.UUID, id int64) (ProgressoDoExercicio, error) {

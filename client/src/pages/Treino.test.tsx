@@ -229,3 +229,61 @@ it('subir sem saber o próximo peso parte do que foi feito, não da meta do plan
   expect((screen.getByLabelText('Peso de cada lado (kg)') as HTMLInputElement).value).toBe('70')
   expect(screen.getByText(/mais de/)).toBeInTheDocument()
 })
+
+// Dois exercícios, para conferir para onde a tela vai depois de pular.
+function comDois(pulado: string | null, parecido = false): Estado {
+  const base = comTreino([])
+  const [leg] = base.sessao!.exercicios
+  const cadeira = { ...exercicio, id: 8, nome: 'Cadeira de teste', por_lado: false }
+  return {
+    ...base,
+    sessao: {
+      ...base.sessao!,
+      exercicios: [
+        { ...leg, pulado, ...(parecido ? { ultima_vez: null, parecido: { exercicio: cadeira, ultima_vez: { data: '2026-12-08T18:00:00Z', series: [{ numero: 1, carga_kg: 66, reps: 12, rir: null }] } } } : {}) },
+        { ...leg, id: 12, posicao: 2, exercicio: { ...cadeira, id: 9, nome: 'Flexora de teste' } },
+      ],
+    },
+  }
+}
+
+it('pular pede o motivo, vai para o próximo e dá para desfazer', async () => {
+  respostas = [comDois(null), comDois('A academia vai fechar'), comDois(null)]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Pular este exercício' }))
+  fireEvent.click(screen.getByRole('button', { name: 'A academia vai fechar' }))
+  await screen.findByRole('heading', { name: 'Flexora de teste' })
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/pulo', metodo: 'PUT', corpo: { motivo: 'A academia vai fechar' } })
+
+  fireEvent.click(screen.getAllByRole('button', { name: /Leg press de teste/ })[0])
+  expect(await screen.findByText('Pulado')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Salvar série/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Vou fazer' }))
+  await screen.findByRole('button', { name: 'Salvar série 1' })
+  expect(chamadas[2]).toMatchObject({ url: '/api/academia/sessoes/3/exercicios/11/pulo', metodo: 'DELETE' })
+})
+
+it('juntar passa o parecido para o nome que fica, segurando para confirmar', async () => {
+  const semMeta = (e: Estado): Estado => ({
+    ...e,
+    sessao: { ...e.sessao!, exercicios: e.sessao!.exercicios.map((x) => ({ ...x, alvo: { ...alvoA, carga_kg: null } })) },
+  })
+  respostas = [semMeta(comDois(null, true)), semMeta(comDois(null))]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'É o mesmo aparelho: juntar' }))
+  // O nome do treino já vem escolhido para ficar.
+  expect(screen.getByRole('radio', { name: 'Leg press de teste' })).toBeChecked()
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Juntar em Leg press de teste' }))
+  await waitFor(() => expect(chamadas).toHaveLength(2))
+  expect(chamadas[1]).toEqual({ url: '/api/academia/exercicios/8/juntar', metodo: 'POST', corpo: { fica_id: 7 } })
+  // O peso que veio junto já aparece preenchido: 110 kg no total são 55 de cada lado.
+  await waitFor(() => expect(screen.getByLabelText('Peso de cada lado (kg)')).toHaveValue('55'))
+})

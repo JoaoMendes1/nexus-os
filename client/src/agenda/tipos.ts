@@ -22,6 +22,7 @@ export type TreinoDaAgenda = {
   minutos: number | null // null quando registrado depois
   exercicios: string[]
   series: number
+  pulados?: { exercicio: string; motivo: string }[]
 }
 
 export type Descanso = {
