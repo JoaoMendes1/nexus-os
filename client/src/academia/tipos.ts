@@ -78,6 +78,8 @@ export type ItemDoDia = {
   alvo: Alvo
   ultima_vez: { data: string; series: SerieAnterior[] } | null
   progressao: Progressao | null
+  // Entra na versão curta do treino.
+  na_curta?: boolean
 }
 
 // O treino do dia: qual, por quê (frase pronta) e o que fazer em cada exercício.
@@ -86,6 +88,10 @@ export type Recomendacao = {
   motivo: string
   grupos: string[]
   exercicios: ItemDoDia[]
+  // Exercícios do plano fora do treino de hoje, por grupo em pausa.
+  cortados?: string[]
+  // Duração da versão curta; null quando ela quase não economiza tempo.
+  minutos_curta?: number | null
 }
 
 export type Estado = {

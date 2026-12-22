@@ -34,11 +34,13 @@ type entradaAgenda struct {
 // tomar a semana atual pelo histórico inteiro.
 type estadoComResumo struct {
 	academia.Estado
+	Treinador      academia.Treinador   `json:"treinador"`
 	TudoRegistrado academia.ResumoGeral `json:"tudo_registrado"`
 }
 
 type entradaComecar struct {
-	Treino string `json:"treino,omitempty" jsonschema:"nome do treino do plano (ex.: Push A); vazio começa o próximo da sequência"`
+	Treino string `json:"treino,omitempty" jsonschema:"nome do treino do plano (ex.: Push A); vazio começa o recomendado de hoje"`
+	Curto  bool   `json:"curto,omitempty" jsonschema:"true quando o usuário tem pouco tempo: só os exercícios principais (os com na_curta em treino_do_dia), uns 35 minutos"`
 }
 
 type entradaSerie struct {
@@ -125,7 +127,9 @@ func (s *Servidor) registrarFerramentas() {
 			"\"semana\" traz só os treinos desde a segunda-feira desta semana, não o histórico: para dias anteriores, "+
 			"cardio e o detalhe de cada treino, use historico. \"ultima_vez\" nula quer dizer que o exercício nunca teve "+
 			"série registrada (comum num treino feito pela primeira vez), não que o histórico sumiu; "+
-			"\"tudo_registrado\" conta todos os treinos e cardios que existem.",
+			"\"tudo_registrado\" conta todos os treinos e cardios que existem. "+
+			"\"treinador\" diz como está a semana contra a meta e, em \"perguntar\", os dias sem treino que ainda não têm "+
+			"motivo: pergunte sem cobrar e grave com responder_treinador.",
 		func(ctx context.Context, c chamador, _ semEntrada) (string, error) {
 			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
 			if err != nil {
@@ -135,7 +139,11 @@ func (s *Servidor) registrarFerramentas() {
 			if err != nil {
 				return "", err
 			}
-			return emJSON(estadoComResumo{Estado: e, TudoRegistrado: geral})
+			t, err := s.academia.Treinador(ctx, c.uid, time.Now())
+			if err != nil {
+				return "", err
+			}
+			return emJSON(estadoComResumo{Estado: e, Treinador: t, TudoRegistrado: geral})
 		})
 
 	ferramenta(s, "historico", EscopoLer,
@@ -205,7 +213,12 @@ func (s *Servidor) registrarFerramentas() {
 				}
 				id = &t.ID
 			}
-			if err := s.academia.Comecar(ctx, c.uid, id); err != nil {
+			if in.Curto {
+				err = s.academia.ComecarCurto(ctx, c.uid, *id)
+			} else {
+				err = s.academia.Comecar(ctx, c.uid, id)
+			}
+			if err != nil {
 				return "", err
 			}
 			e, err = s.academia.EstadoDoTreino(ctx, c.uid)

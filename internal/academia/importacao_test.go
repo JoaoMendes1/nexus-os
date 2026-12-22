@@ -54,11 +54,11 @@ func TestImportacaoDoExemplo(t *testing.T) {
 	if p := planos.Planos[0].Prioridades; len(p) != 1 || p[0] != "Abdômen" {
 		t.Fatalf("prioridades importadas: %v", p)
 	}
-	// A e B estão descansados e quase empatados (o bônus do Abdômen é menor que a margem do
-	// ciclo): vem o A, feito há mais tempo.
+	// A e B estão descansados e trabalham músculos diferentes: decide a prioridade (Abdômen),
+	// que está no B. O ciclo só desempata entre treinos parecidos.
 	var e Estado
 	a.pedir(uid, "GET", "/treino-atual", nil, &e)
-	if e.Proximo == nil || e.Proximo.Nome != "Treino A" || e.Proximo.Plano != "Plano de exemplo" {
+	if e.Proximo == nil || e.Proximo.Nome != "Treino B" || e.Proximo.Plano != "Plano de exemplo" {
 		t.Fatalf("recomendado: %+v", e.Proximo)
 	}
 

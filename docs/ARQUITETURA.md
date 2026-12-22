@@ -24,7 +24,8 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/xp/` | Motor de eventos, XP, níveis, patentes, missões semanais, liga pessoal e conquistas |
 | `internal/corpo/` | Medidas do corpo por dia (peso, altura, contornos): ler, salvar, apagar. Mesmas regras para a tela e o MCP |
 | `internal/ia/` | Cascata gratuita de IA (`Groq` → `OpenRouter` → `Gemini`) + parser local, comandos por voz/texto, RAG híbrido (RRF), revisão semanal em cache e AI Evals |
-| `internal/servidormcp/` | Servidor MCP (27 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
+| `internal/avisos/` | Web Push: aparelhos cadastrados, hora do aviso e a goroutine que manda no máximo um por dia |
+| `internal/servidormcp/` | Servidor MCP (29 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
@@ -32,7 +33,7 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/config/` | Lê as variáveis de ambiente; obrigatória faltando derruba o boot com o nome dela |
 | `internal/httpapi/` | Rotas, middlewares (`somenteJSON`), `/health` e estáticos |
 | `internal/jsonhttp/` | Ler pedido e escrever resposta JSON, erros no formato `{"erro": "..."}` |
-| `sql/` | Schema versionado (`001` a `020`, com lacuna de `014` a `019`) e consultas do `sqlc` |
+| `sql/` | Schema versionado (`001` a `020`, com lacuna de `015` a `019`) e consultas do `sqlc` |
 | `scripts/corpo/` | Gera o modelo 3D da tela Corpo (`client/src/corpo/modelo/corpo.bin`). Roda só quando o modelo muda, não no deploy |
 | `client/` | Frontend: React 19, Vite, Tailwind 4, PWA com `sw.js` e fila offline de séries |
 
@@ -46,8 +47,8 @@ entrada (ou o primeiro acesso); com sessão, o app. A passkey usa `@simplewebaut
 
 **Frontend em desenvolvimento:** `npm run dev` no `client/` (Vite, com recarga na hora), que
 repassa `/api` e `/health` para o Go em `localhost:8080`.
-- **Tarefas em segundo plano** (alertas, importações, resumos) rodam como worker: mesma
-  imagem, outro comando, sem porta.
+- **Tarefas em segundo plano** rodam em goroutines do próprio servidor (avisos no celular,
+  indexação de memória). Se um dia pesarem, viram worker: mesma imagem, outro comando.
 
 ## Autenticação
 
@@ -404,3 +405,23 @@ VPS por SSH (segredos `VPS_HOST`, `VPS_USER` e `VPS_SSH_KEY`), põe `~/nexus-os`
 roda `docker compose up -d --build` (o `migrate` antes do `app`) e confere o `/health`.
 Migration com erro para o deploy com o app antigo no ar. Sem os segredos, o workflow falha
 dizendo quais faltam.
+
+## Treinador e avisos
+
+`internal/academia/treinador.go` monta o que o cartão "Seu treinador" mostra. A regra é pura
+(`montarTreinador`) e lê a própria agenda, então as duas telas nunca discordam.
+
+- **Faltas:** os dias "faltou" depois do último treino, em até duas semanas. Sem motivo em
+  `absence_reasons`, ele pergunta. "Descanso" marca os dias em `rest_days`; "dor" grava o
+  grupo em `muscle_pauses`.
+- **Grupo em pausa:** sai da nota da recomendação, e os exercícios que o usam (principal ou
+  secundário) não entram no treino do dia nem na sessão. O plano não muda.
+- **Semana:** os treinos que faltam para a meta vão nos primeiros dias possíveis, e a folga
+  sobra no fim. Tocar num dia usa a marcação de descanso da agenda.
+- **Versão curta** (`versaocurta.go`): um exercício de cada grupo, na ordem do plano, depois o
+  que couber em 35 minutos. Só aparece quando poupa 15 minutos ou mais.
+- **Aviso** (`internal/avisos`): a cada minuto, confere quem passou do horário escolhido (até 3
+  horas depois) e ainda não foi avisado no dia. Só manda com treino previsto, não começado e
+  meta aberta. O endereço do aparelho precisa ser de um serviço de push conhecido, para o
+  servidor não ser usado para chamar outras máquinas (SSRF). Aparelho que responde 404 ou 410
+  sai do cadastro.

@@ -16,6 +16,7 @@ import (
 
 	"github.com/JoaoMendes1/nexus-os/internal/academia"
 	"github.com/JoaoMendes1/nexus-os/internal/auth"
+	"github.com/JoaoMendes1/nexus-os/internal/avisos"
 	"github.com/JoaoMendes1/nexus-os/internal/config"
 	"github.com/JoaoMendes1/nexus-os/internal/corpo"
 	"github.com/JoaoMendes1/nexus-os/internal/db"
@@ -96,20 +97,30 @@ func executar() error {
 		servicoIA.IndexarTodosPendentes(bg)
 	}()
 
+	deps := httpapi.Deps{
+		Banco:       pool,
+		Auth:        servicoAuth,
+		Academia:    servicoAcademia,
+		XP:          servicoXP,
+		IA:          servicoIA,
+		Corpo:       servicoCorpo,
+		TokensMCP:   servidormcp.NovosTokens(pool, auth.UsuarioDoContexto),
+		MCP:         servidormcp.Novo(pool, servicoAcademia, servicoXP, servicoCorpo, oauth, servicoIA),
+		OAuth:       oauth,
+		DirEstatico: cfg.StaticDir,
+	}
+	// Sem os avisos o app continua útil: falhar aqui só os desliga até a próxima subida.
+	servicoAvisos, err := avisos.Novo(ctx, pool, auth.UsuarioDoContexto, servicoAcademia, motorXP.Fuso(), cfg.URLPublica)
+	if err != nil {
+		slog.Error("server: avisos no celular desligados", "erro", err)
+	} else {
+		deps.Avisos = servicoAvisos
+		go servicoAvisos.Rodar(ctx)
+	}
+
 	srv := &http.Server{
-		Addr: ":" + cfg.Port,
-		Handler: httpapi.NewRouter(httpapi.Deps{
-			Banco:       pool,
-			Auth:        servicoAuth,
-			Academia:    servicoAcademia,
-			XP:          servicoXP,
-			IA:          servicoIA,
-			Corpo:       servicoCorpo,
-			TokensMCP:   servidormcp.NovosTokens(pool, auth.UsuarioDoContexto),
-			MCP:         servidormcp.Novo(pool, servicoAcademia, servicoXP, servicoCorpo, oauth, servicoIA),
-			OAuth:       oauth,
-			DirEstatico: cfg.StaticDir,
-		}),
+		Addr:              ":" + cfg.Port,
+		Handler:           httpapi.NewRouter(deps),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

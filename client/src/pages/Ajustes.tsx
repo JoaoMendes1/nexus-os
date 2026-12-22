@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { ImportarDados } from '../academia/ImportarDados'
 import { CodigosRecuperacao } from '../auth/CodigosRecuperacao'
+import { AvisosNoCelular } from '../avisos/AvisosNoCelular'
 import { cadastrarPasskey, mensagemDeErro } from '../auth/passkey'
 import { useUsuario } from '../auth/sessao'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
@@ -73,6 +74,11 @@ export function Ajustes() {
       <div className="mt-4">
         <Cartao titulo="Meta da semana" id="meta">
           <MetaSemanal />
+        </Cartao>
+      </div>
+      <div className="mt-4">
+        <Cartao titulo="Avisos no celular" id="avisos">
+          <AvisosNoCelular />
         </Cartao>
       </div>
       <div className="mt-4">
