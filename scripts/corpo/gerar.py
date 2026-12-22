@@ -243,6 +243,37 @@ def casca(pontos, centro, estica, colunas, linhas, sigma):
     return v, np.stack([a, e], 1), faces, gemeos
 
 
+def desamassar_mapa():
+    """No umbigo e nos mamilos o mapa do MakeHuman é espremido (tinha detalhe ali) e o relevo
+    sairia em cacos. Refaz o mapa nesses lugares para ele seguir as distâncias do corpo."""
+    onde = [(0, 24), MAMILO, MAMILO * [-1, 1]]
+    for x, y in onde:
+        perto = (np.hypot(NEUTRO[:, 0] - x, NEUTRO[:, 1] - y) < 5) & (NEUTRO[:, 2] > 5)
+        lados = {}  # (ponto do mapa, vizinho) -> peso: cotangente dos ângulos opostos
+        for f in QUADS:
+            if not any(perto[v] for v, _ in f):
+                continue
+            for t in [f[:3], [f[0], *f[2:]]] if len(f) == 4 else [f]:
+                for i in range(3):
+                    a, b, c = t[i], t[i - 1], t[i - 2]
+                    p, q = NEUTRO[a[0]] - NEUTRO[c[0]], NEUTRO[b[0]] - NEUTRO[c[0]]
+                    w = max(0.02, p @ q / (np.linalg.norm(np.cross(p, q)) + 1e-9))
+                    for m, n in ((a, b), (b, a)):
+                        if perto[m[0]]:
+                            lados[m[1], n[1]] = lados.get((m[1], n[1]), 0) + w
+        i, j = np.array(list(lados)).T
+        w = np.array(list(lados.values()))
+        soma_w = np.bincount(i, w, len(UVS))
+        meus = np.unique(i)
+        for _ in range(3000):
+            novo_uv = np.stack([np.bincount(i, w * UVS[j, k], len(UVS)) for k in range(2)], 1)
+            UVS[meus] = novo_uv[meus] / soma_w[meus, None]
+
+
+bico = np.argmin(np.linalg.norm(UVS[[t for f in QUADS for _, t in f]] - [445 / 1024, 1 - 311 / 1024], axis=1))
+MAMILO = np.abs(NEUTRO[[v for f in QUADS for v, _ in f][bico]][:2])
+desamassar_mapa()
+
 # O corte do pescoço passa acima da fita; o que sobra some dentro do capacete.
 corpo = NEUTRO[:N_CORPO]
 plano_pescoco = (corpo - [0, j_neck[1] + 0.55 * (j_head[1] - j_neck[1]), 0]) @ (np.array([0, 1, 0.28]) / np.hypot(1, 0.28))
@@ -254,11 +285,30 @@ vertices, pele, tris = {}, [], []
 U0, U1, V0, V1 = 0.0, 0.76, 0.13, 0.985  # o pedaço do mapa do MakeHuman que tem tronco, braços e pernas
 
 
+def ilha_do_tronco():
+    """Quais pontos do mapa têm relevo: o pedaço do tronco e o que fica solto dentro dele
+    (umbigo). Mãos, pés e cabeça são outros pedaços."""
+    ilha = np.arange(len(UVS))
+    pares = np.array([(f[i][1], f[i - 1][1]) for f in QUADS for i in range(len(f))])
+    while True:
+        nova = ilha.copy()
+        np.minimum.at(nova, pares[:, 0], ilha[pares[:, 1]])
+        np.minimum.at(nova, pares[:, 1], ilha[pares[:, 0]])
+        if (nova == ilha).all():
+            break
+        ilha = nova
+    y, z = junta("pelvis")[1] * DM, j_neck[1]
+    return np.isin(ilha, ilha[[t for f in QUADS for v, t in f if y < NEUTRO[v][1] < z - 5 and abs(NEUTRO[v][0]) < 15]])
+
+
+NO_TRONCO = ilha_do_tronco()
+
+
 def vertice(v, t):
     """Um vértice por par (posição, lugar no mapa): na costura do mapa ele se repete."""
     u = ((UVS[t] - [U0, V0]) / [U1 - U0, V1 - V0]).round(5)
-    if not (0 < u[0] < 1 and 0 < u[1] < 1) or (u[1] < 0.02):
-        u = np.zeros(2)  # mãos: sem relevo
+    if not NO_TRONCO[t]:
+        u = np.zeros(2)  # mão e pé: sem relevo
     chave = (v, *u)
     if chave not in vertices:
         vertices[chave] = len(vertices)

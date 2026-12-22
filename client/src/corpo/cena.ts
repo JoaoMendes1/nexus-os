@@ -61,9 +61,9 @@ void pintar(float de, float ate) {
   float alto = uDefinicao * (1.0 - 0.6 * roupa);
   inclina = alto * vec2(altura(vMapa + dFdx(vMapa)) - h, altura(vMapa + dFdy(vMapa)) - h);
   // O sulco entre dois músculos recebe menos luz.
-  float fundo = (1.0 - smoothstep(0.0, 0.42, h)) * min(uDefinicao * 0.5, 1.0);
+  float fundo = (1.0 - smoothstep(0.0, 0.42, h)) * min(uDefinicao * 0.55, 1.0);
   friso = step(0.5, vParte) * (1.0 - smoothstep(0.18, 0.3, min(abs(vAltura - de), abs(vAltura - ate)))) * 0.35;
-  tinta = mix(mix(uPele, uSulco, fundo * 0.8), uBermuda, roupa);
+  tinta = mix(mix(uPele, uSulco, fundo * 0.72), uBermuda, roupa);
 }
 // A normal inclina conforme a altura muda de um pixel para o outro.
 vec3 comRelevo(vec3 pos, vec3 n, vec2 dh, float face) {
@@ -171,13 +171,16 @@ export class CenaCorpo {
     principal.shadow.radius = 5
     Object.assign(principal.shadow.camera, { left: -110, right: 110, top: 120, bottom: -120, near: 50, far: 700 })
     contraOuro.position.set(190, 150, -330)
-    contraOuro.target.position.set(0, 95, 0)
-    contraOuro.castShadow = true // sem sombra, a luz de trás vazaria para os sulcos do peito
-    contraOuro.shadow.mapSize.set(512, 512)
-    contraOuro.shadow.normalBias = 1.2
-    Object.assign(contraOuro.shadow.camera, { left: -110, right: 110, top: 120, bottom: -120, near: 50, far: 800 })
     contraBrasa.position.set(-210, 90, -290)
-    this.cena.add(...Object.values(this.luzes), principal.target, contraOuro.target)
+    // Sem sombra, a luz de trás vazaria para os sulcos do peito e da axila.
+    for (const luz of [contraOuro, contraBrasa]) {
+      luz.target.position.set(0, 95, 0)
+      luz.castShadow = true
+      luz.shadow.mapSize.set(1024, 1024)
+      luz.shadow.normalBias = 1.2
+      Object.assign(luz.shadow.camera, { left: -110, right: 110, top: 120, bottom: -120, near: 50, far: 800 })
+    }
+    this.cena.add(...Object.values(this.luzes), principal.target, contraOuro.target, contraBrasa.target)
 
     this.aplicarForma()
     this.lerCores()
@@ -253,7 +256,7 @@ export class CenaCorpo {
   private definir() {
     const cintura = this.modelo.contorno('cintura', this.mistura) / this.modelo.altura
     const forca = Math.min(1.05, Math.max(0.12, 1.05 - (cintura - 0.44) * 5.5))
-    this.uniformes.uDefinicao.value = this.comRelevo ? this.modelo.relevoCm * 2 * forca : 0
+    this.uniformes.uDefinicao.value = this.comRelevo ? this.modelo.relevoCm * 1.8 * forca : 0
   }
 
   private criarFita(s: Sitio): Fita {
@@ -360,7 +363,7 @@ export class CenaCorpo {
     const claro = escuro ? texto : superficie
     // Grafite quente nos dois temas: a fita dourada precisa saltar do corpo.
     u.uPele.value.copy(apagado).lerp(escuro ? fundo : texto, escuro ? 0.5 : 0.45)
-    u.uSulco.value.copy(escuro ? fundo : texto).lerp(brasa, 0.05)
+    u.uSulco.value.copy(escuro ? fundo : texto).lerp(apagado, 0.12)
     u.uBermuda.value.copy(escuro ? fundo : texto).lerp(apagado, 0.1)
     u.uVisor.value.copy(escuro ? fundo : texto).multiplyScalar(0.5)
     // No tema claro o ouro dos textos é escuro demais para aparecer em cima do grafite.
@@ -420,7 +423,7 @@ export class CenaCorpo {
   redimensionar(largura: number, altura: number, margem: { lado: number; topo: number; base: number }) {
     if (largura === 0 || altura === 0) return
     this.margem = margem
-    this.renderizador.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    this.renderizador.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.leve ? 1.25 : 2))
     this.renderizador.setSize(largura, altura, false)
     this.camera.aspect = largura / altura
     this.camera.updateProjectionMatrix()
@@ -530,13 +533,28 @@ export class CenaCorpo {
     if (!this.visivel || this.quadro) return
     this.quadro = requestAnimationFrame((t) => {
       this.quadro = 0
-      const dt = Math.min(0.05, this.anterior ? (t - this.anterior) / 1000 : 0.016)
+      const passou = this.anterior ? (t - this.anterior) / 1000 : 0.016
+      const dt = Math.min(0.05, passou)
+      if (!this.parado) this.aliviar(passou)
       this.anterior = t
       this.avancar(dt)
       // Com "reduzir movimento", só desenha quando algo muda.
       if (!this.parado) this.pedirQuadro()
     })
   }
+
+  // Celular que não acompanha (menos de 30 quadros por segundo) perde nitidez e as sombras das
+  // luzes de trás, para o movimento continuar liso. Só acontece uma vez.
+  private aliviar(passou: number) {
+    if (this.leve || passou > 0.5) return // meio segundo parado é aba em segundo plano, não lentidão
+    this.lentos = passou > 0.033 ? this.lentos + 1 : Math.max(0, this.lentos - 1)
+    if (this.lentos < 40) return
+    this.leve = true
+    this.luzes.contraOuro.castShadow = this.luzes.contraBrasa.castShadow = false
+    this.renderizador.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25))
+  }
+  private leve = false
+  private lentos = 0
 
   avancar(dt: number) {
     this.relogio += dt

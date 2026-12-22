@@ -89,9 +89,14 @@ registrar cada ação.
 
 A tela Corpo (`client/src/corpo/`) desenha um boneco que toma a forma das medidas.
 
-- **Modelo** (`corpo.bin`, 340 KB): malha do MakeHuman (domínio público, CC0), já em pose, mais
+- **Modelo** (`corpo.bin`, 360 KB): malha do MakeHuman (domínio público, CC0), já em pose, com a
+  cabeça e os pés trocados por capacete e tênis, mais
   variações: músculo, gordura e uma por medida, que engrossa só aquela faixa do corpo. Guarda
   também os pontos por onde a fita passa em cada medida.
+- **Músculos** (`relevo.webp`, 94 KB): desenhados um a um em `scripts/corpo/musculos.py` e
+  assados numa imagem de alturas, que o shader usa para inclinar a luz e escurecer os sulcos.
+  Não mudam a forma, então não mexem na medida da fita. A força do relevo vem da cintura em
+  relação à altura. Sem a imagem, o corpo fica liso e o resto funciona.
 - **Ajuste** (`modelo.ts`, sem nada de tela): primeiro acha o músculo e a gordura que mais se
   aproximam de todas as medidas (o peso entra pelo volume do corpo); depois engrossa ou afina
   cada parte até a fita dar o número medido. O teste confere isso em três corpos diferentes.
@@ -99,6 +104,7 @@ A tela Corpo (`client/src/corpo/`) desenha um boneco que toma a forma das medida
 - **Cena** (`cena.ts`, three.js, sem React): corpo, fitas com traços de 1 cm em escala real,
   luz, câmera e gestos. Respirar e balançar somam na placa de vídeo. Para de desenhar fora da
   tela e, com "reduzir movimento", só desenha quando algo muda.
+  Em celular que não acompanha, baixa sozinha a nitidez e desliga duas sombras.
 - **Etiquetas** (`Palco.tsx`): HTML por cima da cena, com a posição escrita direto no elemento.
 - O three.js e o modelo são baixados só por quem abre a tela. Sem WebGL, a tela segue com a
   lista, os gráficos e o formulário.

@@ -23,6 +23,15 @@ describe('Modelo', () => {
     })
   }
 
+  it('a emenda do mapa não abre quando o corpo muda', () => {
+    const p = new Float32Array(modelo.n * 3)
+    modelo.posicoes(modelo.ajustar(CORPOS.pesado), p)
+    const { gemeos } = modelo
+    let maior = 0
+    for (let i = 0; i < gemeos.length; i += 2) for (let k = 0; k < 3; k++) maior = Math.max(maior, Math.abs(p[gemeos[i] * 3 + k] - p[gemeos[i + 1] * 3 + k]))
+    expect(maior).toBeLessThan(0.05)
+  })
+
   it('sem medida nenhuma, é o corpo neutro', () => {
     const mix = modelo.ajustar({})
     expect(mix.escala).toBe(1)

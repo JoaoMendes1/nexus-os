@@ -229,7 +229,7 @@ function LinhaDoTempo({ registros, indice, tocando, aoMudar, aoTocar }: { regist
         <span className="flex justify-between gap-2">
           <span className="font-semibold">{porExtenso(registros[indice].data)}</span>
           <span className="numero text-text-muted">
-            {indice + 1} de {registros.length}
+            {indice + 1}/{registros.length}
           </span>
         </span>
         <input
