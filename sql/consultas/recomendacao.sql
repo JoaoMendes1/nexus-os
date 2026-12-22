@@ -35,7 +35,7 @@ GROUP BY ws.plan_workout_id;
 
 -- Os treinos concluídos mais recentes, para "ontem foi..." e "dias parado".
 -- name: UltimasSessoesConcluidas :many
-SELECT ws.started_at, pw.name AS treino
+SELECT ws.started_at, pw.name AS treino, ws.variation
 FROM workout_sessions ws
 LEFT JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
 WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL

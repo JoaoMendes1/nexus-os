@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -182,7 +183,11 @@ func prontidaoDoDia(dias []DiaDaAgenda, i int, f fatos, e entradaDaProntidao) Pr
 		if d, err := time.ParseInLocation(formatoData, dias[i].Data, f.hoje.Location()); err == nil {
 			f.hoje = d
 		}
-		for _, c := range f.candidatos {
+		candidatos := slices.Clone(f.candidatos)
+		for _, t := range f.adaptados {
+			candidatos = append(candidatos, t.candidato())
+		}
+		for _, c := range candidatos {
 			if c.treino.Nome == *p {
 				e.parteCansada = parteCansada(f, c)
 			}

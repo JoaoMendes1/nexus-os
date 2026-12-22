@@ -88,6 +88,14 @@ func (s *Servico) RegistrarTreinoFeito(ctx context.Context, uid pgtype.UUID, p T
 		return r, err
 	}
 	notas, validas, treino := conteudo.notas, conteudo.series, conteudo.treino
+	var variacao pgtype.Text
+	if p.TreinoID != nil && *p.TreinoID == idAdaptado {
+		t, _, err := s.treinoAdaptadoDeAgora(ctx, uid, agora)
+		if err != nil {
+			return r, err
+		}
+		variacao = pgtype.Text{String: t.nome, Valid: true}
+	}
 
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -95,7 +103,7 @@ func (s *Servico) RegistrarTreinoFeito(ctx context.Context, uid pgtype.UUID, p T
 			return err
 		}
 		sessao, err := q.CriarSessaoConcluida(ctx, db.CriarSessaoConcluidaParams{
-			UserID: uid, PlanWorkoutID: treino, Quando: pgtype.Timestamptz{Time: quando, Valid: true}, Notes: notas,
+			UserID: uid, PlanWorkoutID: treino, Variation: variacao, Quando: pgtype.Timestamptz{Time: quando, Valid: true}, Notes: notas,
 		})
 		if err != nil {
 			return err
@@ -175,7 +183,7 @@ func (s *Servico) validarConteudo(ctx context.Context, uid pgtype.UUID, p Treino
 			c.series[i] = append(c.series[i], serieValida{carga, reps, rir, se.Aquecimento})
 		}
 	}
-	if p.TreinoID != nil {
+	if p.TreinoID != nil && *p.TreinoID != idAdaptado {
 		existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: *p.TreinoID, UserID: uid})
 		if err != nil {
 			return c, err
@@ -204,6 +212,10 @@ func exerciciosExistem(ctx context.Context, q *db.Queries, uid pgtype.UUID, list
 // ModeloDoTreino são os exercícios de um treino do plano com a meta e a última vez: o que
 // a tela usa para já vir preenchida.
 func (s *Servico) ModeloDoTreino(ctx context.Context, uid pgtype.UUID, treinoID int64) ([]ItemDoDia, error) {
+	if treinoID == idAdaptado {
+		t, _, err := s.treinoAdaptadoDeAgora(ctx, uid, time.Now())
+		return t.itens, err
+	}
 	existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: treinoID, UserID: uid})
 	if err != nil {
 		return nil, err
@@ -237,7 +249,7 @@ func (s *Servico) modeloDoTreino(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := strconv.ParseInt(r.URL.Query().Get("treino"), 10, 64)
-	if err != nil || id <= 0 {
+	if err != nil || id < 0 {
 		jsonhttp.Erro(w, http.StatusNotFound, "treino do plano não encontrado")
 		return
 	}

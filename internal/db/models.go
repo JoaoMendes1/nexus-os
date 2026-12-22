@@ -15,6 +15,12 @@ type AbsenceReason struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type AdaptedWeek struct {
+	UserID pgtype.UUID
+	Week   pgtype.Date
+	Days   int16
+}
+
 type AiWeeklyReview struct {
 	UserID      pgtype.UUID
 	WeekStart   pgtype.Date
@@ -294,6 +300,7 @@ type WorkoutSession struct {
 	FinishedAt    pgtype.Timestamptz
 	Imported      bool
 	Notes         pgtype.Text
+	Variation     pgtype.Text
 }
 
 type XpLedger struct {

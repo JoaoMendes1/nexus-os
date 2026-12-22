@@ -175,7 +175,7 @@ func montarTreinosDoHistorico(linhas []db.SeriesDoPeriodoRow, fuso *time.Locatio
 			sessaoAtual, itemAtual = l.SessaoID, -1
 			treinos = append(treinos, TreinoDoHistorico{
 				SessaoID: l.SessaoID,
-				Data:     diaLocal(l.StartedAt.Time, fuso).Format(formatoData), Treino: texto(l.Treino),
+				Data:     diaLocal(l.StartedAt.Time, fuso).Format(formatoData), Treino: texto(nomeDaSessao(l.Treino, l.Variation)),
 				Importado: l.Imported, Notas: texto(l.NotasTreino), Exercicios: []ExercicioDoHistorico{},
 			})
 		}

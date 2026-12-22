@@ -67,7 +67,7 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 
 func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.BuscarSessaoAbertaRow) (SessaoAtual, error) {
 	sessao := SessaoAtual{
-		ID: aberta.ID, IniciadaEm: aberta.StartedAt.Time, Treino: texto(aberta.PlanWorkoutName),
+		ID: aberta.ID, IniciadaEm: aberta.StartedAt.Time, Treino: texto(nomeDaSessao(aberta.PlanWorkoutName, aberta.Variation)),
 		Exercicios: []ExercicioDaSessao{},
 	}
 

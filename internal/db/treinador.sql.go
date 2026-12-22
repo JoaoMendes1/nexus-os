@@ -32,6 +32,23 @@ func (q *Queries) CheckinDoDia(ctx context.Context, arg CheckinDoDiaParams) (Che
 	return i, err
 }
 
+const escolherDiasDaSemana = `-- name: EscolherDiasDaSemana :exec
+INSERT INTO adapted_weeks (user_id, week, days) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, week) DO UPDATE SET days = EXCLUDED.days
+`
+
+type EscolherDiasDaSemanaParams struct {
+	UserID pgtype.UUID
+	Week   pgtype.Date
+	Days   int16
+}
+
+// Quantos treinos a pessoa quer numa semana, quando não é a meta de sempre.
+func (q *Queries) EscolherDiasDaSemana(ctx context.Context, arg EscolherDiasDaSemanaParams) error {
+	_, err := q.db.Exec(ctx, escolherDiasDaSemana, arg.UserID, arg.Week, arg.Days)
+	return err
+}
+
 const motivosDasFaltas = `-- name: MotivosDasFaltas :many
 SELECT day, reason FROM absence_reasons
 WHERE user_id = $1 AND day >= $2
@@ -197,5 +214,53 @@ type SalvarMotivoDaFaltaParams struct {
 // (internal/academia/treinador.go).
 func (q *Queries) SalvarMotivoDaFalta(ctx context.Context, arg SalvarMotivoDaFaltaParams) error {
 	_, err := q.db.Exec(ctx, salvarMotivoDaFalta, arg.UserID, arg.Day, arg.Reason)
+	return err
+}
+
+const semanasComDiasEscolhidos = `-- name: SemanasComDiasEscolhidos :many
+SELECT week, days FROM adapted_weeks WHERE user_id = $1 AND week >= $2 ORDER BY week
+`
+
+type SemanasComDiasEscolhidosParams struct {
+	UserID pgtype.UUID
+	De     pgtype.Date
+}
+
+type SemanasComDiasEscolhidosRow struct {
+	Week pgtype.Date
+	Days int16
+}
+
+func (q *Queries) SemanasComDiasEscolhidos(ctx context.Context, arg SemanasComDiasEscolhidosParams) ([]SemanasComDiasEscolhidosRow, error) {
+	rows, err := q.db.Query(ctx, semanasComDiasEscolhidos, arg.UserID, arg.De)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SemanasComDiasEscolhidosRow{}
+	for rows.Next() {
+		var i SemanasComDiasEscolhidosRow
+		if err := rows.Scan(&i.Week, &i.Days); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const voltarAoPlanoNaSemana = `-- name: VoltarAoPlanoNaSemana :exec
+DELETE FROM adapted_weeks WHERE user_id = $1 AND week = $2
+`
+
+type VoltarAoPlanoNaSemanaParams struct {
+	UserID pgtype.UUID
+	Week   pgtype.Date
+}
+
+func (q *Queries) VoltarAoPlanoNaSemana(ctx context.Context, arg VoltarAoPlanoNaSemanaParams) error {
+	_, err := q.db.Exec(ctx, voltarAoPlanoNaSemana, arg.UserID, arg.Week)
 	return err
 }

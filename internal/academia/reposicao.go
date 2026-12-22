@@ -287,6 +287,9 @@ func (s *Servico) Repor(ctx context.Context, uid pgtype.UUID, agora time.Time) (
 	if err != nil {
 		return nil, err
 	}
+	if len(f.adaptados) > 0 {
+		return nil, nil // a semana adaptada já redistribui o que falta
+	}
 	e.pausado = func(ex, g string) bool { return foraPorDor(f, ex, g) }
 	exercicios := map[int64]map[int64]bool{}
 	for _, p := range planos {

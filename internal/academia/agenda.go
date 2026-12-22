@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,7 +29,7 @@ import (
 //   - faltou: dia passado sem treino nem descanso, a partir do primeiro treino registrado,
 //     quando as folgas da semana já acabaram;
 //   - previsto: de hoje em diante, o treino que a recomendação daria naquele dia se o usuário
-//     treinasse todo dia que não é descanso. É a mesma regra do treino do dia, rodada dia a
+//     treinasse até a meta da semana e folgasse no fim dela. É a mesma regra do treino do dia, rodada dia a
 //     dia: por isso, se ele faltar, a agenda anda junto sozinha;
 //   - vazio: antes do primeiro treino, sem plano ativo, ou longe demais para prever.
 //
@@ -129,6 +130,9 @@ func segundaDaSemana(d time.Time) time.Time {
 }
 
 func metaNaSemana(e entradaDaAgenda, segunda time.Time) int {
+	if d, ok := e.fatos.diasEscolhidos[segunda.Format(formatoData)]; ok {
+		return d
+	}
 	dias := e.metaPadrao
 	for _, mt := range e.metas {
 		if !mt.Desde.After(segunda) {
@@ -167,7 +171,12 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 	}
 	comeco = segundaDaSemana(comeco.AddDate(0, 0, -diasAntesDoGrid))
 
-	seguidos, folgas := 0, 0
+	adaptados := map[string]treinoAdaptado{}
+	for _, t := range e.fatos.adaptados {
+		adaptados[t.data.Format(formatoData)] = t
+	}
+	domingo := segundaDaSemana(e.hoje).AddDate(0, 0, 6)
+	seguidos, folgas, naSemana := 0, 0, 0
 	for d := comeco; !d.After(e.fim); d = d.AddDate(0, 0, 1) {
 		chave := d.Format(formatoData)
 		dia := DiaDaAgenda{Data: chave, DoMes: d.Month() == e.mes, Hoje: d.Equal(e.hoje), Treinos: []TreinoDaAgenda{}, Cardio: []Cardio{}, Marcadas: []AtividadePlanejada{}}
@@ -189,7 +198,13 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		futuro := !d.Before(e.hoje)
 		comecou := !e.primeiro.IsZero() && !d.Before(e.primeiro)
 		if d.Weekday() == time.Monday {
-			folgas = 7 - metaNaSemana(e, d)
+			folgas, naSemana = 7-metaNaSemana(e, d), 0
+		}
+		adaptado, montado := adaptados[chave]
+		// Na semana adaptada, os dias já estão escolhidos; nas outras, a meta diz quando parar.
+		sobra := naSemana >= metaNaSemana(e, segundaDaSemana(d))
+		if len(adaptados) > 0 && !d.After(domingo) {
+			sobra = !montado
 		}
 
 		switch {
@@ -210,6 +225,9 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 			dia.Descanso = &Descanso{Automatico: true, DaSemana: true}
 		case !futuro:
 			dia.Estado = estadoFaltou
+		case ciclo > 0 && d.Before(limite) && sobra:
+			dia.Estado = estadoDescanso
+			dia.Descanso = &Descanso{Automatico: true, DaSemana: true}
 		case ciclo > 0 && d.Before(limite):
 			dia.Estado = estadoPrevisto
 		default:
@@ -220,9 +238,20 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		}
 
 		// Hoje sem treino recebe o treino previsto mesmo em dia de descanso: é a sugestão
-		// para quem quiser treinar assim mesmo. Nos outros dias, só no estado previsto.
-		if ciclo > 0 && futuro && len(dia.Treinos) == 0 && d.Before(limite) && (dia.Estado == estadoPrevisto || dia.Hoje) {
+		// para quem quiser treinar assim mesmo. A folga da semana também a mostra; os outros
+		// descansos, não.
+		if ciclo > 0 && futuro && len(dia.Treinos) == 0 && d.Before(limite) && (dia.Estado == estadoPrevisto || dia.Hoje || (dia.Descanso != nil && dia.Descanso.DaSemana)) {
 			c := f.candidatos[escolherNoDia(&f, d)]
+			if montado {
+				c = adaptado.candidato()
+			} else if !d.After(domingo) {
+				// Dia livre da semana adaptada: quem treinar adianta o próximo treino montado.
+				for _, t := range slices.Backward(e.fatos.adaptados) {
+					if t.data.After(d) || dia.Hoje {
+						c = t.candidato()
+					}
+				}
+			}
 			// Com treino em andamento, o de hoje é ele, e a previsão segue a partir dele.
 			if dia.Hoje && e.aberto != "" {
 				for _, o := range f.candidatos {
@@ -240,6 +269,7 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 
 		if dia.Estado == estadoFeito || dia.Estado == estadoPrevisto {
 			seguidos++
+			naSemana++
 		} else {
 			seguidos = 0
 		}
@@ -341,7 +371,7 @@ func (s *Servico) agendaEntre(ctx context.Context, uid pgtype.UUID, inicio, fim 
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return Agenda{}, err
 	}
-	e.aberto = aberta.PlanWorkoutName.String
+	e.aberto = nomeDaSessao(aberta.PlanWorkoutName, aberta.Variation).String
 
 	metasDB, err := s.q.MetasSemanais(ctx, uid)
 	if err != nil {
@@ -392,7 +422,7 @@ func (s *Servico) agendaEntre(ctx context.Context, uid pgtype.UUID, inicio, fim 
 		pulados[p.SessionID] = append(pulados[p.SessionID], Pulado{Exercicio: p.Name, Motivo: p.Motivo})
 	}
 	for _, t := range treinos {
-		item := TreinoDaAgenda{Pulados: pulados[t.ID], ID: t.ID, Treino: texto(t.Treino), Importado: t.Imported, Series: int(t.Series), Exercicios: exercicios[t.ID]}
+		item := TreinoDaAgenda{Pulados: pulados[t.ID], ID: t.ID, Treino: texto(nomeDaSessao(t.Treino, t.Variation)), Importado: t.Imported, Series: int(t.Series), Exercicios: exercicios[t.ID]}
 		if item.Exercicios == nil {
 			item.Exercicios = []string{}
 		}

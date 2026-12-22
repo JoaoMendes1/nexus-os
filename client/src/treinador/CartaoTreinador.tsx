@@ -7,6 +7,7 @@ import { avisosLigadosAqui, suporteAvisos } from '../avisos/push'
 import { Cartao } from '../components/ui/Cartao'
 import { treinador as api } from './api'
 import { chip, ComoEstou, EscolherDor } from './ComoEstou'
+import { TreinosDaSemana } from './TreinosDaSemana'
 import type { DiaDaSemana, MotivoDaFalta, Treinador } from './tipos'
 
 const MOTIVOS: { valor: MotivoDaFalta; rotulo: string }[] = [
@@ -150,7 +151,8 @@ export function CartaoTreinador({
             </li>
           ))}
         </ol>
-        <p className="mt-3 text-sm text-text-muted">Não vai poder num desses dias? Toque nele para folgar.</p>
+        <TreinosDaSemana semana={dados.semana} ocupado={ocupado} aoEscolher={(dias) => executar(() => api.adaptarSemana(dias))} />
+        <p className="mt-2 text-sm text-text-muted">Não vai poder num desses dias? Toque nele para folgar.</p>
       </div>
 
       {erro && (

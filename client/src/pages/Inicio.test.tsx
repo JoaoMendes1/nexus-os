@@ -67,6 +67,9 @@ const treinador: Treinador = {
     situacao: 'com_folga',
     frase: 'Faltam 5 treinos e restam 6 dias: dá para folgar 1.',
     lembrete: '',
+    escolhidos: 0,
+    adaptada: false,
+    sugestao: { dias: 3, porque: 'Com 3 treinos nesta semana, seguir a ordem do plano deixa pernas sem treino.' },
     dias: [
       { data: '2026-12-21', hoje: false, estado: 'faltou', treino: null, feriado: null, marcado: false },
       { data: '2026-12-22', hoje: true, estado: 'treino', treino: 'Legs A', feriado: null, marcado: false },
@@ -90,7 +93,7 @@ beforeEach(() => {
     chamadas.push({ url, metodo: init?.method ?? 'GET', corpo: init?.body ? JSON.parse(init.body as string) : undefined })
     if (url === '/api/academia/treinador') return Response.json(treinador)
     if (url.startsWith('/api/academia/treinador/')) return Response.json({ ...treinador, titulo: 'Combinado', perguntar: [] })
-    if (url === '/api/academia/checkin' || url.startsWith('/api/academia/atividades-marcadas')) return Response.json(treinador)
+    if (url === '/api/academia/checkin' || url === '/api/academia/semana' || url.startsWith('/api/academia/atividades-marcadas')) return Response.json(treinador)
     if (url.startsWith('/api/academia/descansos/')) return new Response(null, { status: 204 })
     if (url === '/api/academia/exercicios') return Response.json({ exercicios: [exercicio] })
     const corpo = url === '/api/xp' ? resumoXP : estado
@@ -237,4 +240,17 @@ it('em dia leve, já mostra menos séries e sem subir o peso; dá para fazer com
     expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: false, sem_reposicao: false, leve: true } }),
   )
   estado.recomendacao = rec
+})
+
+it('aceita a semana sugerida e escolhe outro número de treinos', async () => {
+  render(
+    <MemoryRouter>
+      <Inicio />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Montar semana de 3 treinos' }))
+  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/semana', metodo: 'PUT', corpo: { dias: 3 } }))
+  fireEvent.click(screen.getByRole('button', { name: /Mudar o número de treinos/ }))
+  fireEvent.click(screen.getByRole('button', { name: '4 treinos' }))
+  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/semana', metodo: 'PUT', corpo: { dias: 4 } }))
 })

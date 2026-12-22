@@ -31,3 +31,14 @@ ON CONFLICT (user_id, day) DO UPDATE SET sleep = EXCLUDED.sleep, energy = EXCLUD
 
 -- name: CheckinDoDia :one
 SELECT sleep, energy FROM daily_checkins WHERE user_id = @user_id AND day = @day;
+
+-- Quantos treinos a pessoa quer numa semana, quando não é a meta de sempre.
+-- name: EscolherDiasDaSemana :exec
+INSERT INTO adapted_weeks (user_id, week, days) VALUES (@user_id, @week, @days)
+ON CONFLICT (user_id, week) DO UPDATE SET days = EXCLUDED.days;
+
+-- name: VoltarAoPlanoNaSemana :exec
+DELETE FROM adapted_weeks WHERE user_id = @user_id AND week = @week;
+
+-- name: SemanasComDiasEscolhidos :many
+SELECT week, days FROM adapted_weeks WHERE user_id = @user_id AND week >= @de ORDER BY week;

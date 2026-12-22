@@ -264,10 +264,10 @@ function Celula({ dia, escolhido, aoEscolher }: { dia: DiaDaAgenda; escolhido: b
         (soIconeNoCelular(dia) && Icone ? (
           <>
             <Icone aria-hidden="true" className={`size-4 sm:hidden ${estilo.texto}`} />
-            <span className={`hidden w-full truncate text-xs leading-tight font-semibold sm:block ${estilo.texto}`}>{rotulo}</span>
+            <span className={`hidden w-full text-xs leading-tight font-semibold sm:line-clamp-2 ${estilo.texto}`}>{rotulo}</span>
           </>
         ) : (
-          <span className={`line-clamp-2 w-full text-[10px] leading-tight font-semibold break-words sm:line-clamp-1 sm:text-xs ${estilo.texto}`}>
+          <span className={`line-clamp-2 w-full text-[10px] leading-tight font-semibold break-words sm:text-xs ${estilo.texto}`}>
             {rotulo}
           </span>
         ))}

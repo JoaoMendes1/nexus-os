@@ -232,6 +232,10 @@ type entradaComoEstou struct {
 	Disposicao int `json:"disposicao" jsonschema:"1 baixa, 2 normal, 3 alta"`
 }
 
+type entradaSemana struct {
+	Dias int `json:"dias" jsonschema:"treinos nesta semana, contando os já feitos (1 a 7); 0 volta ao plano e à meta de sempre"`
+}
+
 type entradaMarcarEsporte struct {
 	Tipo        string `json:"tipo,omitempty" jsonschema:"futebol, futevolei, volei, volei_praia, corrida, corrida_praia, bicicleta, caminhada, natacao, basquete, tenis, beach_tennis, luta, eliptico ou remo"`
 	Data        string `json:"data,omitempty" jsonschema:"o dia, AAAA-MM-DD, para um jogo só; não use junto com dia_da_semana"`
@@ -278,6 +282,18 @@ func (s *Servidor) registrarFerramentasDoApp() {
 			"descanso, com o porquê. Só com o que ele disse.",
 		func(ctx context.Context, c chamador, in entradaComoEstou) (string, error) {
 			t, err := s.academia.SalvarCheckin(ctx, c.uid, academia.Checkin{Sono: in.Sono, Disposicao: in.Disposicao}, time.Now())
+			if err != nil {
+				return "", err
+			}
+			return emJSON(t)
+		})
+
+	ferramenta(s, "adaptar_semana", EscopoRegistrar,
+		"Diz quantos treinos o usuário quer fazer nesta semana (ex.: 3, numa semana corrida). Com 4 ou menos, e menos do que o "+
+			"plano tem, o app monta treinos com os exercícios do próprio plano para nenhum músculo ficar de fora. Vale só até "+
+			"domingo: o plano e a meta de sempre não mudam. A \"sugestao\" em treinador.semana diz quando vale a pena oferecer.",
+		func(ctx context.Context, c chamador, in entradaSemana) (string, error) {
+			t, err := s.academia.AdaptarSemana(ctx, c.uid, in.Dias, time.Now())
 			if err != nil {
 				return "", err
 			}

@@ -108,6 +108,9 @@ type fatos struct {
 	evitar       []restricao          // exercícios que forçam uma região em pausa
 	aliviar      []restricao          // os mesmos, na volta aos poucos
 	cansacos     []cansaco
+	// diasEscolhidos: segunda-feira -> treinos que a pessoa quer naquela semana.
+	diasEscolhidos map[string]int
+	adaptados      []treinoAdaptado // montados para esta semana, em ordem de data
 }
 
 type sessaoRecente struct {
@@ -392,6 +395,13 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 	if len(f.candidatos) == 0 {
 		return nil, semana, nil
 	}
+	if len(f.adaptados) > 0 {
+		t := f.adaptados[0]
+		rec := &Recomendacao{Treino: t.candidato().treino, Motivo: motivoAdaptado(f, t), Grupos: gruposEmOrdem(f, t.candidato())}
+		rec.Exercicios, rec.Cortados = cortarPausados(f, t.itens)
+		rec.MinutosCurta = marcarVersaoCurta(rec.Exercicios)
+		return rec, semana, nil
+	}
 	escolhido := f.candidatos[escolher(f)]
 	rec := &Recomendacao{Treino: escolhido.treino, Motivo: motivo(f, escolhido), Grupos: gruposEmOrdem(f, escolhido)}
 	itens, err := s.exerciciosDoTreino(ctx, uid, escolhido.treino.ID)
@@ -424,9 +434,9 @@ func (s *Servico) carregarFatos(ctx context.Context, uid pgtype.UUID, agora time
 	segunda := hoje.AddDate(0, 0, -((int(hoje.Weekday()) + 6) % 7))
 	for _, l := range sessoes {
 		d := diaLocal(l.StartedAt.Time, fuso)
-		f.sessoes = append(f.sessoes, sessaoRecente{dia: d, treino: l.Treino.String})
+		f.sessoes = append(f.sessoes, sessaoRecente{dia: d, treino: nomeDaSessao(l.Treino, l.Variation).String})
 		if !d.Before(segunda) {
-			semana = append(semana, TreinoDaSemana{Data: d.Format("2006-01-02"), Treino: texto(l.Treino)})
+			semana = append(semana, TreinoDaSemana{Data: d.Format("2006-01-02"), Treino: texto(nomeDaSessao(l.Treino, l.Variation))})
 		}
 	}
 
@@ -483,7 +493,7 @@ func (s *Servico) carregarFatos(ctx context.Context, uid pgtype.UUID, agora time
 	for _, p := range prioridades {
 		f.prioridades[normalizar(p)] = true
 	}
-	return f, semana, nil
+	return f, semana, s.carregarSemanaAdaptada(ctx, uid, &f, semana)
 }
 
 // diaLocal é a meia-noite, no fuso do usuário, do dia em que t cai.

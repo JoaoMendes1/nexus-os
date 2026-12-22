@@ -83,8 +83,12 @@ type SemanaDoTreinador struct {
 	Situacao string `json:"situacao"`
 	Frase    string `json:"frase"`
 	// Lembrete avisa de um feriado num dia de treino; vazio sem nenhum.
-	Lembrete string        `json:"lembrete"`
-	Dias     []DiaDaSemana `json:"dias"` // segunda a domingo
+	Lembrete string `json:"lembrete"`
+	// Escolhidos são os treinos que a pessoa quis para esta semana; zero segue a meta de sempre.
+	Escolhidos int               `json:"escolhidos"`
+	Adaptada   bool              `json:"adaptada"` // os treinos foram montados para caber nos dias
+	Sugestao   *SugestaoDaSemana `json:"sugestao"`
+	Dias       []DiaDaSemana     `json:"dias"` // segunda a domingo
 }
 
 type DiaDaSemana struct {
@@ -181,7 +185,7 @@ func montarTreinador(e entradaDoTreinador) Treinador {
 	case len(t.Perguntar) > 0:
 		t.Titulo = tituloDaFalta(t.Perguntar)
 		t.Texto = juntar(fraseDeRetorno(e.parado), "O que aconteceu? Com a resposta eu ajusto os próximos treinos.")
-	case hoje.Estado == estadoDescanso:
+	case hoje.Estado == estadoDescanso && t.Semana.Situacao != semanaCumprida:
 		t.Titulo, t.Texto = "Hoje é folga", "Aproveite para recuperar. Se mudar de ideia, o treino está logo abaixo."
 	case hoje.Estado == estadoAtividade:
 		t.Titulo, t.Texto = "Você já se mexeu hoje", juntar("O cardio conta como descanso ativo.", amanha)
@@ -252,6 +256,9 @@ func montarSemana(e entradaDoTreinador) SemanaDoTreinador {
 			}
 		case estadoDescanso:
 			dia.Marcado = d.Descanso != nil && d.Descanso.Marcado
+			if d.Descanso != nil && d.Descanso.DaSemana && !dia.Marcado && d.Data >= hoje {
+				dia.Treino, dia.Estado = d.Previsto, estadoLivre
+			}
 		}
 		if dia.Estado == estadoTreino && dia.Feriado != nil && d.Data >= hoje && s.Lembrete == "" {
 			quando := "Hoje"
@@ -437,6 +444,9 @@ func (s *Servico) Treinador(ctx context.Context, uid pgtype.UUID, agora time.Tim
 	}
 	if len(f.candidatos) > 0 {
 		e.grupos = gruposEmOrdem(f, f.candidatos[escolher(f)])
+		if len(f.adaptados) > 0 {
+			e.grupos = gruposEmOrdem(f, f.adaptados[0].candidato())
+		}
 	}
 	metas, err := s.q.MetasSemanais(ctx, uid)
 	if err != nil {
@@ -447,6 +457,10 @@ func (s *Servico) Treinador(ctx context.Context, uid pgtype.UUID, agora time.Tim
 		lista = append(lista, xp.Meta{Desde: diaDoBanco(m.ValidFrom, fuso), Dias: int(m.Days)})
 	}
 	e.meta = s.emissor.MetaDaSemana(lista, segunda)
+	escolhidos := f.diasEscolhidos[segunda.Format(formatoData)]
+	if escolhidos > 0 {
+		e.meta = escolhidos
+	}
 
 	motivos, err := s.q.MotivosDasFaltas(ctx, db.MotivosDasFaltasParams{UserID: uid, De: dataDoBanco(hoje.AddDate(0, 0, -30))})
 	if err != nil {
@@ -472,11 +486,16 @@ func (s *Servico) Treinador(ctx context.Context, uid pgtype.UUID, agora time.Tim
 	}
 	aberta, err := s.q.BuscarSessaoAberta(ctx, uid)
 	if err == nil {
-		e.aberto, e.treino = true, aberta.PlanWorkoutName.String
+		e.aberto, e.treino = true, nomeDaSessao(aberta.PlanWorkoutName, aberta.Variation).String
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return Treinador{}, err
 	}
-	return montarTreinador(e), nil
+	t := montarTreinador(e)
+	t.Semana.Escolhidos, t.Semana.Adaptada = escolhidos, len(f.adaptados) > 0
+	if escolhidos == 0 {
+		t.Semana.Sugestao = sugerirSemana(f, t.Semana, segunda)
+	}
+	return t, nil
 }
 
 // AvisoDeHoje é a mensagem do dia para o celular. ok é falso quando não há o que lembrar:

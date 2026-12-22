@@ -3,7 +3,7 @@
 
 -- Os treinos concluídos entre dois instantes, com o tamanho de cada um.
 -- name: TreinosDoPeriodo :many
-SELECT ws.id, ws.started_at, ws.finished_at, ws.imported, pw.name AS treino,
+SELECT ws.id, ws.started_at, ws.finished_at, ws.imported, pw.name AS treino, ws.variation,
        (SELECT count(*) FROM session_exercises se
          WHERE se.session_id = ws.id AND se.user_id = ws.user_id)::int AS exercicios,
        (SELECT count(*) FROM set_logs sl

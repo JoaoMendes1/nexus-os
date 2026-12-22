@@ -375,7 +375,7 @@ func (q *Queries) UltimaVezDosExerciciosDoTreino(ctx context.Context, arg Ultima
 }
 
 const ultimasSessoesConcluidas = `-- name: UltimasSessoesConcluidas :many
-SELECT ws.started_at, pw.name AS treino
+SELECT ws.started_at, pw.name AS treino, ws.variation
 FROM workout_sessions ws
 LEFT JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
 WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL
@@ -386,6 +386,7 @@ LIMIT 10
 type UltimasSessoesConcluidasRow struct {
 	StartedAt pgtype.Timestamptz
 	Treino    pgtype.Text
+	Variation pgtype.Text
 }
 
 // Os treinos concluídos mais recentes, para "ontem foi..." e "dias parado".
@@ -398,7 +399,7 @@ func (q *Queries) UltimasSessoesConcluidas(ctx context.Context, userID pgtype.UU
 	items := []UltimasSessoesConcluidasRow{}
 	for rows.Next() {
 		var i UltimasSessoesConcluidasRow
-		if err := rows.Scan(&i.StartedAt, &i.Treino); err != nil {
+		if err := rows.Scan(&i.StartedAt, &i.Treino, &i.Variation); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

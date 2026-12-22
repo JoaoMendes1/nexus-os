@@ -9,6 +9,8 @@ export const treinador = {
   responder: (resposta: RespostaDaFalta) =>
     api<Treinador>(`${base}/treinador/resposta`, { metodo: 'POST', corpo: resposta }),
   acordei: (sono: Nivel3, disposicao: Nivel3) => api<Treinador>(`${base}/checkin`, { metodo: 'PUT', corpo: { sono, disposicao } }),
+  // 0 volta ao plano e à meta de sempre.
+  adaptarSemana: (dias: number) => api<Treinador>(`${base}/semana`, { metodo: 'PUT', corpo: { dias } }),
   marcarEsporte: (e: NovoEsporte) => api<Treinador>(`${base}/atividades-marcadas`, { metodo: 'POST', corpo: e }),
   desmarcarEsporte: (id: number) => api<Treinador>(`${base}/atividades-marcadas/${id}`, { metodo: 'DELETE' }),
   // O esporte marcado para ontem aconteceu? Com esforço, vira atividade registrada.

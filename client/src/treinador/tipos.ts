@@ -27,6 +27,11 @@ export type Treinador = {
     situacao: 'cumprida' | 'com_folga' | 'sem_folga' | 'nao_fecha'
     frase: string
     lembrete: string
+    // Treinos que a pessoa quis para esta semana; 0 segue a meta de sempre.
+    escolhidos: number
+    // Os treinos foram montados com os exercícios do plano, para caber nos dias.
+    adaptada: boolean
+    sugestao: { dias: number; porque: string } | null
     dias: DiaDaSemana[]
   }
   pausas: Pausa[]

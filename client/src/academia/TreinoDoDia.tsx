@@ -57,7 +57,8 @@ export function TreinoDoDia({
     )
   }
 
-  const titulo = tituloDoTreino(rec.grupos, rec.treino.nome)
+  // Treino montado para a semana (id 0) mistura grupos: o nome dele diz mais que o primeiro grupo.
+  const titulo = tituloDoTreino(rec.treino.id === 0 ? [] : rec.grupos, rec.treino.nome)
   const outros = estado.treinos.filter((t) => t.id !== rec.treino.id)
   const minutosCurta = rec.minutos_curta ?? null
   const curta = querCurta && minutosCurta !== null
@@ -74,7 +75,7 @@ export function TreinoDoDia({
         <div className="min-w-0 flex-1">
           <p className="font-display text-3xl font-bold tracking-wide">{titulo}</p>
           <p className="text-text-muted">
-            {rec.treino.nome} · {n === 1 ? '1 exercício' : `${n} exercícios`} · {duracaoEstimada(exercicios.map((e) => e.alvo))}
+            {rec.treino.id === 0 ? 'Treino desta semana' : rec.treino.nome} · {n === 1 ? '1 exercício' : `${n} exercícios`} · {duracaoEstimada(exercicios.map((e) => e.alvo))}
           </p>
         </div>
         <BotoesComecar
@@ -201,7 +202,7 @@ function BotoesComecar({
     <div className={`flex-col items-stretch gap-2 ${className}`}>
       <button type="button" className={botao} disabled={ocupado} onClick={aoComecar}>
         <Play aria-hidden="true" className="size-5" />
-        Começar {titulo.toLowerCase()}
+        Começar {titulo.charAt(0).toLowerCase() + titulo.slice(1)}
       </button>
       <div className="flex justify-center gap-4 text-sm text-text-muted">
         <button type="button" className="py-1 hover:text-text" onClick={aoEscolher}>

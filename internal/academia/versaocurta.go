@@ -118,24 +118,7 @@ func (s *Servico) itensParaComecar(ctx context.Context, uid pgtype.UUID, treinoI
 		return nil, err
 	}
 	itens, _ = cortarPausados(f, itens)
-	if como.Leve {
-		curta := como.Curto && marcarVersaoCurta(itens) != nil
-		leves := itens[:0:0]
-		for _, it := range itens {
-			if curta && !it.NaCurta {
-				continue
-			}
-			if !it.SegurarCarga { // na volta de uma lesão, já está aliviado
-				aliviar(&it)
-			}
-			leves = append(leves, it)
-		}
-		return leves, nil
-	}
-	if !como.Curto || marcarVersaoCurta(itens) == nil {
-		if como.Curto || como.SemReposicao {
-			return itens, nil
-		}
+	if !como.Curto && !como.SemReposicao && !como.Leve {
 		r, err := s.Repor(ctx, uid, agora)
 		if err != nil {
 			return nil, err
@@ -146,11 +129,21 @@ func (s *Servico) itensParaComecar(ctx context.Context, uid pgtype.UUID, treinoI
 		}
 		return encaixar(itens, *item), nil
 	}
-	curtos := itens[:0:0]
+	return versaoEscolhida(itens, como), nil
+}
+
+// versaoEscolhida aplica a versão curta e a leve, juntas ou separadas.
+func versaoEscolhida(itens []ItemDoDia, como ComoComecar) []ItemDoDia {
+	curta := como.Curto && marcarVersaoCurta(itens) != nil
+	escolhidos := itens[:0:0]
 	for _, it := range itens {
-		if it.NaCurta {
-			curtos = append(curtos, it)
+		if curta && !it.NaCurta {
+			continue
 		}
+		if como.Leve && !it.SegurarCarga { // na volta de uma lesão, já está aliviado
+			aliviar(&it)
+		}
+		escolhidos = append(escolhidos, it)
 	}
-	return curtos, nil
+	return escolhidos
 }

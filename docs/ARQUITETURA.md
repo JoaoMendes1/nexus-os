@@ -25,7 +25,7 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/corpo/` | Medidas do corpo por dia (peso, altura, contornos): ler, salvar, apagar. Mesmas regras para a tela e o MCP |
 | `internal/ia/` | Cascata gratuita de IA (`Groq` → `OpenRouter` → `Gemini`) + parser local, comandos por voz/texto, RAG híbrido (RRF), revisão semanal em cache e AI Evals |
 | `internal/avisos/` | Web Push: aparelhos cadastrados, hora do aviso e a goroutine que manda no máximo um por dia |
-| `internal/servidormcp/` | Servidor MCP (33 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
+| `internal/servidormcp/` | Servidor MCP (34 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
@@ -463,7 +463,14 @@ dizendo quais faltam.
   `session_exercises.target_sets`, então a reposição não cobra a diferença.
 - **Calorias** (`kcalEstimada`): MET x peso x tempo, só com peso registrado. Aparecem, mas nenhuma regra usa.
 - **Semana:** os treinos que faltam para a meta vão nos primeiros dias possíveis, e a folga
-  sobra no fim. Tocar num dia usa a marcação de descanso da agenda.
+  sobra no fim. Tocar num dia usa a marcação de descanso da agenda. A previsão do mês segue a
+  mesma conta: treina até a meta e folga no resto.
+- **Semana adaptada** (`semanaadaptada.go`): `adapted_weeks` guarda só quantos treinos a pessoa quer
+  naquela semana. Com 4 ou menos, e menos do que o plano tem, os exercícios do plano são
+  redistribuídos: até 3 dias, corpo todo; com 4, superior e inferior. Cada grupo recebe a fatia do
+  plano que esses dias dariam, menos o que já foi feito. Os treinos não ficam gravados: são refeitos a
+  cada leitura, então faltar, folgar ou jogar bola muda o resto. O treino montado usa o id `0` na API,
+  e a sessão guarda o nome em `workout_sessions.variation`. A meta da liga não muda.
 - **Versão curta** (`versaocurta.go`): um exercício de cada grupo, na ordem do plano, depois o
   que couber em 35 minutos. Só aparece quando poupa 15 minutos ou mais.
 - **Aviso** (`internal/avisos`): a cada minuto, confere quem passou do horário escolhido (até 3
