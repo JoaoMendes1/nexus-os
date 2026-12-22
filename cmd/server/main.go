@@ -16,7 +16,9 @@ import (
 
 	"github.com/JoaoMendes1/nexus-os/internal/academia"
 	"github.com/JoaoMendes1/nexus-os/internal/auth"
+	"github.com/JoaoMendes1/nexus-os/internal/avisos"
 	"github.com/JoaoMendes1/nexus-os/internal/config"
+	"github.com/JoaoMendes1/nexus-os/internal/corpo"
 	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/httpapi"
 	"github.com/JoaoMendes1/nexus-os/internal/ia"
@@ -79,6 +81,7 @@ func executar() error {
 
 	oauth := servidormcp.NovoOAuth(pool, auth.UsuarioDoContexto, cfg.URLPublica)
 	servicoXP := xp.NovoServico(pool, motorXP, auth.UsuarioDoContexto)
+	servicoCorpo := corpo.NovoServico(pool, auth.UsuarioDoContexto, motorXP.Fuso())
 	servicoIA := ia.NovoServico(pool, servicoAcademia, servicoXP, auth.UsuarioDoContexto, ia.Config{
 		GroqAPIKey:       cfg.GroqAPIKey,
 		OpenRouterAPIKey: cfg.OpenRouterAPIKey,
@@ -94,19 +97,30 @@ func executar() error {
 		servicoIA.IndexarTodosPendentes(bg)
 	}()
 
+	deps := httpapi.Deps{
+		Banco:       pool,
+		Auth:        servicoAuth,
+		Academia:    servicoAcademia,
+		XP:          servicoXP,
+		IA:          servicoIA,
+		Corpo:       servicoCorpo,
+		TokensMCP:   servidormcp.NovosTokens(pool, auth.UsuarioDoContexto),
+		MCP:         servidormcp.Novo(pool, servicoAcademia, servicoXP, servicoCorpo, oauth, servicoIA),
+		OAuth:       oauth,
+		DirEstatico: cfg.StaticDir,
+	}
+	// Sem os avisos o app continua útil: falhar aqui só os desliga até a próxima subida.
+	servicoAvisos, err := avisos.Novo(ctx, pool, auth.UsuarioDoContexto, servicoAcademia, motorXP.Fuso(), cfg.URLPublica)
+	if err != nil {
+		slog.Error("server: avisos no celular desligados", "erro", err)
+	} else {
+		deps.Avisos = servicoAvisos
+		go servicoAvisos.Rodar(ctx)
+	}
+
 	srv := &http.Server{
-		Addr: ":" + cfg.Port,
-		Handler: httpapi.NewRouter(httpapi.Deps{
-			Banco:       pool,
-			Auth:        servicoAuth,
-			Academia:    servicoAcademia,
-			XP:          servicoXP,
-			IA:          servicoIA,
-			TokensMCP:   servidormcp.NovosTokens(pool, auth.UsuarioDoContexto),
-			MCP:         servidormcp.Novo(pool, servicoAcademia, servicoXP, oauth, servicoIA),
-			OAuth:       oauth,
-			DirEstatico: cfg.StaticDir,
-		}),
+		Addr:              ":" + cfg.Port,
+		Handler:           httpapi.NewRouter(deps),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

@@ -59,11 +59,6 @@ ORDER BY pw.sequence;
 -- name: TreinoDoPlanoExiste :one
 SELECT EXISTS (SELECT 1 FROM plan_workouts WHERE id = $1 AND user_id = $2);
 
--- name: ListarExerciciosDoTreinoDoPlano :many
-SELECT exercise_id, position FROM plan_exercises
-WHERE plan_workout_id = $1 AND user_id = $2
-ORDER BY position;
-
 -- Sessão
 
 -- name: CriarSessaoDeTreino :one
@@ -216,9 +211,11 @@ WHERE id = @id AND user_id = @user_id;
 -- name: ApagarSerie :exec
 DELETE FROM set_logs WHERE id = $1 AND user_id = $2;
 
--- name: ConcluirSessaoDeTreino :execrows
+-- Devolve o início: o dia do treino é o dia em que começou, mesmo se acabar depois da meia-noite.
+-- name: ConcluirSessaoDeTreino :one
 UPDATE workout_sessions SET finished_at = now(), notes = sqlc.narg(notes)
-WHERE id = @id AND user_id = @user_id AND finished_at IS NULL;
+WHERE id = @id AND user_id = @user_id AND finished_at IS NULL
+RETURNING started_at;
 
 -- Descartar só vale para treino aberto e sem nenhuma série: nunca apaga registro feito.
 -- name: DescartarSessaoDeTreino :execrows

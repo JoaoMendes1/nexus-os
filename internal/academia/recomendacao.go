@@ -20,11 +20,15 @@ import (
 // A nota de um treino, olhando os grupos musculares dele (pesados pelas séries do plano):
 //   - descanso: quantos dias, em média, esses grupos estão sem treino (até 14);
 //   - prioridade: bônus pela parte do treino que é grupo prioritário do plano;
-//   - recuperação: desconto pela parte do treino que foi treinada hoje ou ontem.
-// Quase empate (notas a até margemDoCiclo da melhor) vai para o treino feito há mais tempo,
-// com "nunca feito" primeiro: assim o ciclo se completa (Pull A e Pull B se alternam, em vez
-// de o A ganhar sempre por meio ponto). Depois a nota, depois a ordem do plano. O usuário
-// sempre pode escolher outro: isto é sugestão, não trava.
+//   - recuperação: desconto pela parte do treino que foi treinada hoje ou ontem;
+//   - pausa: grupo em pausa por dor (treinador.go) sai da conta, e o treino que depende dele
+//     perde pontos na proporção das séries que não vão acontecer.
+// A melhor nota decide o que treinar. Entre os treinos parecidos com ela (os mesmos músculos)
+// e em quase empate (até margemDoCiclo), vai o feito há mais tempo, com "nunca feito"
+// primeiro: assim Pull A e Pull B se alternam, em vez de o A ganhar sempre por meio ponto. Só
+// entre parecidos: o Pull A não passa na frente do peito parado há mais tempo só porque o
+// Push B foi feito um dia depois dele. O usuário sempre pode escolher outro: isto é sugestão,
+// não trava.
 
 const (
 	diasMaximos      = 14   // um grupo parado há 14 dias ou mais conta igual a "nunca"
@@ -35,6 +39,11 @@ const (
 	// margemDoCiclo: notas a até 2 pontos (uns 2 dias de descanso) da melhor contam como
 	// quase empate. Menor que o desconto de recuperação, então nunca traz o grupo de ontem.
 	margemDoCiclo = 2.0
+	// parteParecida: dois treinos são do mesmo tipo quando dividem ao menos esta parte das séries.
+	parteParecida = 0.5
+	pesoPausa     = 15.0 // desconto para um treino todo de grupos em pausa
+	// parteRelevante: grupo com menos séries que isto não aparece no motivo ("faz N dias...").
+	parteRelevante = 0.2
 )
 
 // Recomendacao é o treino do dia, o porquê e o que fazer em cada exercício.
@@ -45,6 +54,11 @@ type Recomendacao struct {
 	// Grupos são os grupos musculares do treino, do que tem mais séries ao que tem menos.
 	Grupos     []string    `json:"grupos"`
 	Exercicios []ItemDoDia `json:"exercicios"`
+	// Cortados são os exercícios do plano que ficam de fora hoje, por grupo em pausa.
+	Cortados []string `json:"cortados"`
+	// MinutosCurta é a duração da versão curta (os exercícios com na_curta); nil quando ela
+	// quase não economiza tempo.
+	MinutosCurta *int `json:"minutos_curta"`
 }
 
 // ItemDoDia é um exercício do treino recomendado, com a meta do plano e a última vez.
@@ -55,6 +69,8 @@ type ItemDoDia struct {
 	Progressao *Progressao `json:"progressao"`
 	// Parecido só vem quando falta peso no histórico (ver ExercicioDaSessao.Parecido).
 	Parecido *Parecido `json:"parecido,omitempty"`
+	// NaCurta diz se o exercício entra na versão curta do treino.
+	NaCurta bool `json:"na_curta"`
 }
 
 // TreinoDaSemana é um treino concluído na semana atual (segunda a domingo).
@@ -76,6 +92,7 @@ type fatos struct {
 	ultimoTreino map[int64]time.Time  // dia local
 	sessoes      []sessaoRecente      // mais recente primeiro
 	prioridades  map[string]bool
+	pausas       map[string]time.Time // grupo normalizado -> último dia da pausa, incluído
 }
 
 type sessaoRecente struct {
@@ -83,43 +100,59 @@ type sessaoRecente struct {
 	treino string
 }
 
-type escolha struct {
-	indice int
-	nota   float64
-}
-
 // escolher devolve o índice do candidato recomendado. Sem candidatos, -1.
 func escolher(f fatos) int {
 	if len(f.candidatos) == 0 {
 		return -1
 	}
-	notas := make([]escolha, len(f.candidatos))
+	const igual = 1e-9
+	notas := make([]float64, len(f.candidatos))
+	parado := make([]int, len(f.candidatos))
 	for i, c := range f.candidatos {
-		notas[i] = escolha{i, nota(f, c)}
+		notas[i], parado[i] = nota(f, c), diasDesdeTreino(f, c.treino.ID)
 	}
-	melhor := notas[0].nota
-	for _, n := range notas[1:] {
-		melhor = max(melhor, n.nota)
-	}
-	perto := notas[:0:0]
-	for _, n := range notas {
-		if n.nota >= melhor-margemDoCiclo-1e-9 {
-			perto = append(perto, n)
+	// Os candidatos estão na ordem do plano: em empate total, fica o primeiro.
+	melhor := 0
+	for i := range notas {
+		if notas[i] > notas[melhor]+igual || (math.Abs(notas[i]-notas[melhor]) <= igual && parado[i] > parado[melhor]) {
+			melhor = i
 		}
 	}
-	sort.SliceStable(perto, func(a, b int) bool {
-		na, nb := perto[a], perto[b]
-		da := diasDesdeTreino(f, f.candidatos[na.indice].treino.ID)
-		db := diasDesdeTreino(f, f.candidatos[nb.indice].treino.ID)
-		if da != db {
-			return da > db
+	escolhido := melhor
+	for i, c := range f.candidatos {
+		if notas[i] < notas[melhor]-margemDoCiclo-igual || !parecidos(c, f.candidatos[melhor]) {
+			continue
 		}
-		if math.Abs(na.nota-nb.nota) > 1e-9 {
-			return na.nota > nb.nota
+		if parado[i] > parado[escolhido] || (parado[i] == parado[escolhido] && notas[i] > notas[escolhido]+igual) {
+			escolhido = i
 		}
-		return f.candidatos[na.indice].ordem < f.candidatos[nb.indice].ordem
-	})
-	return perto[0].indice
+	}
+	return escolhido
+}
+
+// parecidos diz se dois treinos trabalham os mesmos músculos: soma, grupo a grupo, a parte
+// das séries que os dois têm em comum.
+func parecidos(a, b candidato) bool {
+	var totalA, totalB, comum float64
+	for _, s := range a.grupos {
+		totalA += float64(s)
+	}
+	for _, s := range b.grupos {
+		totalB += float64(s)
+	}
+	if totalA == 0 || totalB == 0 {
+		return false
+	}
+	for g, s := range a.grupos {
+		comum += min(float64(s)/totalA, float64(b.grupos[g])/totalB)
+	}
+	return comum >= parteParecida
+}
+
+// emPausa diz se o grupo está em pausa por dor no dia que os fatos olham.
+func emPausa(f fatos, grupo string) bool {
+	ate, ok := f.pausas[normalizar(grupo)]
+	return ok && !f.hoje.After(ate)
 }
 
 // passouNaFrente diz se c foi escolhido pelo ciclo, mesmo com nota menor que a de outro.
@@ -134,9 +167,13 @@ func passouNaFrente(f fatos, c candidato) bool {
 }
 
 func nota(f fatos, c candidato) float64 {
-	var total, descanso, prioridade, cansado float64
+	var total, pausado, descanso, prioridade, cansado float64
 	for g, series := range c.grupos {
 		s := float64(series)
+		if emPausa(f, g) {
+			pausado += s
+			continue
+		}
 		total += s
 		dias := diasDesdeGrupo(f, g)
 		descanso += s * float64(dias)
@@ -148,9 +185,9 @@ func nota(f fatos, c candidato) float64 {
 		}
 	}
 	if total == 0 {
-		return 0
+		return -pesoPausa * pausado // todo em pausa: só se não houver mais nada
 	}
-	return descanso/total + pesoPrioridade*prioridade/total - pesoRecuperacao*cansado/total
+	return descanso/total + pesoPrioridade*prioridade/total - pesoRecuperacao*cansado/total - pesoPausa*pausado/(total+pausado)
 }
 
 func diasDesdeGrupo(f fatos, grupo string) int {
@@ -176,11 +213,19 @@ func diasEntre(de, ate time.Time) int {
 	return int(b.Sub(a).Hours() / 24)
 }
 
-// gruposEmOrdem: do grupo com mais séries ao com menos; empate em ordem alfabética.
-func gruposEmOrdem(c candidato) []string {
+// gruposEmOrdem: do grupo com mais séries ao com menos; empate em ordem alfabética. Grupo em
+// pausa fica de fora, a não ser que o treino inteiro esteja em pausa.
+func gruposEmOrdem(f fatos, c candidato) []string {
 	grupos := make([]string, 0, len(c.grupos))
 	for g := range c.grupos {
-		grupos = append(grupos, g)
+		if !emPausa(f, g) {
+			grupos = append(grupos, g)
+		}
+	}
+	if len(grupos) == 0 {
+		for g := range c.grupos {
+			grupos = append(grupos, g)
+		}
 	}
 	sort.Slice(grupos, func(a, b int) bool {
 		if c.grupos[grupos[a]] != c.grupos[grupos[b]] {
@@ -191,13 +236,55 @@ func gruposEmOrdem(c candidato) []string {
 	return grupos
 }
 
+// maisParados são os grupos relevantes do treino parados há mais tempo (até três), e há
+// quantos dias. São eles que explicam a escolha, não só o grupo com mais séries.
+func maisParados(f fatos, c candidato) ([]string, int) {
+	grupos := gruposEmOrdem(f, c)
+	var total int32
+	for _, g := range grupos {
+		total += c.grupos[g]
+	}
+	var nomes []string
+	maior := -1
+	for _, g := range grupos {
+		if float64(c.grupos[g]) < parteRelevante*float64(total) {
+			continue
+		}
+		dias := diasDesdeGrupo(f, g)
+		if dias > maior {
+			nomes, maior = nil, dias
+		}
+		if dias == maior && len(nomes) < 3 {
+			nomes = append(nomes, g)
+		}
+	}
+	if len(nomes) == 0 && len(grupos) > 0 { // treino pulverizado: nenhum grupo passa do corte
+		return grupos[:1], diasDesdeGrupo(f, grupos[0])
+	}
+	return nomes, maior
+}
+
+// listar junta nomes por extenso, em minúsculas: "peito, ombros e tríceps".
+func listar(nomes []string) string {
+	m := make([]string, len(nomes))
+	for i, n := range nomes {
+		m[i] = strings.ToLower(n)
+	}
+	if len(m) < 2 {
+		return strings.Join(m, "")
+	}
+	return strings.Join(m[:len(m)-1], ", ") + " e " + m[len(m)-1]
+}
+
 // motivo explica a escolha em linguagem simples, em no máximo duas frases.
 func motivo(f fatos, c candidato) string {
 	if len(f.sessoes) == 0 {
 		return "Primeiro treino registrado: comece por este."
 	}
-	grupos := gruposEmOrdem(c)
-	principal := grupos[0]
+	if len(c.grupos) == 0 {
+		return "É o próximo treino do plano."
+	}
+	grupos, dias := maisParados(f, c)
 	var frases []string
 
 	if f.sessoes[0].dia.Equal(f.hoje) {
@@ -211,22 +298,31 @@ func motivo(f fatos, c candidato) string {
 		}
 	}
 
-	dias := diasDesdeGrupo(f, principal)
-	nome := strings.ToLower(principal)
+	nome := listar(grupos)
 	var frase string
 	switch {
 	case dias >= diasMaximos:
 		frase = fmt.Sprintf("Faz mais de duas semanas que você não treina %s", nome)
-		if _, ok := f.ultimoGrupo[principal]; !ok {
+		if _, ok := f.ultimoGrupo[grupos[0]]; !ok {
 			frase = fmt.Sprintf("Você ainda não treinou %s", nome)
 		}
+	case dias == 0:
+		frase = fmt.Sprintf("Hoje já teve %s, mas é o que está mais em dia no plano", nome)
 	case dias == 1:
 		frase = fmt.Sprintf("Você treinou %s ontem, mas é o que está mais em dia no plano", nome)
 	default:
 		frase = fmt.Sprintf("Faz %d dias que você não treina %s", dias, nome)
 	}
-	if f.prioridades[normalizar(principal)] {
-		frase += ", uma das suas prioridades"
+	for _, g := range grupos {
+		if !f.prioridades[normalizar(g)] {
+			continue
+		}
+		if len(grupos) == 1 {
+			frase += ", uma das suas prioridades"
+		} else {
+			frase += fmt.Sprintf(" (%s é prioridade sua)", strings.ToLower(g))
+		}
+		break
 	}
 	frases = append(frases, frase+".")
 
@@ -271,11 +367,13 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 		return nil, semana, nil
 	}
 	escolhido := f.candidatos[escolher(f)]
-	rec := &Recomendacao{Treino: escolhido.treino, Motivo: motivo(f, escolhido), Grupos: gruposEmOrdem(escolhido)}
-	rec.Exercicios, err = s.exerciciosDoTreino(ctx, uid, escolhido.treino.ID)
+	rec := &Recomendacao{Treino: escolhido.treino, Motivo: motivo(f, escolhido), Grupos: gruposEmOrdem(f, escolhido)}
+	itens, err := s.exerciciosDoTreino(ctx, uid, escolhido.treino.ID)
 	if err != nil {
 		return nil, nil, err
 	}
+	rec.Exercicios, rec.Cortados = cortarPausados(f, itens)
+	rec.MinutosCurta = marcarVersaoCurta(rec.Exercicios)
 	return rec, semana, nil
 }
 
@@ -285,8 +383,15 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 func (s *Servico) carregarFatos(ctx context.Context, uid pgtype.UUID, agora time.Time) (fatos, []TreinoDaSemana, error) {
 	fuso := s.emissor.Fuso()
 	hoje := diaLocal(agora, fuso)
-	f := fatos{hoje: hoje, ultimoGrupo: map[string]time.Time{}, ultimoTreino: map[int64]time.Time{}, prioridades: map[string]bool{}}
+	f := fatos{hoje: hoje, ultimoGrupo: map[string]time.Time{}, ultimoTreino: map[int64]time.Time{}, prioridades: map[string]bool{}, pausas: map[string]time.Time{}}
 
+	pausas, err := s.q.PausasEmVigor(ctx, db.PausasEmVigorParams{UserID: uid, Hoje: dataDoBanco(hoje)})
+	if err != nil {
+		return f, nil, err
+	}
+	for _, p := range pausas {
+		f.pausas[normalizar(p.MuscleGroup)] = diaDoBanco(p.Until, fuso)
+	}
 	sessoes, err := s.q.UltimasSessoesConcluidas(ctx, uid)
 	if err != nil {
 		return f, nil, err

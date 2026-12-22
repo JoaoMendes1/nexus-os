@@ -94,6 +94,11 @@ func (s *Servico) Rotas() http.Handler {
 	r.Delete("/plano-exercicios/{item}", s.removerDoPlano)
 	r.Post("/plano-exercicios/{item}/mover", s.moverNoPlano)
 
+	r.Get("/treinador", s.treinador)
+	r.Post("/treinador/resposta", s.responderTreinador)
+	r.Put("/treinador/pausas", s.pausarGrupo)
+	r.Post("/treinador/retomar", s.retomarGrupo)
+
 	r.Get("/agenda", s.agenda)
 	r.Put("/descansos/{dia}", s.marcarDescanso)
 	r.Delete("/descansos/{dia}", s.desmarcarDescanso)
@@ -195,6 +200,8 @@ func (s *Servico) treinoAtual(w http.ResponseWriter, r *http.Request) {
 type pedidoComecar struct {
 	// TreinoID é o treino do plano; nil começa um treino livre.
 	TreinoID *int64 `json:"treino_id"`
+	// Curto começa só com os exercícios da versão curta.
+	Curto bool `json:"curto"`
 }
 
 func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
@@ -206,7 +213,7 @@ func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	if err := s.Comecar(r.Context(), uid, p.TreinoID); err != nil {
+	if err := s.comecarTreino(r.Context(), uid, p.TreinoID, p.Curto); err != nil {
 		responderErro(w, err, "começar treino")
 		return
 	}
@@ -353,18 +360,18 @@ func (s *Servico) concluir(w http.ResponseWriter, r *http.Request) {
 // mesma transação: ou o treino fecha com o XP dele, ou nada muda.
 func (s *Servico) fecharTreino(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessao int64, notas pgtype.Text) (Conclusao, error) {
 	c := Conclusao{Creditos: []xp.Credito{}, Recordes: []Recorde{}}
-	n, err := q.ConcluirSessaoDeTreino(ctx, db.ConcluirSessaoDeTreinoParams{Notes: notas, ID: sessao, UserID: uid})
+	// Sem linha (já concluído ou de outra pessoa), volta pgx.ErrNoRows.
+	inicio, err := q.ConcluirSessaoDeTreino(ctx, db.ConcluirSessaoDeTreinoParams{Notes: notas, ID: sessao, UserID: uid})
 	if err != nil {
 		return c, err
-	}
-	if n == 0 {
-		return c, pgx.ErrNoRows
 	}
 	agora := time.Now()
 	if err := s.gravarMemoriaSessaoTx(ctx, q, uid, sessao, notas, agora); err != nil {
 		return c, err
 	}
-	return s.contabilizar(ctx, q, uid, sessao, agora)
+	// O XP conta no dia em que o treino começou, como na agenda: quem começa às 22h e termina
+	// depois da meia-noite treinou naquele dia, não no seguinte.
+	return s.contabilizar(ctx, q, uid, sessao, inicio.Time)
 }
 
 // contabilizar procura os recordes de um treino já concluído e conta o fato ao motor de XP,

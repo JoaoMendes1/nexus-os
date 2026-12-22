@@ -315,9 +315,10 @@ func (q *Queries) BuscarTreinoConcluido(ctx context.Context, arg BuscarTreinoCon
 	return i, err
 }
 
-const concluirSessaoDeTreino = `-- name: ConcluirSessaoDeTreino :execrows
+const concluirSessaoDeTreino = `-- name: ConcluirSessaoDeTreino :one
 UPDATE workout_sessions SET finished_at = now(), notes = $1
 WHERE id = $2 AND user_id = $3 AND finished_at IS NULL
+RETURNING started_at
 `
 
 type ConcluirSessaoDeTreinoParams struct {
@@ -326,12 +327,12 @@ type ConcluirSessaoDeTreinoParams struct {
 	UserID pgtype.UUID
 }
 
-func (q *Queries) ConcluirSessaoDeTreino(ctx context.Context, arg ConcluirSessaoDeTreinoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, concluirSessaoDeTreino, arg.Notes, arg.ID, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// Devolve o início: o dia do treino é o dia em que começou, mesmo se acabar depois da meia-noite.
+func (q *Queries) ConcluirSessaoDeTreino(ctx context.Context, arg ConcluirSessaoDeTreinoParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, concluirSessaoDeTreino, arg.Notes, arg.ID, arg.UserID)
+	var started_at pgtype.Timestamptz
+	err := row.Scan(&started_at)
+	return started_at, err
 }
 
 const corrigirSerie = `-- name: CorrigirSerie :exec
@@ -827,42 +828,6 @@ func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerci
 			&i.TargetNotes,
 			&i.TargetSuggestProgression,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listarExerciciosDoTreinoDoPlano = `-- name: ListarExerciciosDoTreinoDoPlano :many
-SELECT exercise_id, position FROM plan_exercises
-WHERE plan_workout_id = $1 AND user_id = $2
-ORDER BY position
-`
-
-type ListarExerciciosDoTreinoDoPlanoParams struct {
-	PlanWorkoutID int64
-	UserID        pgtype.UUID
-}
-
-type ListarExerciciosDoTreinoDoPlanoRow struct {
-	ExerciseID int64
-	Position   int32
-}
-
-func (q *Queries) ListarExerciciosDoTreinoDoPlano(ctx context.Context, arg ListarExerciciosDoTreinoDoPlanoParams) ([]ListarExerciciosDoTreinoDoPlanoRow, error) {
-	rows, err := q.db.Query(ctx, listarExerciciosDoTreinoDoPlano, arg.PlanWorkoutID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListarExerciciosDoTreinoDoPlanoRow{}
-	for rows.Next() {
-		var i ListarExerciciosDoTreinoDoPlanoRow
-		if err := rows.Scan(&i.ExerciseID, &i.Position); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -92,7 +92,7 @@ function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boo
       <CabecalhoPagina titulo="Treino" subtitulo={estado.proximo ? `Plano: ${estado.proximo.plano}` : undefined} />
       <div className="cascata flex max-w-5xl flex-col gap-4">
         {estado.concluido && <ResumoConcluido concluido={estado.concluido} />}
-        <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id) => void executar(() => academia.comecar(id))} />
+        <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id, curto) => void executar(() => academia.comecar(id, curto))} />
       </div>
     </>
   )

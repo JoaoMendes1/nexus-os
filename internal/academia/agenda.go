@@ -2,11 +2,13 @@ package academia
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/JoaoMendes1/nexus-os/internal/db"
@@ -112,6 +114,7 @@ type entradaDaAgenda struct {
 	fatos       fatos // fatos da recomendação vistos de hoje
 	metas       []xp.Meta
 	metaPadrao  int
+	aberto      string // treino do plano em andamento agora; vazio se nenhum
 }
 
 func segundaDaSemana(d time.Time) time.Time {
@@ -199,6 +202,14 @@ func montarAgenda(e entradaDaAgenda) Agenda {
 		// para quem quiser treinar assim mesmo. Nos outros dias, só no estado previsto.
 		if ciclo > 0 && futuro && len(dia.Treinos) == 0 && d.Before(limite) && (dia.Estado == estadoPrevisto || dia.Hoje) {
 			c := f.candidatos[escolherNoDia(&f, d)]
+			// Com treino em andamento, o de hoje é ele, e a previsão segue a partir dele.
+			if dia.Hoje && e.aberto != "" {
+				for _, o := range f.candidatos {
+					if o.treino.Nome == e.aberto {
+						c = o
+					}
+				}
+			}
 			nome := c.treino.Nome
 			dia.Previsto = &nome
 			if dia.Estado == estadoPrevisto {
@@ -289,7 +300,14 @@ func (s *Servico) AgendaDoMes(ctx context.Context, uid pgtype.UUID, mes string, 
 		ano, m = t.Year(), t.Month()
 	}
 	inicio, fim := gridDoMes(ano, m, fuso)
+	return s.agendaEntre(ctx, uid, inicio, fim, m, agora)
+}
 
+// agendaEntre monta a agenda de um intervalo qualquer de dias. É a do mês, e é também de onde
+// o treinador (treinador.go) tira as faltas e o plano da semana: as duas telas nunca discordam.
+func (s *Servico) agendaEntre(ctx context.Context, uid pgtype.UUID, inicio, fim time.Time, m time.Month, agora time.Time) (Agenda, error) {
+	fuso := s.emissor.Fuso()
+	hoje := diaLocal(agora, fuso)
 	f, _, err := s.carregarFatos(ctx, uid, agora)
 	if err != nil {
 		return Agenda{}, err
@@ -297,6 +315,12 @@ func (s *Servico) AgendaDoMes(ctx context.Context, uid pgtype.UUID, mes string, 
 	e := entradaDaAgenda{inicio: inicio, fim: fim, mes: m, hoje: hoje, fatos: f,
 		feitos: map[string][]TreinoDaAgenda{}, marcados: map[string]*string{}, cardio: map[string][]Cardio{},
 		metaPadrao: s.emissor.MetaDaSemana(nil, inicio)}
+
+	aberta, err := s.q.BuscarSessaoAberta(ctx, uid)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return Agenda{}, err
+	}
+	e.aberto = aberta.PlanWorkoutName.String
 
 	metasDB, err := s.q.MetasSemanais(ctx, uid)
 	if err != nil {
@@ -360,17 +384,14 @@ func (s *Servico) AgendaDoMes(ctx context.Context, uid pgtype.UUID, mes string, 
 		e.feitos[chave] = append(e.feitos[chave], item)
 	}
 
-	data := func(t time.Time) pgtype.Date {
-		return pgtype.Date{Time: time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
-	}
-	descansos, err := s.q.DescansosDoPeriodo(ctx, db.DescansosDoPeriodoParams{UserID: uid, De: data(comeco), Ate: data(fim)})
+	descansos, err := s.q.DescansosDoPeriodo(ctx, db.DescansosDoPeriodoParams{UserID: uid, De: dataDoBanco(comeco), Ate: dataDoBanco(fim)})
 	if err != nil {
 		return Agenda{}, err
 	}
 	for _, d := range descansos {
 		e.marcados[d.Day.Time.Format(formatoData)] = texto(d.Reason)
 	}
-	cardio, err := s.q.CardioDoPeriodo(ctx, db.CardioDoPeriodoParams{UserID: uid, De: data(comeco), Ate: data(fim)})
+	cardio, err := s.q.CardioDoPeriodo(ctx, db.CardioDoPeriodoParams{UserID: uid, De: dataDoBanco(comeco), Ate: dataDoBanco(fim)})
 	if err != nil {
 		return Agenda{}, err
 	}
@@ -414,6 +435,15 @@ func (s *Servico) DesmarcarDescanso(ctx context.Context, uid pgtype.UUID, dia st
 		return naoEncontrado("esse dia não está marcado como descanso")
 	}
 	return nil
+}
+
+// dataDoBanco e diaDoBanco convertem entre a meia-noite local e a coluna date, que não tem fuso.
+func dataDoBanco(t time.Time) pgtype.Date {
+	return pgtype.Date{Time: time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
+}
+
+func diaDoBanco(d pgtype.Date, fuso *time.Location) time.Time {
+	return time.Date(d.Time.Year(), d.Time.Month(), d.Time.Day(), 0, 0, 0, 0, fuso)
 }
 
 func diaDaAgenda(dia string) (pgtype.Date, error) {

@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 import { Shell } from '../components/layout/Shell'
 import { Agenda } from '../pages/Agenda'
 import { Ajustes } from '../pages/Ajustes'
+import { Corpo } from '../pages/Corpo'
 import { Conectar } from '../pages/Conectar'
 import { Inicio } from '../pages/Inicio'
 import { Planos } from '../pages/Planos'
@@ -23,6 +24,7 @@ export const ROTAS: RouteObject[] = [
       { path: '/agenda', element: <Agenda /> },
       { path: '/progresso', element: <Progresso /> },
       { path: '/progresso/:exercicio', element: <Progresso /> },
+      { path: '/corpo', element: <Corpo /> },
       { path: '/planos', element: <Planos /> },
       { path: '/ajustes', element: <Ajustes /> },
     ],
