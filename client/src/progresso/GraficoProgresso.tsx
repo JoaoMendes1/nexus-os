@@ -15,7 +15,7 @@ const MARGEM = { topo: 16, direita: 56, base: 28, esquerda: 40 }
 
 // Uma série só (o exercício escolhido), por isso sem legenda: o título do cartão diz o que
 // está no gráfico. A tabela de histórico logo abaixo é a versão em texto dos mesmos dados.
-export function GraficoProgresso({ pontos, unidade }: { pontos: Ponto[]; unidade: string }) {
+export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos: Ponto[]; unidade: string; oQue?: string }) {
   const caixa = useRef<HTMLDivElement>(null)
   const [largura, setLargura] = useState(0)
   const [ativo, setAtivo] = useState<number | null>(null)
@@ -33,9 +33,9 @@ export function GraficoProgresso({ pontos, unidade }: { pontos: Ponto[]; unidade
   const ultimo = pontos[pontos.length - 1]
   const descricao =
     pontos.length > 0
-      ? `Gráfico de ${pontos.length} treinos, de ${formatarData(pontos[0].data)} a ${formatarData(ultimo.data)}. ` +
+      ? `Gráfico de ${pontos.length} ${oQue}, de ${formatarData(pontos[0].data)} a ${formatarData(ultimo.data)}. ` +
         `Último: ${formatarNumero(ultimo.valor)} ${unidade}. Use as setas para percorrer.`
-      : 'Sem treinos'
+      : `Sem ${oQue}`
 
   const larguraPlot = Math.max(0, largura - MARGEM.esquerda - MARGEM.direita)
   const alturaPlot = ALTURA - MARGEM.topo - MARGEM.base

@@ -22,9 +22,10 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `cmd/migrate/` | Aplica os arquivos de `sql/` que faltam, um por transação, com checksum e trava |
 | `internal/academia/` | Módulo de treino: catálogo, fotos próprias (`MEDIA_DIR`), planos, treino ao vivo, agenda com compensação semanal, cardio, progresso e análise geral |
 | `internal/xp/` | Motor de eventos, XP, níveis, patentes, missões semanais, liga pessoal e conquistas |
+| `internal/corpo/` | Medidas do corpo por dia (peso, altura, contornos): ler, salvar, apagar. Mesmas regras para a tela e o MCP |
 | `internal/ia/` | Cascata gratuita de IA (`Groq` → `OpenRouter` → `Gemini`) + parser local, comandos por voz/texto, RAG híbrido (RRF), revisão semanal em cache e AI Evals |
 | `internal/avisos/` | Web Push: aparelhos cadastrados, hora do aviso e a goroutine que manda no máximo um por dia |
-| `internal/servidormcp/` | Servidor MCP (27 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
+| `internal/servidormcp/` | Servidor MCP (29 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
@@ -32,7 +33,8 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/config/` | Lê as variáveis de ambiente; obrigatória faltando derruba o boot com o nome dela |
 | `internal/httpapi/` | Rotas, middlewares (`somenteJSON`), `/health` e estáticos |
 | `internal/jsonhttp/` | Ler pedido e escrever resposta JSON, erros no formato `{"erro": "..."}` |
-| `sql/` | Schema versionado (`001` a `014`) e consultas do `sqlc` |
+| `sql/` | Schema versionado (`001` a `020`, com lacuna de `015` a `019`) e consultas do `sqlc` |
+| `scripts/corpo/` | Gera o modelo 3D da tela Corpo (`client/src/corpo/modelo/corpo.bin`). Roda só quando o modelo muda, não no deploy |
 | `client/` | Frontend: React 19, Vite, Tailwind 4, PWA com `sw.js` e fila offline de séries |
 
 **Frontend no servidor:** o build (`client/dist`) vai para a imagem, e o Go o serve quando
@@ -83,6 +85,32 @@ servidor guarda só a chave pública, em `credentials`.
 O servidor MCP vai usar um token próprio, com escopo limitado aos módulos liberados, e
 registrar cada ação.
 
+## Corpo em 3D
+
+A tela Corpo (`client/src/corpo/`) desenha um boneco que toma a forma das medidas.
+
+- **Modelo** (`corpo.bin`, 360 KB): malha do MakeHuman (domínio público, CC0), já em pose, com a
+  cabeça e os pés trocados por capacete e tênis, mais
+  variações: músculo, gordura e uma por medida, que engrossa só aquela faixa do corpo. Guarda
+  também os pontos por onde a fita passa em cada medida.
+- **Músculos** (`relevo.webp`, 94 KB): desenhados um a um em `scripts/corpo/musculos.py` e
+  assados numa imagem de alturas, que o shader usa para inclinar a luz e escurecer os sulcos.
+  Não mudam a forma, então não mexem na medida da fita. A força do relevo vem da cintura em
+  relação à altura. Sem a imagem, o corpo fica liso e o resto funciona.
+- **Ajuste** (`modelo.ts`, sem nada de tela): primeiro acha o músculo e a gordura que mais se
+  aproximam de todas as medidas (o peso entra pelo volume do corpo); depois engrossa ou afina
+  cada parte até a fita dar o número medido. O teste confere isso em três corpos diferentes.
+  O que não foi medido é estimado para o desenho e nunca aparece como número.
+- **Cena** (`cena.ts`, three.js, sem React): corpo, fitas com traços de 1 cm em escala real,
+  luz, câmera e gestos. Respirar e balançar somam na placa de vídeo. Para de desenhar fora da
+  tela e, com "reduzir movimento", só desenha quando algo muda.
+  Em celular que não acompanha, baixa sozinha a nitidez e desliga duas sombras.
+- **Etiquetas** (`Palco.tsx`): HTML por cima da cena, com a posição escrita direto no elemento.
+- O three.js e o modelo são baixados só por quem abre a tela. Sem WebGL, a tela segue com a
+  lista, os gráficos e o formulário.
+
+**Regerar o modelo:** o comando está no topo de `scripts/corpo/gerar.py`.
+
 ## Banco
 
 O plano (o que se pretende fazer) fica separado do registro (o que foi feito). Mudar o plano
@@ -93,6 +121,7 @@ nunca altera o histórico.
 | Catálogo | `exercises` | Exercícios, com equipamento, incremento de carga e `per_side` |
 | Plano | `workout_plans`, `plan_workouts`, `plan_exercises` | O que se pretende fazer, com a ordem da sequência |
 | Registro | `workout_sessions`, `session_exercises`, `set_logs` | O que foi feito, série por série. `set_logs` é a fonte da verdade |
+| Corpo | `body_measurements` | Uma linha por medida e dia; medir de novo no mesmo dia corrige |
 | Gamificação | `events`, `xp_ledger`, `achievements`, `user_achievements` | Compartilhadas por todos os módulos |
 
 - **Toda tabela de dado de usuário tem `user_id`,** inclusive as filhas. A chave
