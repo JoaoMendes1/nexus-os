@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/JoaoMendes1/nexus-os/internal/academia"
+	"github.com/JoaoMendes1/nexus-os/internal/corpo"
 	"github.com/JoaoMendes1/nexus-os/internal/testebanco"
 	"github.com/JoaoMendes1/nexus-os/internal/xp"
 )
@@ -48,7 +49,7 @@ func novoAmbiente(t *testing.T) *ambiente {
 	ac := academia.NovoServico(pool, usuarioDoTeste, motor)
 	oauth := NovoOAuth(pool, usuarioDoTeste, "https://nexus.teste")
 	r := chi.NewRouter()
-	r.Handle("/mcp", Novo(pool, ac, xp.NovoServico(pool, motor, usuarioDoTeste), oauth))
+	r.Handle("/mcp", Novo(pool, ac, xp.NovoServico(pool, motor, usuarioDoTeste), corpo.NovoServico(pool, usuarioDoTeste, motor.Fuso()), oauth))
 	r.Mount("/.well-known", oauth.Descoberta())
 	r.Mount("/oauth", oauth.Fluxo())
 	srv := httptest.NewServer(r)
@@ -141,7 +142,7 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	s := a.conectar(token)
 
 	lista, err := s.ListTools(context.Background(), nil)
-	if err != nil || len(lista.Tools) != 25 {
+	if err != nil || len(lista.Tools) != 27 {
 		t.Fatalf("ferramentas: %v %+v", err, lista)
 	}
 	recursos, err := s.ListResources(context.Background(), nil)
@@ -355,5 +356,21 @@ func TestHistoricoPelaConversa(t *testing.T) {
 	}
 	if txt, erro := chamar(t, s, "agenda", map[string]any{"mes": "dezembro"}); !erro || !strings.Contains(txt, "AAAA-MM") {
 		t.Fatalf("mês inválido: %s", txt)
+	}
+}
+
+func TestMedidasDoCorpoPelaConversa(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario()
+	token, _ := a.criarToken(uid, EscopoLer, EscopoRegistrar)
+	s := a.conectar(token)
+	if txt, erro := chamar(t, s, "registrar_medidas", map[string]any{"dia": "ontem", "valores": map[string]any{"braco_d": 37, "cintura": 82.5}}); erro {
+		t.Fatalf("registrar: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "registrar_medidas", map[string]any{"valores": map[string]any{"braco": 37}}); !erro || !strings.Contains(txt, "braco_d") {
+		t.Fatalf("sem lado deveria explicar as chaves: %s", txt)
+	}
+	if txt, erro := chamar(t, s, "medidas_corpo", nil); erro || !strings.Contains(txt, `"braco_d":37`) || !strings.Contains(txt, `"cintura":82.5`) {
+		t.Fatalf("ler: %s", txt)
 	}
 }

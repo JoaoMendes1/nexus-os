@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/JoaoMendes1/nexus-os/internal/academia"
+	"github.com/JoaoMendes1/nexus-os/internal/corpo"
 	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/ia"
 	"github.com/JoaoMendes1/nexus-os/internal/xp"
@@ -36,6 +37,7 @@ type Servidor struct {
 	q        *db.Queries
 	academia *academia.Servico
 	xp       *xp.Servico
+	corpo    *corpo.Servico
 	memoria  BuscadorMemoria
 	mcp      *mcp.Server
 }
@@ -44,8 +46,8 @@ type Servidor struct {
 // Authorization (Bearer) um token de Ajustes ou um token de acesso do OAuth. Fica fora de
 // /api: o cliente é o Claude, não o navegador. Sem token, o 401 aponta os metadados do
 // OAuth, que é por onde o app do Claude começa a conexão.
-func Novo(pool *pgxpool.Pool, ac *academia.Servico, xps *xp.Servico, oauth *OAuth, memoria ...BuscadorMemoria) http.Handler {
-	s := &Servidor{q: db.New(pool), academia: ac, xp: xps}
+func Novo(pool *pgxpool.Pool, ac *academia.Servico, xps *xp.Servico, co *corpo.Servico, oauth *OAuth, memoria ...BuscadorMemoria) http.Handler {
+	s := &Servidor{q: db.New(pool), academia: ac, xp: xps, corpo: co}
 	if len(memoria) > 0 {
 		s.memoria = memoria[0]
 	}
@@ -59,10 +61,11 @@ func Novo(pool *pgxpool.Pool, ac *academia.Servico, xps *xp.Servico, oauth *OAut
 			"diga o que consultou em vez de afirmar que não foi registrado. Não ofereça registrar de novo um treino passado " +
 			"sem antes conferir no historico que ele não está lá. A conversa faz tudo o que o app faz: editar o plano " +
 			"(ver_plano, editar_treino_do_plano), cadastrar exercício, concluir ou descartar o treino, corrigir série, " +
-			"marcar descanso, ver XP e mudar a meta da semana. Não mande o usuário fazer no app o que uma ferramenta faz. " +
+			"marcar descanso, ver XP, mudar a meta da semana e registrar medidas do corpo (medidas_corpo, registrar_medidas). Não mande o usuário fazer no app o que uma ferramenta faz. " +
 			"Toda ferramenta que grava: antes de chamar, mostre o que vai ficar e peça confirmação.",
 	})
 	s.registrarFerramentas()
+	s.registrarFerramentasDoCorpo()
 	s.registrarRecursosEPrompts()
 
 	// Stateless: cada pedido vale por si, sem sessão do MCP para guardar ou sequestrar.

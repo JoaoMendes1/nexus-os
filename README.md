@@ -13,7 +13,7 @@ primeiro módulo é a academia.
 | **Backend** | Go com chi |
 | **Banco** | PostgreSQL 18 em container (`sqlc` + `pgx`) |
 | **Frontend** | React 19, TypeScript, Vite e Tailwind 4, como PWA offline-ready servido pelo Go |
-| **IA & MCP** | Cascata 100% gratuita (Groq → OpenRouter → Gemini) com fallback local, RAG híbrido (RRF) e servidor MCP oficial em Go (25 ferramentas, 3 Resources, 2 Prompts) |
+| **IA & MCP** | Cascata 100% gratuita (Groq → OpenRouter → Gemini) com fallback local, RAG híbrido (RRF) e servidor MCP oficial em Go (27 ferramentas, 3 Resources, 2 Prompts) |
 | **Hospedagem** | VPS própria em container Docker |
 
 ## ✨ O que ele faz hoje

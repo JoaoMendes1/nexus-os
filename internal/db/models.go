@@ -16,6 +16,14 @@ type AiWeeklyReview struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type BodyMeasurement struct {
+	UserID    pgtype.UUID
+	Day       pgtype.Date
+	Kind      string
+	Value     pgtype.Float8
+	UpdatedAt pgtype.Timestamptz
+}
+
 type CardioSession struct {
 	ID        int64
 	UserID    pgtype.UUID
