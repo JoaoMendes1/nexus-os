@@ -16,6 +16,12 @@ export function ehHalter(ex: Pick<Exercicio, 'nome' | 'equipamento'>): boolean {
   return /halter/i.test(ex.nome) || /halter/i.test(ex.equipamento ?? '')
 }
 
+// Polia, halter e máquina de pino não levam anilha; sem pista no nome nem no equipamento, pode levar.
+export function usaAnilhas(ex: Pick<Exercicio, 'nome' | 'equipamento'>): boolean {
+  const texto = `${ex.nome} ${ex.equipamento ?? ''}`
+  return /anilha/i.test(texto) || !/polia|cabo|corda|halter|m[áa]quina/i.test(texto)
+}
+
 // Onde vai a carga digitada: "em cada halter", "de cada lado" ou nada (aparelho, polia).
 export function ondeVaiACarga(ex: ComCarga): string {
   if (!ex.por_lado) return ''

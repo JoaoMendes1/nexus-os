@@ -93,13 +93,14 @@ type Descanso struct {
 
 // TreinoDaAgenda é o resumo de um treino concluído, para tocar no dia e ver o que foi feito.
 type TreinoDaAgenda struct {
-	ID         int64    `json:"id"`
-	Treino     *string  `json:"treino"` // nil é treino livre
-	Importado  bool     `json:"importado"`
-	Minutos    *int     `json:"minutos"` // nil quando registrado depois (sem duração real)
-	Exercicios []string `json:"exercicios"`
-	Series     int      `json:"series"`
-	Pulados    []Pulado `json:"pulados,omitempty"`
+	ID          int64        `json:"id"`
+	Treino      *string      `json:"treino"` // nil é treino livre
+	Importado   bool         `json:"importado"`
+	Minutos     *int         `json:"minutos"` // nil quando registrado depois (sem duração real)
+	Exercicios  []string     `json:"exercicios"`
+	Series      int          `json:"series"`
+	Pulados     []Pulado     `json:"pulados,omitempty"`
+	Observacoes []Observacao `json:"observacoes,omitempty"`
 }
 
 // Pulado é um exercício que ficou de fora do treino, com o motivo que o usuário deu (vazio
@@ -107,6 +108,12 @@ type TreinoDaAgenda struct {
 type Pulado struct {
 	Exercicio string `json:"exercicio"`
 	Motivo    string `json:"motivo"`
+}
+
+// Observacao é o que o usuário anotou num exercício durante o treino.
+type Observacao struct {
+	Exercicio string `json:"exercicio"`
+	Texto     string `json:"texto"`
 }
 
 // entradaDaAgenda são os fatos já lidos do banco; montarAgenda é pura, testada sem banco.
@@ -421,8 +428,16 @@ func (s *Servico) agendaEntre(ctx context.Context, uid pgtype.UUID, inicio, fim 
 	for _, p := range linhasPulados {
 		pulados[p.SessionID] = append(pulados[p.SessionID], Pulado{Exercicio: p.Name, Motivo: p.Motivo})
 	}
+	linhasObservacoes, err := s.q.ObservacoesDosTreinosDoPeriodo(ctx, db.ObservacoesDosTreinosDoPeriodoParams{UserID: uid, De: periodo(comeco), Ate: periodo(depois)})
+	if err != nil {
+		return Agenda{}, err
+	}
+	observacoes := map[int64][]Observacao{}
+	for _, o := range linhasObservacoes {
+		observacoes[o.SessionID] = append(observacoes[o.SessionID], Observacao{Exercicio: o.Name, Texto: o.Observacao})
+	}
 	for _, t := range treinos {
-		item := TreinoDaAgenda{Pulados: pulados[t.ID], ID: t.ID, Treino: texto(nomeDaSessao(t.Treino, t.Variation)), Importado: t.Imported, Series: int(t.Series), Exercicios: exercicios[t.ID]}
+		item := TreinoDaAgenda{Pulados: pulados[t.ID], Observacoes: observacoes[t.ID], ID: t.ID, Treino: texto(nomeDaSessao(t.Treino, t.Variation)), Importado: t.Imported, Series: int(t.Series), Exercicios: exercicios[t.ID]}
 		if item.Exercicios == nil {
 			item.Exercicios = []string{}
 		}

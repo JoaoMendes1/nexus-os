@@ -64,6 +64,8 @@ export type ExercicioDaSessao = {
   leve?: boolean
   // Motivo de ter pulado (ou parado no meio); null quando não pulou.
   pulado?: string | null
+  // O que foi anotado neste exercício hoje; as de outros dias vêm em `memorias`.
+  observacao?: string | null
   series: Serie[]
   ultima_vez: { data: string; series: SerieAnterior[] } | null
   progressao: Progressao | null

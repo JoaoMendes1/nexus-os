@@ -2,6 +2,7 @@ import { BookOpen, History, Info, Lightbulb, Merge, Pencil, Replace, SkipForward
 import { useState, type ReactNode } from 'react'
 import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { FormSerie } from './FormSerie'
+import { Observacao } from './Observacao'
 import { dataRelativa, descreverSerie, formatarCarga, formatarDescanso, formatarMeta, ondeVaiACarga, resumirSerie } from './formato'
 import { ReferenciaExercicio } from './ReferenciaExercicio'
 import { pesoEhMetaDoPlano, semPesoNoHistorico, sugerir } from './sugestao'
@@ -18,6 +19,7 @@ export function ExercicioAtual({
   aoTrocarPor,
   aoPular,
   aoDesfazerPulo,
+  aoObservar,
   aoJuntar,
   aoAtualizarExercicio,
 }: {
@@ -30,6 +32,8 @@ export function ExercicioAtual({
   aoTrocarPor?: (exercicioId: number) => void
   aoPular: () => void
   aoDesfazerPulo: () => void
+  // Texto vazio apaga a observação.
+  aoObservar: (texto: string) => Promise<boolean>
   // Sem o outro exercício, abre a lista para escolher.
   aoJuntar: (outro?: Exercicio) => void
   aoAtualizarExercicio?: (ex: Exercicio) => void
@@ -49,6 +53,8 @@ export function ExercicioAtual({
   const validasFeitas = item.series.filter((s) => !s.aquecimento).length
   const proxima = item.series.length + 1
   const pulado = item.pulado ?? null
+  // A regulagem já aparece junto da meta, no topo.
+  const lembrete = item.memorias?.find((m) => m.tipo !== 'regulagem')
   const pendentes = Math.max(0, (alvo?.series ?? 0) - validasFeitas - 1)
 
   return (
@@ -117,13 +123,12 @@ export function ExercicioAtual({
         </>
       )}
 
-      {/* Memórias recentes do exercício (dor, pegada, ajuste) */}
-      {item.memorias && item.memorias.length > 0 && (
+      {lembrete && (
         <div className="flex items-start gap-2 rounded-xl border border-xp/40 bg-surface-2 px-3 py-2 text-xs">
           <StickyNote aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
-          <div className="space-y-0.5">
-            <p className="font-semibold text-text">Lembrete das suas notas</p>
-            <p className="text-text-muted">{item.memorias[0].texto}</p>
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-semibold text-text">{quando(lembrete.data)} você anotou</p>
+            <p className="break-words whitespace-pre-line text-text-muted">{lembrete.texto}</p>
           </div>
         </div>
       )}
@@ -249,6 +254,8 @@ export function ExercicioAtual({
           </li>
         ))}
       </ol>
+
+      <Observacao itemId={item.id} texto={item.observacao ?? null} ocupado={ocupado} aoSalvar={aoObservar} />
 
       {pulado ? (
         <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3 text-sm">

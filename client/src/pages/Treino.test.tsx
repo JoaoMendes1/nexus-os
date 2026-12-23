@@ -326,3 +326,66 @@ it('mostra o que ficou faltando, quando volta e deixa começar sem a reposição
   fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
   await waitFor(() => expect(chamadas.at(-1)?.corpo).toEqual({ treino_id: 1, curto: false, sem_reposicao: true, leve: false }))
 })
+
+// O mesmo treino, com a observação de hoje e o lembrete de outro dia.
+function comObservacao(observacao: string | null): Estado {
+  const e = comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }])
+  Object.assign(e.sessao!.exercicios[0], {
+    observacao,
+    memorias: [
+      { id: 2, tipo: 'regulagem', titulo: 'Regulagem', texto: 'Banco no furo 4', data: '2026-12-10' },
+      { id: 1, tipo: 'exercicio', titulo: 'Leg press', texto: 'Joelho estalou', data: '2026-12-08' },
+    ],
+  })
+  return e
+}
+
+it('anota a observação do exercício e mostra a de outro dia como lembrete', async () => {
+  respostas = [comObservacao(null), comObservacao('Pés mais altos')]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Joelho estalou')).toBeInTheDocument()
+  expect(screen.queryByText('Banco no furo 4')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Anotar observação' }))
+  fireEvent.change(screen.getByLabelText('Observação deste exercício'), { target: { value: ' Pés mais altos ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  expect(await screen.findByText('Sua observação de hoje')).toBeInTheDocument()
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/observacao', metodo: 'PUT', corpo: { observacao: 'Pés mais altos' } })
+  expect(localStorage.length).toBe(0)
+})
+
+it('observação sem salvar volta ao abrir a tela e entra antes de concluir', async () => {
+  localStorage.setItem('nexus.observacao.11', 'Doeu o joelho')
+  respostas = [comObservacao(null), comObservacao('Doeu o joelho'), semTreino]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByLabelText('Observação deste exercício')).toHaveValue('Doeu o joelho')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Terminar treino' })[0])
+  fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+  await waitFor(() => expect(chamadas).toHaveLength(3))
+  expect(chamadas[1]).toMatchObject({ url: '/api/academia/sessoes/3/exercicios/11/observacao', corpo: { observacao: 'Doeu o joelho' } })
+  expect(chamadas[2].url).toBe('/api/academia/sessoes/3/concluir')
+  expect(localStorage.length).toBe(0)
+})
+
+it('sem sinal, a observação não se perde', async () => {
+  respostas = [comObservacao(null)]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Anotar observação' }))
+  fireEvent.change(screen.getByLabelText('Observação deste exercício'), { target: { value: 'Ombro' } })
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  expect(await screen.findByText(/ficou guardado neste aparelho/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Observação deste exercício')).toHaveValue('Ombro')
+  expect(localStorage.getItem('nexus.observacao.11')).toBe('Ombro')
+})

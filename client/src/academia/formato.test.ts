@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { dataRelativa, duracaoEstimada, formatarCarga, formatarDescanso, formatarMeta, formatarTempo, lerNumero, listarGrupos, resumirSerie } from './formato'
+import { dataRelativa, duracaoEstimada, formatarCarga, formatarDescanso, formatarMeta, formatarTempo, lerNumero, listarGrupos, resumirSerie, usaAnilhas } from './formato'
 import { sugerir } from './sugestao'
 import type { Exercicio, ExercicioDaSessao } from './tipos'
 
@@ -82,4 +82,14 @@ it('sugestão repete a última série de hoje, senão usa o plano ou a última v
   expect(sugerir(item({ alvo, ultima_vez: ultimaVez }))).toEqual({ cargaKg: 40, reps: null })
   expect(sugerir(item({ ultima_vez: ultimaVez }))).toEqual({ cargaKg: 35, reps: null })
   expect(sugerir(item({}))).toEqual({ cargaKg: null, reps: null })
+})
+
+it('anilhas só onde o exercício pode levar anilha', () => {
+  const usa = (nome: string, equipamento: string | null = null) => usaAnilhas({ nome, equipamento })
+  expect(usa('Elevação lateral no cabo', 'Polia')).toBe(false)
+  expect(usa('Tríceps barra na polia')).toBe(false)
+  expect(usa('Supino com halteres')).toBe(false)
+  expect(usa('Supino reto com barra')).toBe(true)
+  expect(usa('Agachamento')).toBe(true)
+  expect(usa('Puxada articulada', 'Máquina, anilhas')).toBe(true)
 })

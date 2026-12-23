@@ -121,6 +121,7 @@ func (s *Servico) Rotas() http.Handler {
 	r.Post("/sessoes/{sessao}/exercicios/{exercicio}/trocar", s.trocarExercicio)
 	r.Put("/sessoes/{sessao}/exercicios/{exercicio}/pulo", s.pularExercicio)
 	r.Delete("/sessoes/{sessao}/exercicios/{exercicio}/pulo", s.desfazerPulo)
+	r.Put("/sessoes/{sessao}/exercicios/{exercicio}/observacao", s.anotarExercicio)
 	r.Post("/sessoes/{sessao}/series", s.registrarSerie)
 	r.Post("/sessoes/{sessao}/concluir", s.concluir)
 	r.Delete("/sessoes/{sessao}", s.descartar)

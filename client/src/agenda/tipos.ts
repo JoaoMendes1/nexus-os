@@ -56,6 +56,7 @@ export type TreinoDaAgenda = {
   series: number
   // motivo vazio: concluiu o treino sem fazer e sem dizer por quê.
   pulados?: { exercicio: string; motivo: string }[]
+  observacoes?: { exercicio: string; texto: string }[]
 }
 
 export type Descanso = {

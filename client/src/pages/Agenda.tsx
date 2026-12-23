@@ -1,4 +1,4 @@
-import { Activity, Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Pencil, Plus, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Activity, Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Pencil, Plus, StickyNote, Trash2, X, type LucideIcon } from 'lucide-react'
 import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
@@ -356,6 +356,18 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
                 <li key={i}>
                   {p.motivo ? 'Pulou' : 'Não fez'} <span className="text-text">{p.exercicio}</span>
                   {p.motivo && `: ${p.motivo}`}
+                </li>
+              ))}
+            </ul>
+          )}
+          {t.observacoes && (
+            <ul className="mt-2 flex flex-col gap-1 border-t border-border pt-2 text-sm" aria-label="Suas observações">
+              {t.observacoes.map((o, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <StickyNote aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+                  <span className="min-w-0 break-words whitespace-pre-line">
+                    <span className="text-text-muted">{o.exercicio}:</span> {o.texto}
+                  </span>
                 </li>
               ))}
             </ul>
