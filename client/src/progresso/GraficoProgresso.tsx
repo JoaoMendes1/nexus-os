@@ -8,32 +8,32 @@ export type Ponto = {
   // Texto completo do ponto, para a dica: "42,5 kg × 10".
   detalhe: string
   recorde: boolean
-  // Reps da série do ponto. Quando vêm, viram barras embaixo da linha, nas mesmas datas.
-  reps?: number
+  // Texto curto em cima do ponto ("20×10"), nos que couberem.
+  rotulo?: string
 }
 
-// Com as barras embaixo a linha encolhe, para as duas partes caberem juntas no celular.
-const ALTURA = { sozinha: 220, comReps: 170 }
-// Faixa das barras de reps: o título, o número em cima da barra e a barra.
-const FAIXA_REPS = { altura: 92, barra: 40 }
-// Largura de "22/12" e de "12" na fonte do eixo, com respiro.
+const ALTURA_PADRAO = 220
+// Largura de "22/12" e de cada letra na fonte do eixo, com respiro.
 const LARGURA_DATA = 42
-const LARGURA_REPS = 20
+const LARGURA_LETRA = 7.2
+// O rótulo do ponto mais alto precisa de lugar acima dele.
+const ESPACO_ROTULO = 12
 const MARGEM = { topo: 16, direita: 56, base: 28, esquerda: 40 }
 
 // Uma série só (o exercício escolhido), por isso sem legenda: o título do cartão diz o que
-// está no gráfico. As reps vão numa faixa própria, e não numa segunda escala sobre a linha:
-// com dois eixos no mesmo desenho, não dá para saber o que subiu. A tabela de histórico logo abaixo é a versão em texto dos mesmos dados.
+// está no gráfico. A tabela de histórico logo abaixo é a versão em texto dos mesmos dados.
 export function GraficoProgresso({
   pontos,
   unidade,
   oQue = 'treinos',
-  tituloReps = 'Repetições',
+  altura = ALTURA_PADRAO,
+  formatar = formatarNumero,
 }: {
   pontos: Ponto[]
   unidade: string
   oQue?: string
-  tituloReps?: string
+  altura?: number
+  formatar?: (v: number) => string
 }) {
   const caixa = useRef<HTMLDivElement>(null)
   const [largura, setLargura] = useState(0)
@@ -50,17 +50,15 @@ export function GraficoProgresso({
   }, [])
 
   const ultimo = pontos[pontos.length - 1]
-  const temReps = pontos.some((p) => p.reps !== undefined)
-  const alturaLinha = temReps ? ALTURA.comReps : ALTURA.sozinha
-  const altura = alturaLinha + (temReps ? FAIXA_REPS.altura : 0)
   const descricao =
     pontos.length > 0
       ? `Gráfico de ${pontos.length} ${oQue}, de ${formatarData(pontos[0].data)} a ${formatarData(ultimo.data)}. ` +
-        `Último: ${formatarNumero(ultimo.valor)} ${unidade}${temReps ? `. ${tituloReps}: ${pontos.map((p) => p.reps).join(', ')}` : ''}. Use as setas para percorrer.`
+        `Último: ${formatar === formatarNumero ? `${formatar(ultimo.valor)} ${unidade}` : formatar(ultimo.valor)}${ultimo.rotulo ? `, ${ultimo.detalhe}` : ''}. Use as setas para percorrer.`
       : `Sem ${oQue}`
 
+  const temRotulo = pontos.some((p) => p.rotulo)
   const larguraPlot = Math.max(0, largura - MARGEM.esquerda - MARGEM.direita)
-  const alturaPlot = alturaLinha - MARGEM.topo - MARGEM.base
+  const alturaPlot = altura - (temRotulo ? ESPACO_ROTULO : 0) - MARGEM.topo - MARGEM.base
   const tempos = pontos.map((p) => new Date(p.data).getTime())
   const t0 = Math.min(...tempos)
   const t1 = Math.max(...tempos)
@@ -69,20 +67,22 @@ export function GraficoProgresso({
   const marcas = marcasDoEixo(Math.min(...valores), Math.max(...valores))
   const y0 = marcas[0]
   const y1 = marcas[marcas.length - 1]
-  const yDe = (v: number) => MARGEM.topo + alturaPlot - ((v - y0) / (y1 - y0)) * alturaPlot
+  const topo = MARGEM.topo + (temRotulo ? ESPACO_ROTULO : 0)
+  const yDe = (v: number) => topo + alturaPlot - ((v - y0) / (y1 - y0)) * alturaPlot
 
   const xs = tempos.map(xDe)
   const ys = valores.map(yDe)
   const linha = xs.map((x, i) => `${i === 0 ? 'M' : 'L'}${x},${ys[i]}`).join(' ')
-  const base = MARGEM.topo + alturaPlot
+  const base = topo + alturaPlot
   const area = `${linha} L${xs[xs.length - 1]},${base} L${xs[0]},${base} Z`
   const comRotulo = rotulosDoEixoX(xs, LARGURA_DATA)
-  const baseReps = altura - MARGEM.base
-  // As barras partem do zero: 10 reps têm o dobro da altura de 5.
-  const maxReps = Math.max(1, ...pontos.map((p) => p.reps ?? 0))
-  const comReps = temReps ? rotulosDoEixoX(xs, LARGURA_REPS) : []
-  const menorVao = xs.slice(1).reduce((m, x, i) => Math.min(m, x - xs[i]), Infinity)
-  const larguraBarra = Math.min(18, Math.max(3, menorVao - 4))
+  const maiorRotulo = Math.max(0, ...pontos.map((p) => p.rotulo?.length ?? 0))
+  const pontosComTexto = temRotulo ? rotulosDoEixoX(xs, maiorRotulo * LARGURA_LETRA + 6) : []
+
+  // Ponto mais baixo que os vizinhos: em cima dele passa a linha, então o texto vai embaixo.
+  function ehVale(i: number) {
+    return i > 0 && i < ys.length - 1 && ys[i] > ys[i - 1] && ys[i] > ys[i + 1] && ys[i] + 24 < base
+  }
 
   function maisProximo(px: number) {
     let melhor = 0
@@ -137,6 +137,7 @@ export function GraficoProgresso({
               />
               <text x={MARGEM.esquerda - 8} y={yDe(m)} dy="0.32em" textAnchor="end" className="numero fill-text-muted text-xs">
                 {formatarNumero(m)}
+                {unidade === '%' && '%'}
               </text>
             </g>
           ))}
@@ -155,44 +156,8 @@ export function GraficoProgresso({
           <path d={area} fill="color-mix(in srgb, var(--color-forca) 10%, transparent)" />
           <path d={linha} fill="none" stroke="var(--color-forca)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
-          {temReps && (
-            <>
-              <text x={MARGEM.esquerda} y={base + 26} className="fill-text-muted text-xs">
-                {tituloReps}
-              </text>
-              {pontos.map((q, i) => {
-                const h = ((q.reps ?? 0) / maxReps) * FAIXA_REPS.barra
-                return (
-                  <g key={i}>
-                    <rect
-                      x={xs[i] - larguraBarra / 2}
-                      y={baseReps - h}
-                      width={larguraBarra}
-                      height={h}
-                      rx={Math.min(3, larguraBarra / 2)}
-                      fill={i === ativo ? 'var(--color-forca)' : 'color-mix(in srgb, var(--color-forca) 55%, transparent)'}
-                    />
-                    {comReps.includes(i) && (
-                      <text x={xs[i]} y={baseReps - h - 5} textAnchor="middle" className="numero fill-text text-xs font-semibold">
-                        {q.reps}
-                      </text>
-                    )}
-                  </g>
-                )
-              })}
-              <line
-                x1={MARGEM.esquerda}
-                x2={MARGEM.esquerda + larguraPlot}
-                y1={baseReps}
-                y2={baseReps}
-                stroke="var(--color-border)"
-                strokeWidth={1}
-              />
-            </>
-          )}
-
           {p && ativo !== null && (
-            <line x1={xs[ativo]} x2={xs[ativo]} y1={MARGEM.topo} y2={temReps ? baseReps : base} stroke="var(--color-text-muted)" strokeWidth={1} />
+            <line x1={xs[ativo]} x2={xs[ativo]} y1={topo} y2={base} stroke="var(--color-text-muted)" strokeWidth={1} />
           )}
           {xs.map((x, i) =>
             marcadores || i === xs.length - 1 || i === ativo ? (
@@ -207,13 +172,29 @@ export function GraficoProgresso({
               />
             ) : null,
           )}
+          {pontosComTexto.map((i) => (
+            // O contorno na cor do cartão separa o texto da linha quando ela passa por trás.
+            <text
+              key={i}
+              x={xs[i]}
+              y={ehVale(i) ? ys[i] + 20 : ys[i] - 11}
+              textAnchor="middle"
+              stroke="var(--color-surface)"
+              strokeWidth={4}
+              paintOrder="stroke"
+              strokeLinejoin="round"
+              className="numero fill-text text-xs font-semibold"
+            >
+              {pontos[i].rotulo}
+            </text>
+          ))}
           <text
             x={xs[xs.length - 1] + 10}
             y={ys[ys.length - 1]}
             dy="0.32em"
             className="numero fill-text text-sm font-semibold"
           >
-            {formatarNumero(ultimo.valor)}
+            {formatar(ultimo.valor)}
           </text>
           {/* Área de toque maior que a linha: o dedo procura a data, não o traço de 2 px. */}
           <rect x={MARGEM.esquerda - 12} y={0} width={larguraPlot + 24} height={altura} fill="transparent" />

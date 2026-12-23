@@ -6,6 +6,9 @@ import (
 	"sort"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/JoaoMendes1/nexus-os/internal/db"
 	"github.com/JoaoMendes1/nexus-os/internal/jsonhttp"
 )
 
@@ -29,9 +32,8 @@ type ItemDoProgresso struct {
 	Melhor    SerieFeita `json:"melhor"`
 	// PrimeiraCargaKg é a maior carga válida do primeiro treino do exercício (null se sem carga).
 	PrimeiraCargaKg *float64 `json:"primeira_carga_kg"`
-	// RepsNaEstreia são as reps da melhor série no primeiro treino com a carga de Melhor. A
-	// diferença para Melhor.Reps é o que evoluiu sem mudar o peso.
-	RepsNaEstreia int32 `json:"reps_na_estreia"`
+	// EvolucaoPct é a evolução do primeiro ao último treino medido (null com menos de dois).
+	EvolucaoPct *float64 `json:"evolucao_pct"`
 }
 
 type TreinoDoExercicio struct {
@@ -46,6 +48,8 @@ type TreinoDoExercicio struct {
 	UmRMEstimadoKg *float64 `json:"um_rm_estimado_kg,omitempty"`
 	// VolumeKg é a tonelagem total (carga × reps) das séries válidas na sessão.
 	VolumeKg float64 `json:"volume_kg"`
+	// Evolucao junta peso e reps; null quando não dá para medir o treino.
+	Evolucao *PontoDeEvolucao `json:"evolucao"`
 	// Recorde batido neste treino, comparado com os treinos anteriores.
 	Recorde *Recorde `json:"recorde"`
 }
@@ -87,11 +91,22 @@ func (s *Servico) listarProgresso(w http.ResponseWriter, r *http.Request) {
 		jsonhttp.ErroInterno(w, "resumo do progresso", err)
 		return
 	}
+	ts := func(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+	series, err := s.q.SeriesValidasNoPeriodo(r.Context(), db.SeriesValidasNoPeriodoParams{UserID: uid, De: ts(time.Unix(0, 0)), Ate: ts(time.Now())})
+	if err != nil {
+		jsonhttp.ErroInterno(w, "séries do progresso", err)
+		return
+	}
+	geral, atual := evolucaoGeral(series, s.emissor.Fuso())
 	lista := make([]ItemDoProgresso, 0, len(linhas))
 	for _, l := range linhas {
 		reps := int32(0)
 		if l.MelhorReps.Valid {
 			reps = l.MelhorReps.Int32
+		}
+		var evolucao *float64
+		if pct, ok := atual[l.ID]; ok {
+			evolucao = &pct
 		}
 		lista = append(lista, ItemDoProgresso{
 			Exercicio: Exercicio{
@@ -104,10 +119,10 @@ func (s *Servico) listarProgresso(w http.ResponseWriter, r *http.Request) {
 			UltimaVez:       l.UltimaVez.Time,
 			Melhor:          SerieFeita{CargaKg: decimal(l.MelhorCarga), Reps: reps},
 			PrimeiraCargaKg: decimal(l.PrimeiraCarga),
-			RepsNaEstreia:   l.RepsNaEstreia.Int32,
+			EvolucaoPct:     evolucao,
 		})
 	}
-	jsonhttp.Escrever(w, http.StatusOK, map[string]any{"exercicios": lista})
+	jsonhttp.Escrever(w, http.StatusOK, map[string]any{"exercicios": lista, "geral": geral})
 }
 
 func (s *Servico) progressoDoExercicio(w http.ResponseWriter, r *http.Request) {
@@ -179,6 +194,13 @@ func montarHistorico(series []serieDoHistorico) ([]TreinoDoExercicio, []MarcaAtu
 		}
 		anteriores = append(anteriores, atuais...)
 		treinos = append(treinos, t)
+	}
+	porTreino := make([][]SerieFeita, len(treinos))
+	for i, t := range treinos {
+		porTreino[i] = t.Series
+	}
+	for i, p := range evolucaoDoExercicio(porTreino) {
+		treinos[i].Evolucao = p
 	}
 	return treinos, quadroDeRecordes(series)
 }

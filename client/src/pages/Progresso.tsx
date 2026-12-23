@@ -8,29 +8,21 @@ import { Cartao } from '../components/ui/Cartao'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
 import { progresso } from '../progresso/api'
 import { GraficoProgresso, type Ponto } from '../progresso/GraficoProgresso'
+import { CartaoEvolucaoGeral } from '../progresso/CartaoEvolucaoGeral'
+import { formatarPct } from '../progresso/evolucao'
 import { PainelAnalise } from '../progresso/PainelAnalise'
-import type { ItemDoProgresso, ProgressoDoExercicio } from '../progresso/tipos'
+import type { EvolucaoGeral, ItemDoProgresso, ProgressoDoExercicio } from '../progresso/tipos'
 
 const TODOS = 'Todos'
 const SEM_GRUPO = 'Outros'
 
-// Quanto subiu desde o primeiro treino, no peso que se segura (de cada lado quando é por lado).
-function subida(item: ItemDoProgresso): number | null {
-  if (item.treinos < 2 || item.melhor.carga_kg === null || item.primeira_carga_kg === null) return null
-  return cargaNaMao(item.melhor.carga_kg - item.primeira_carga_kg, item.exercicio)
-}
-
-// Quantas repetições a mais no melhor peso, comparado ao primeiro treino com ele.
-function ganhoDeReps(item: ItemDoProgresso): number {
-  return Math.max(0, item.melhor.reps - item.reps_na_estreia)
-}
-
-// Resumo no topo, exercícios por grupo muscular e, ao escolher um, o gráfico, as melhores
+// Evolução geral no topo, exercícios por grupo muscular e, ao escolher um, o gráfico, as melhores
 // marcas e os últimos treinos. No celular é uma coisa de cada vez; no notebook, lado a lado.
 export function Progresso() {
   const { exercicio } = useParams()
   const escolhido = exercicio ? Number(exercicio) : null
   const [lista, setLista] = useState<ItemDoProgresso[] | null>(null)
+  const [geral, setGeral] = useState<EvolucaoGeral | null>(null)
   const [erro, setErro] = useState(false)
   const [grupo, setGrupo] = useState(TODOS)
   const [visao, setVisao] = useState<'exercicios' | 'analise'>('exercicios')
@@ -38,7 +30,10 @@ export function Progresso() {
   useEffect(() => {
     progresso
       .lista()
-      .then(setLista)
+      .then((r) => {
+        setLista(r.exercicios)
+        setGeral(r.geral)
+      })
       .catch(() => setErro(true))
   }, [])
 
@@ -68,8 +63,6 @@ export function Progresso() {
   const visiveis = grupo === TODOS ? lista : lista.filter((i) => (i.exercicio.grupo ?? SEM_GRUPO) === grupo)
   // No notebook, sem escolha, o detalhe mostra o primeiro da lista: a tela nunca fica vazia.
   const detalhe = escolhido ?? visiveis[0]?.exercicio.id ?? null
-  const subidas = lista.map((i) => ({ item: i, kg: subida(i) })).filter((s): s is { item: ItemDoProgresso; kg: number } => s.kg !== null)
-  const maior = subidas.reduce<(typeof subidas)[number] | null>((m, s) => (m === null || s.kg > m.kg ? s : m), null)
   const mostrandoAnalise = visao === 'analise' && !escolhido
 
   return (
@@ -107,15 +100,11 @@ export function Progresso() {
         <PainelAnalise />
       ) : (
         <>
-          <div className={`mb-4 grid grid-cols-3 gap-2 md:gap-4 ${escolhido ? 'hidden lg:grid' : ''}`}>
-            <Numero valor={String(lista.length)} rotulo={lista.length === 1 ? 'exercício feito' : 'exercícios feitos'} />
-            <Numero valor={String(subidas.filter((s) => s.kg > 0).length)} rotulo="subiram de peso" cor="text-xp" />
-            <Numero
-              valor={maior && maior.kg > 0 ? `+${formatarNumero(maior.kg)} kg` : '—'}
-              rotulo={maior && maior.kg > 0 ? `maior subida (${maior.item.exercicio.nome.toLowerCase()})` : 'maior subida'}
-              cor="text-riqueza"
-            />
-          </div>
+          {geral && (
+            <div className={`mb-4 ${escolhido ? 'hidden lg:block' : ''}`}>
+              <CartaoEvolucaoGeral geral={geral} lista={lista} />
+            </div>
+          )}
 
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <nav aria-label="Exercícios" className={`rounded-2xl border border-border bg-surface p-3 ${escolhido ? 'hidden lg:block' : ''}`}>
@@ -145,7 +134,7 @@ export function Progresso() {
             </nav>
             {detalhe !== null && (
               <div className={escolhido ? '' : 'hidden lg:block'}>
-                <Detalhe key={detalhe} id={detalhe} item={lista.find((i) => i.exercicio.id === detalhe)} />
+                <Detalhe key={detalhe} id={detalhe} />
               </div>
             )}
           </div>
@@ -158,37 +147,18 @@ export function Progresso() {
 function Pagina({ children, acao }: { children: ReactNode; acao?: ReactNode }) {
   return (
     <>
-      <CabecalhoPagina titulo="Progresso" subtitulo="Seus melhores pesos, 1RM estimado, volume e constância" acao={acao} />
+      <CabecalhoPagina titulo="Progresso" subtitulo="Sua evolução geral e em cada exercício" acao={acao} />
       {children}
     </>
   )
 }
 
-function Numero({ valor, rotulo, cor = '' }: { valor: string; rotulo: string; cor?: string }) {
+function Evolucao({ pct }: { pct: number }) {
+  const v = Math.round(pct)
   return (
-    <div className="rounded-2xl border border-border bg-surface p-3 md:p-4">
-      <span className={`numero block font-display text-2xl font-bold md:text-3xl ${cor}`}>{valor}</span>
-      <span className="text-xs text-text-muted md:text-sm">{rotulo}</span>
-    </div>
-  )
-}
-
-function Subida({ item }: { item: ItemDoProgresso }) {
-  const kg = subida(item)
-  const reps = ganhoDeReps(item)
-  const subiuPeso = kg !== null && kg > 0
-  if (!subiuPeso && reps === 0) {
-    const texto = item.treinos === 1 ? 'só 1 treino' : kg === null ? '—' : 'igual'
-    return <span className="text-sm text-text-muted">{texto}</span>
-  }
-  return (
-    <span className="flex flex-col items-end text-sm font-semibold whitespace-nowrap text-riqueza">
-      {subiuPeso && (
-        <span className="flex items-center gap-0.5">
-          <ArrowUpRight aria-hidden="true" className="size-4" />+{formatarNumero(kg)} kg
-        </span>
-      )}
-      {reps > 0 && <span className={subiuPeso ? 'text-xs' : ''}>+{formatarReps(reps, item.exercicio)}</span>}
+    <span className={`numero flex items-center gap-0.5 font-semibold whitespace-nowrap ${v > 0 ? 'text-riqueza' : 'text-text-muted'}`}>
+      {v > 0 && <ArrowUpRight aria-hidden="true" className="size-4" />}
+      {formatarPct(pct)}
     </span>
   )
 }
@@ -208,19 +178,23 @@ function ItemDaLista({ item, ativo }: { item: ItemDoProgresso; ativo: boolean })
           {item.treinos === 1 ? '1 treino' : `${item.treinos} treinos`} · último {dataRelativa(item.ultima_vez)}
         </span>
       </span>
-      <Subida item={item} />
+      {item.evolucao_pct !== null ? (
+        <Evolucao pct={item.evolucao_pct} />
+      ) : (
+        <span className="text-sm text-text-muted">{item.treinos === 1 ? 'só 1 treino' : '—'}</span>
+      )}
       <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-text-muted lg:hidden" />
     </Link>
   )
 }
 
-type MetricaGrafico = 'carga' | '1rm' | 'volume'
+type MetricaGrafico = 'evolucao' | 'carga' | 'volume'
 type PeriodoGrafico = '30d' | '90d' | '1a' | 'tudo'
 
-function Detalhe({ id, item }: { id: number; item?: ItemDoProgresso }) {
+function Detalhe({ id }: { id: number }) {
   const [dados, setDados] = useState<ProgressoDoExercicio | null>(null)
   const [erro, setErro] = useState(false)
-  const [metrica, setMetrica] = useState<MetricaGrafico>('carga')
+  const [metrica, setMetrica] = useState<MetricaGrafico>('evolucao')
   const [periodo, setPeriodo] = useState<PeriodoGrafico>('tudo')
 
   useEffect(() => {
@@ -241,31 +215,22 @@ function Detalhe({ id, item }: { id: number; item?: ItemDoProgresso }) {
   const ex = dados.exercicio
   const onde = ondeVaiACarga(ex)
   const pesoDoCorpo = ex.unidade_carga === 'peso_corporal' || dados.treinos.every((t) => t.melhor.carga_kg === null)
-  const primeiro = dados.treinos[0]?.melhor.carga_kg
-  const ultimoMelhor = dados.treinos.reduce<number | null>((m, t) => (t.melhor.carga_kg !== null && (m === null || t.melhor.carga_kg > m) ? t.melhor.carga_kg : m), null)
-  const subiu = !pesoDoCorpo && primeiro != null && ultimoMelhor !== null ? cargaNaMao(ultimoMelhor - primeiro, ex) : 0
+  // Sem carga não há peso nem volume a mostrar: sobra a evolução, que aí conta as reps.
+  const metricaAtiva: MetricaGrafico = pesoDoCorpo ? 'evolucao' : metrica
+  const medidos = dados.treinos.flatMap((t) => (t.evolucao ? [t.evolucao] : []))
+  const primeira = medidos[0]
+  const ultima = medidos[medidos.length - 1]
 
-  const maisReps = item ? ganhoDeReps(item) : 0
-  const cargaDoMelhor = item?.melhor.carga_kg ?? null
-
-  const treinosFiltrados = filtrarPeriodo(dados.treinos, periodo)
-  const metricaAtiva: MetricaGrafico = pesoDoCorpo ? 'carga' : metrica
-  const subtituloMetrica = pesoDoCorpo
-    ? 'Mais repetições por treino'
-    : metricaAtiva === '1rm'
-      ? '1RM estimado por treino (fórmula de Epley, carga total)'
-      : metricaAtiva === 'volume'
-        ? 'Volume total por treino (séries válidas × reps × carga total)'
-        : `Maior peso por treino${onde ? `, ${onde}` : ''}`
-  const unidadeGrafico = pesoDoCorpo
-    ? 'repetições'
-    : metricaAtiva === '1rm'
-      ? 'kg (1RM est.)'
-      : metricaAtiva === 'volume'
-        ? 'kg vol.'
-        : onde
-          ? `kg ${onde}`
-          : 'kg'
+  const pontos = pontosDoGrafico({ ...dados, treinos: filtrarPeriodo(dados.treinos, periodo) }, metricaAtiva)
+  const subtituloMetrica =
+    metricaAtiva === 'volume'
+      ? 'Volume total por treino (séries válidas × reps × carga total)'
+      : metricaAtiva === 'carga'
+        ? `Maior peso por treino${onde ? `, ${onde}` : ''}`
+        : pesoDoCorpo
+          ? `Sua melhor série em cada treino, em ${ex.unidade_reps === 'segundos' ? 'segundos' : 'repetições'}`
+          : `Sua melhor série em cada treino: peso${onde ? ` ${onde}` : ''} × ${ex.unidade_reps === 'segundos' ? 'segundos' : 'repetições'}`
+  const unidadeGrafico = metricaAtiva === 'evolucao' ? '%' : metricaAtiva === 'volume' ? 'kg vol.' : onde ? `kg ${onde}` : 'kg'
 
   return (
     <section aria-labelledby="titulo-exercicio" className="flex min-w-0 flex-col gap-4">
@@ -285,19 +250,16 @@ function Detalhe({ id, item }: { id: number; item?: ItemDoProgresso }) {
                 </h2>
                 <p className="text-sm text-text-muted">{subtituloMetrica}</p>
               </div>
-              {subiu > 0 && (
-                <span className="flex items-center gap-1 font-semibold text-riqueza">
-                  <ArrowUpRight aria-hidden="true" className="size-4" />
-                  subiu {formatarNumero(subiu)} kg
+              {medidos.length > 1 && (
+                <span className="text-xl">
+                  <Evolucao pct={ultima.pct} />
                 </span>
               )}
             </div>
-            {maisReps > 0 && (
-              <p className="mb-3 text-sm font-semibold text-riqueza">
-                +{formatarReps(maisReps, ex)}
-                {cargaDoMelhor !== null
-                  ? ` com os mesmos ${formatarNumero(cargaNaMao(cargaDoMelhor, ex))} kg`
-                  : ' desde a primeira vez'}
+            {medidos.length > 1 && (
+              <p className="mb-3 text-sm">
+                De <strong>{resumirSerie(primeira.serie, ex)}</strong> para{' '}
+                <strong>{resumirSerie(ultima.serie, ex)}</strong>
               </p>
             )}
 
@@ -306,8 +268,8 @@ function Detalhe({ id, item }: { id: number; item?: ItemDoProgresso }) {
                 <div className="inline-flex rounded-xl border border-border bg-surface-2 p-0.5 text-xs">
                   {(
                     [
+                      ['evolucao', 'Evolução'],
                       ['carga', 'Maior peso'],
-                      ['1rm', '1RM estimado'],
                       ['volume', 'Volume'],
                     ] as const
                   ).map(([chave, rotulo]) => (
@@ -350,13 +312,13 @@ function Detalhe({ id, item }: { id: number; item?: ItemDoProgresso }) {
               </div>
             </div>
 
-            {treinosFiltrados.length < 2 ? (
+            {pontos.length < 2 ? (
               <p className="text-sm text-text-muted">O gráfico aparece a partir do segundo treino neste período.</p>
             ) : (
               <GraficoProgresso
-                pontos={pontosDoGrafico({ ...dados, treinos: treinosFiltrados }, pesoDoCorpo, metricaAtiva)}
+                pontos={pontos}
                 unidade={unidadeGrafico}
-                tituloReps={ex.unidade_reps === 'segundos' ? 'Segundos com esse peso' : 'Repetições com esse peso'}
+                formatar={metricaAtiva === 'evolucao' ? formatarPct : undefined}
               />
             )}
           </Cartao>
@@ -379,23 +341,22 @@ function filtrarPeriodo(treinos: ProgressoDoExercicio['treinos'], periodo: Perio
   return treinos.filter((t) => t.data >= corte)
 }
 
-function pontosDoGrafico(dados: ProgressoDoExercicio, pesoDoCorpo: boolean, metrica: MetricaGrafico): Ponto[] {
+function pontosDoGrafico(dados: ProgressoDoExercicio, metrica: MetricaGrafico): Ponto[] {
   const ex = dados.exercicio
-  return dados.treinos.map((t) => {
-    let valor = pesoDoCorpo ? t.melhor.reps : cargaNaMao(t.melhor.carga_kg ?? 0, ex)
-    if (!pesoDoCorpo && metrica === '1rm') {
-      valor = t.um_rm_estimado_kg ?? Math.round((t.melhor.carga_kg ?? 0) * (1 + Math.min(t.melhor.reps, 15) / 30) * 10) / 10
-    } else if (!pesoDoCorpo && metrica === 'volume') {
-      valor = t.volume_kg ?? t.series.reduce((s, x) => s + (x.carga_kg ?? 0) * x.reps, 0)
+  return dados.treinos.flatMap((t): Ponto[] => {
+    const comum = { data: t.data, detalhe: resumirSerie(t.melhor, ex), recorde: t.recorde !== null }
+    if (metrica === 'evolucao') {
+      if (!t.evolucao) return []
+      const { pct, serie } = t.evolucao
+      const reps = formatarNumero(serie.reps)
+      const rotulo = serie.carga_kg === null ? reps : `${formatarNumero(cargaNaMao(serie.carga_kg, ex))}×${reps}`
+      return [{ ...comum, valor: pct, detalhe: resumirSerie(serie, ex), rotulo }]
     }
-    return {
-      data: t.data,
-      valor,
-      detalhe: resumirSerie(t.melhor, ex),
-      recorde: t.recorde !== null,
-      // Só na aba de peso: nas outras as reps já entram na conta, e sem carga elas são a linha.
-      reps: !pesoDoCorpo && metrica === 'carga' ? t.melhor.reps : undefined,
+    if (metrica === 'volume') {
+      return [{ ...comum, valor: t.volume_kg ?? t.series.reduce((s, x) => s + (x.carga_kg ?? 0) * x.reps, 0) }]
     }
+    // Carga não anotada fica fora: zero kg seria uma queda que não houve.
+    return t.melhor.carga_kg === null ? [] : [{ ...comum, valor: cargaNaMao(t.melhor.carga_kg, ex) }]
   })
 }
 
