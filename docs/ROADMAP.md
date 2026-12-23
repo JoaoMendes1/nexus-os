@@ -75,6 +75,7 @@ Academia:
 - [x] Semana adaptada: a pessoa diz quantos treinos cabem na semana e, com 4 ou menos, o app monta treinos com os exercícios do plano (corpo todo, ou superior e inferior); a previsão da agenda folga quando a meta fecha (#75)
 - [x] Excesso por músculo: o app tira do treino de hoje o exercício que passa do ponto, diz por quê e devolve em um toque; avisa também no Plano e na análise da semana (#79)
 - [x] Progresso mostra as repetições: mesmo peso com mais repetições conta como evolução no gráfico, no detalhe e na lista (#81)
+- [x] Evolução geral de todos os exercícios em %, e uma linha só por exercício juntando peso e repetições, no lugar das barras (#83)
 - [x] Aviso diário no celular (Web Push), com hora escolhida em Ajustes (#55)
 - [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
       repositório (#5)

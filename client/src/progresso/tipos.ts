@@ -9,8 +9,14 @@ export type ItemDoProgresso = {
   melhor: SerieFeita
   // A maior carga do primeiro treino: a diferença para a melhor é o quanto subiu.
   primeira_carga_kg: number | null
-  // Reps no primeiro treino com a carga de `melhor`: a diferença é o ganho sem mudar o peso.
-  reps_na_estreia: number
+  // Do primeiro ao último treino medido, juntando peso e reps; null com menos de dois.
+  evolucao_pct: number | null
+}
+
+export type EvolucaoGeral = {
+  // Quantos exercícios entram na média.
+  exercicios: number
+  pontos: { data: string; pct: number }[]
 }
 
 export type TreinoDoExercicio = {
@@ -20,7 +26,8 @@ export type TreinoDoExercicio = {
   importado: boolean
   series: SerieFeita[]
   melhor: SerieFeita
-  um_rm_estimado_kg?: number
+  // A melhor série do treino e o quanto ela está acima do primeiro; null se não dá para medir.
+  evolucao: { pct: number; serie: SerieFeita } | null
   volume_kg?: number
   recorde: Recorde | null
 }

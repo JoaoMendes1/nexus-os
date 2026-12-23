@@ -237,9 +237,11 @@ nunca altera o histórico.
   que nenhuma outra supera nas duas coisas (mais carga e mais reps). Sobra uma escada.
 - O gráfico é SVG feito à mão (`client/src/progresso/`), sem biblioteca: é uma linha só, e
   uma biblioteca de gráficos pesaria mais que a tela inteira.
-- Na aba "Maior peso", as repetições da série mais pesada aparecem em barras embaixo da
-  linha. O ganho de repetições compara o melhor peso com a primeira vez em que ele foi usado
-  (`reps_na_estreia`), porque baixar as reps ao subir a carga é esperado, não é piora.
+- A evolução (`evolucao.go`) junta peso e reps num número só: a melhor série do treino por
+  carga x (1 + reps/30), em % sobre o primeiro treino medido. Sem carga, contam as reps.
+  Treino sem a carga anotada, em exercício com carga, não vira ponto.
+- A evolução geral é a média simples dos exercícios com ao menos dois treinos medidos. Todos
+  contam desde o início, com 0% até o segundo treino: exercício novo não derruba a média.
 
 ## Agenda
 
@@ -308,7 +310,7 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/academia/exercicios` | Sessão | Catálogo do usuário |
 | POST | `/api/academia/exercicios` | Sessão | Cria exercício: `201`; nome repetido: `409` |
 | POST | `/api/academia/importacao` | Sessão | Importa o arquivo JSON (até 1 MB): `200` com o resumo; com erro: `400` com a lista `erros` e nada gravado |
-| GET | `/api/academia/progresso` | Sessão | Exercícios já feitos, com nº de treinos, última vez e melhor série |
+| GET | `/api/academia/progresso` | Sessão | Exercícios já feitos, com nº de treinos, última vez, melhor série e evolução em %; em `geral`, a média de todos por dia |
 | GET | `/api/academia/progresso/{id}` | Sessão | Histórico do exercício, recorde de cada treino e quadro de recordes; de outra pessoa: `404` |
 | GET | `/api/academia/planos` | Sessão | Planos com treinos e exercícios |
 | POST | `/api/academia/planos/{id}/ativar` | Sessão | Torna o plano o ativo |

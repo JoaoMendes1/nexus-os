@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { ItemDoProgresso, ProgressoDoExercicio } from '../progresso/tipos'
+import type { EvolucaoGeral, ItemDoProgresso, ProgressoDoExercicio } from '../progresso/tipos'
 import { Progresso } from './Progresso'
 
 // Dados inventados.
@@ -17,13 +17,18 @@ const exercicio = {
 }
 
 const lista: ItemDoProgresso[] = [
-  { exercicio, treinos: 2, ultima_vez: '2026-12-10T12:00:00Z', melhor: { carga_kg: 45, reps: 10 }, primeira_carga_kg: 40, reps_na_estreia: 10 },
+  { exercicio, treinos: 2, ultima_vez: '2026-12-10T12:00:00Z', melhor: { carga_kg: 45, reps: 10 }, primeira_carga_kg: 40, evolucao_pct: 12.5 },
 ]
+
+const geral: EvolucaoGeral = {
+  exercicios: 1,
+  pontos: [{ data: '2026-12-05', pct: 0 }, { data: '2026-12-10', pct: 12.5 }],
+}
 
 const detalhe: ProgressoDoExercicio = {
   exercicio,
   treinos: [
-    { sessao_id: 1, data: '2026-12-05T12:00:00Z', treino: 'Treino A', importado: true, series: [{ carga_kg: 40, reps: 10 }], melhor: { carga_kg: 40, reps: 10 }, recorde: null },
+    { sessao_id: 1, data: '2026-12-05T12:00:00Z', treino: 'Treino A', importado: true, series: [{ carga_kg: 40, reps: 10 }], melhor: { carga_kg: 40, reps: 10 }, evolucao: { pct: 0, serie: { carga_kg: 40, reps: 10 } }, recorde: null },
     {
       sessao_id: 2,
       data: '2026-12-10T12:00:00Z',
@@ -31,6 +36,7 @@ const detalhe: ProgressoDoExercicio = {
       importado: false,
       series: [{ carga_kg: 45, reps: 10 }, { carga_kg: 45, reps: 8 }],
       melhor: { carga_kg: 45, reps: 10 },
+      evolucao: { pct: 12.5, serie: { carga_kg: 45, reps: 10 } },
       recorde: { exercicio_id: 5, exercicio: 'Remada de teste', carga_kg: 45, reps: 10, tipo: 'carga' },
     },
   ],
@@ -62,23 +68,23 @@ function abrir(caminho: string) {
 }
 
 it('sem treino concluído, explica o que falta', async () => {
-  respostas['/api/academia/progresso'] = { exercicios: [] }
+  respostas['/api/academia/progresso'] = { exercicios: [], geral: { exercicios: 0, pontos: [] } }
   abrir('/progresso')
   expect(await screen.findByText('Sem histórico ainda')).toBeInTheDocument()
 })
 
 it('lista os exercícios com a melhor marca por extenso e quanto subiu', async () => {
-  respostas['/api/academia/progresso'] = { exercicios: lista }
+  respostas['/api/academia/progresso'] = { exercicios: lista, geral }
   abrir('/progresso')
   const link = await screen.findByRole('link', { name: /Remada de teste/ })
   expect(link).toHaveAttribute('href', '/progresso/5')
   expect(link).toHaveTextContent('Melhor: 45 kg · 10 repetições')
   expect(link).toHaveTextContent('2 treinos')
-  expect(link).toHaveTextContent('+5 kg')
+  expect(link).toHaveTextContent('+13%')
 })
 
 it('detalhe mostra recordes e histórico do mais novo para o mais antigo', async () => {
-  respostas['/api/academia/progresso'] = { exercicios: lista }
+  respostas['/api/academia/progresso'] = { exercicios: lista, geral }
   respostas['/api/academia/progresso/5'] = detalhe
   abrir('/progresso/5')
   expect(await screen.findByRole('heading', { name: 'Remada de teste' })).toBeInTheDocument()
@@ -92,31 +98,36 @@ it('detalhe mostra recordes e histórico do mais novo para o mais antigo', async
 })
 
 it('exercício que não existe avisa', async () => {
-  respostas['/api/academia/progresso'] = { exercicios: lista }
+  respostas['/api/academia/progresso'] = { exercicios: lista, geral }
   abrir('/progresso/99')
   expect(await screen.findByRole('alert')).toHaveTextContent('Exercício não encontrado')
 })
 
-it('mesmo peso com mais repetições aparece como evolução na lista, no detalhe e no gráfico', async () => {
-  const mesmoPeso = [5, 10].map((reps, i) => ({
+it('abre com a evolução geral de todos os exercícios', async () => {
+  const caiu = { ...lista[0], exercicio: { ...exercicio, id: 6, nome: 'Rosca de teste' }, evolucao_pct: -4 }
+  const novo = { ...lista[0], exercicio: { ...exercicio, id: 7, nome: 'Prancha de teste' }, treinos: 1, evolucao_pct: null }
+  respostas['/api/academia/progresso'] = { exercicios: [...lista, caiu, novo], geral: { ...geral, exercicios: 2 } }
+  abrir('/progresso')
+  const cartao = await screen.findByRole('region', { name: 'Evolução geral' })
+  expect(cartao).toHaveTextContent('+13%mais forte, em média, desde 05/12')
+  expect(cartao).toHaveTextContent('1 subiu')
+  expect(cartao).toHaveTextContent('1 caiu')
+  expect(cartao).toHaveTextContent('2 exercícios feitos em pelo menos dois treinos')
+  expect(screen.getByRole('link', { name: /Prancha de teste/ })).toHaveTextContent('só 1 treino')
+})
+
+it('mesmo peso com mais repetições sobe na linha de evolução', async () => {
+  const treinos = [5, 10].map((reps, i) => ({
     ...detalhe.treinos[i],
     series: [{ carga_kg: 40, reps }],
     melhor: { carga_kg: 40, reps },
+    evolucao: { pct: [0, 14.3][i], serie: { carga_kg: 40, reps } },
   }))
-  respostas['/api/academia/progresso'] = { exercicios: [{ ...lista[0], melhor: { carga_kg: 40, reps: 10 }, reps_na_estreia: 5 }] }
-  respostas['/api/academia/progresso/5'] = { ...detalhe, treinos: mesmoPeso }
-  abrir('/progresso/5')
-  expect(await screen.findByText('+5 repetições com os mesmos 40 kg')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /Remada de teste/ })).toHaveTextContent('+5 repetições')
-  expect(screen.queryByText('igual')).not.toBeInTheDocument()
-  expect(screen.getByRole('img', { name: /Repetições com esse peso: 5, 10/ })).toBeInTheDocument()
-})
-
-it('1RM estimado usa a conta do servidor', async () => {
-  const treinos = detalhe.treinos.map((t, i) => ({ ...t, um_rm_estimado_kg: [61, 72][i] }))
-  respostas['/api/academia/progresso'] = { exercicios: lista }
+  respostas['/api/academia/progresso'] = { exercicios: lista, geral }
   respostas['/api/academia/progresso/5'] = { ...detalhe, treinos }
   abrir('/progresso/5')
-  fireEvent.click(await screen.findByRole('button', { name: '1RM estimado' }))
-  expect(screen.getByRole('img', { name: /Último: 72 kg/ })).toBeInTheDocument()
+  expect(await screen.findByText(/^De/)).toHaveTextContent('De 40 kg × 5 para 40 kg × 10')
+  expect(screen.getByRole('img', { name: /2 treinos.*Último: \+14%, 40 kg × 10/ })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Maior peso' }))
+  expect(screen.getByRole('img', { name: /Último: 40 kg/ })).toBeInTheDocument()
 })
