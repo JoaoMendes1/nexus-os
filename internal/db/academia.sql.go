@@ -522,6 +522,34 @@ func (q *Queries) DefinirMotivoDePular(ctx context.Context, arg DefinirMotivoDeP
 	return result.RowsAffected(), nil
 }
 
+const definirObservacaoDoExercicio = `-- name: DefinirObservacaoDoExercicio :execrows
+UPDATE session_exercises se SET notes = $1
+FROM workout_sessions ws
+WHERE se.id = $2 AND se.user_id = $3 AND se.session_id = $4
+  AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL
+`
+
+type DefinirObservacaoDoExercicioParams struct {
+	Observacao pgtype.Text
+	ID         int64
+	UserID     pgtype.UUID
+	SessionID  int64
+}
+
+// Observação do exercício (NULL apaga). Só em treino aberto.
+func (q *Queries) DefinirObservacaoDoExercicio(ctx context.Context, arg DefinirObservacaoDoExercicioParams) (int64, error) {
+	result, err := q.db.Exec(ctx, definirObservacaoDoExercicio,
+		arg.Observacao,
+		arg.ID,
+		arg.UserID,
+		arg.SessionID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const descartarSessaoDeTreino = `-- name: DescartarSessaoDeTreino :execrows
 DELETE FROM workout_sessions ws
 WHERE ws.id = $1 AND ws.user_id = $2 AND ws.finished_at IS NULL
@@ -761,7 +789,7 @@ func (q *Queries) ListarExercicios(ctx context.Context, userID pgtype.UUID) ([]L
 }
 
 const listarExerciciosDaSessao = `-- name: ListarExerciciosDaSessao :many
-SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.makeup_sets,
+SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.notes, se.makeup_sets,
        se.target_sets AS own_target_sets, se.hold_load,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
@@ -798,6 +826,7 @@ type ListarExerciciosDaSessaoRow struct {
 	ExerciseID                int64
 	SubstitutedFromExerciseID pgtype.Int8
 	SkipReason                pgtype.Text
+	Notes                     pgtype.Text
 	MakeupSets                pgtype.Int2
 	OwnTargetSets             pgtype.Int2
 	HoldLoad                  bool
@@ -842,6 +871,7 @@ func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerci
 			&i.ExerciseID,
 			&i.SubstitutedFromExerciseID,
 			&i.SkipReason,
+			&i.Notes,
 			&i.MakeupSets,
 			&i.OwnTargetSets,
 			&i.HoldLoad,

@@ -88,9 +88,11 @@ type ExercicioDaSessao struct {
 	// Leve: hoje tem menos séries que o plano, e a carga não sobe.
 	Leve bool `json:"leve,omitempty"`
 	// Pulado é o motivo de não fazer (ou de parar no meio); nil quando não foi pulado.
-	Pulado    *string    `json:"pulado"`
-	Series    []Serie    `json:"series"`
-	UltimaVez *UltimaVez `json:"ultima_vez"`
+	Pulado *string `json:"pulado"`
+	// Observacao é o que foi anotado neste exercício hoje; as de outros dias vêm em Memorias.
+	Observacao *string    `json:"observacao"`
+	Series     []Serie    `json:"series"`
+	UltimaVez  *UltimaVez `json:"ultima_vez"`
 	// Parecido só vem quando o exercício ainda não tem peso no histórico e há outro próximo que
 	// tem. É referência, não sugestão de carga.
 	Parecido *Parecido `json:"parecido,omitempty"`

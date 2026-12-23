@@ -25,7 +25,7 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/corpo/` | Medidas do corpo por dia (peso, altura, contornos): ler, salvar, apagar. Mesmas regras para a tela e o MCP |
 | `internal/ia/` | Cascata gratuita de IA (`Groq` → `OpenRouter` → `Gemini`) + parser local, comandos por voz/texto, RAG híbrido (RRF), revisão semanal em cache e AI Evals |
 | `internal/avisos/` | Web Push: aparelhos cadastrados, hora do aviso e a goroutine que manda no máximo um por dia |
-| `internal/servidormcp/` | Servidor MCP (34 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
+| `internal/servidormcp/` | Servidor MCP (35 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
@@ -168,6 +168,10 @@ nunca altera o histórico.
   treino do grupo muscular nem completa o treino do plano. Vale também para quem parou no meio: as
   séries feitas ficam. Registrar uma série desfaz o pulo. A edição do treino concluído não mostra o
   pulado sem séries, mas o mantém.
+- **Observação do exercício** (`observacao.go`): fica em `session_exercises.notes`, gravada na hora, só com
+  o treino aberto. Ao concluir vira memória (`training_memories`) e volta como lembrete na próxima vez do
+  exercício; a agenda também mostra. Nota de treino importado não vira lembrete: ela explica a
+  transcrição. Texto ainda não salvo fica no aparelho e entra antes de o treino ser concluído.
 - **Repor o que faltou** (`reposicao.go`): compara o que cada treino concluído da semana pedia com o que
   foi feito, partindo do plano (a versão curta também conta). Para cada grupo, meta da semana menos
   feitas menos previstas nos dias que a meta ainda usa (os mesmos do treinador). Cada exercício ganha um
@@ -311,6 +315,7 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
 | POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto; com série: `409` |
+| PUT | `/api/academia/sessoes/{id}/exercicios/{item}/observacao` | Sessão | Anota a observação do exercício (até 500 letras); vazia apaga |
 | POST | `/api/academia/sessoes/{id}/series` | Sessão | Registra série: `201` |
 | PUT | `/api/academia/series/{id}` | Sessão | Corrige série do treino aberto |
 | DELETE | `/api/academia/series/{id}` | Sessão | Apaga a última série do exercício; outra: `409` |

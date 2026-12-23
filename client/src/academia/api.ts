@@ -45,6 +45,9 @@ export const academia = {
     api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/pulo`, { metodo: 'PUT', corpo: { motivo } }),
   desfazerPulo: (sessao: number, item: number) =>
     api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/pulo`, { metodo: 'DELETE' }),
+  // Texto vazio apaga.
+  observar: (sessao: number, item: number, observacao: string) =>
+    api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/observacao`, { metodo: 'PUT', corpo: { observacao } }),
   // Junta dois cadastros do mesmo aparelho: tudo de `sai` passa para `fica`.
   juntar: (sai: number, fica: number) =>
     api<Estado>(`${base}/exercicios/${sai}/juntar`, { metodo: 'POST', corpo: { fica_id: fica } }),

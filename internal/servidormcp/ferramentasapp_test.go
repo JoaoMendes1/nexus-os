@@ -155,6 +155,12 @@ func TestPularEJuntarPelaConversa(t *testing.T) {
 	if txt, erro := chamar(t, s, "pular_exercicio", map[string]any{"exercicio": "voador", "desfazer": true}); erro || !strings.Contains(txt, `"pulado":false`) {
 		t.Fatalf("desfazer: %s", txt)
 	}
+	if txt, erro := chamar(t, s, "anotar_observacao", map[string]any{"exercicio": "voador na máquina", "observacao": "banco no 4"}); erro || !strings.Contains(txt, `"observacao":"banco no 4"`) {
+		t.Fatalf("anotar: %s", txt)
+	}
+	if txt, _ := chamar(t, s, "treino_do_dia", nil); !strings.Contains(txt, `"observacao":"banco no 4"`) {
+		t.Fatalf("treino do dia sem a observação: %s", txt)
+	}
 	// Nome parcial não escolhe exercício numa ação sem volta.
 	if txt, erro := chamar(t, s, "juntar_exercicios", map[string]any{"sai": "na máquina", "fica": "Voador de teste"}); !erro || !strings.Contains(txt, "nome exato") {
 		t.Fatalf("nome parcial: %s", txt)

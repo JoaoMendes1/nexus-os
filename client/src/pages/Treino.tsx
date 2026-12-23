@@ -7,6 +7,7 @@ import { Dica, ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
 import { ehErroDeRede, enfileirarSerieOffline, lerFilaOffline, salvarFilaOffline, type SerieNaFila } from '../academia/filaOffline'
 import { formatarHora, formatarNumero, gruposDe, listarGrupos } from '../academia/formato'
 import { JuntarExercicio } from '../academia/JuntarExercicio'
+import { apagarRascunho, lerRascunho } from '../academia/rascunhoObservacao'
 import { OQueFaltou } from '../academia/OQueFaltou'
 import { PularExercicio } from '../academia/PularExercicio'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
@@ -202,6 +203,7 @@ function TreinoAoVivo({
     if (faixa && chip) faixa.scrollLeft = chip.offsetLeft - faixa.offsetLeft - (faixa.clientWidth - chip.offsetWidth) / 2
   }, [indice])
   const temSerie = sessao.exercicios.some((e) => e.series.length > 0)
+  const temObservacao = sessao.exercicios.some((e) => e.observacao)
 
   async function registrar(v: Parameters<typeof academia.registrar>[2]) {
     if (!item) return false
@@ -242,6 +244,19 @@ function TreinoAoVivo({
       return novo
     })
   }
+
+  // Observação digitada e não salva (sem sinal, ou só esquecida) entra antes de o treino fechar:
+  // depois de concluído, não dá mais para anotar no exercício.
+  async function concluir(notas: string) {
+    for (const e of sessao.exercicios) {
+      const rascunho = lerRascunho(e.id)
+      if (rascunho === null) continue
+      await academia.observar(sessao.id, e.id, rascunho)
+      apagarRascunho(e.id)
+    }
+    return academia.concluir(sessao.id, notas)
+  }
+
   const minutos = Math.max(0, Math.round((agora - new Date(sessao.iniciada_em).getTime()) / 60_000))
 
   return (
@@ -286,8 +301,8 @@ function TreinoAoVivo({
         </div>
       )}
 
-      {/* Sem série não há nada a perder: cancelar é um toque, sem confirmação. */}
-      {!temSerie && filaOffline.length === 0 && (
+      {/* Sem série nem observação não há nada a perder: cancelar é um toque, sem confirmação. */}
+      {!temSerie && !temObservacao && filaOffline.length === 0 && (
         <div className="mb-4 flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm">
           <span className="flex-1 text-text-muted">Nenhuma série ainda. Começou sem querer?</span>
           <button
@@ -312,7 +327,7 @@ function TreinoAoVivo({
             ocupado={ocupado}
             aoConcluir={(notas) => {
               descanso.parar()
-              void executar(() => academia.concluir(sessao.id, notas))
+              void executar(() => concluir(notas))
             }}
             aoDescartar={() => {
               descanso.parar()
@@ -398,6 +413,7 @@ function TreinoAoVivo({
               aoTrocarPor={(id) => void executar(() => academia.trocar(sessao.id, item.id, id))}
               aoPular={() => setPulando(item)}
               aoDesfazerPulo={() => void executar(() => academia.desfazerPulo(sessao.id, item.id))}
+              aoObservar={(texto) => executar(() => academia.observar(sessao.id, item.id, texto))}
               aoJuntar={(outro) => setJuntando({ a: item.exercicio, b: outro })}
               aoAtualizarExercicio={() => aoRecarregar()}
             />

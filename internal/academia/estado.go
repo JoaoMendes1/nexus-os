@@ -133,12 +133,13 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 				IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide, VideoURL: texto(it.VideoUrl),
 				NotasSetup: texto(it.SetupNotes), Instrucoes: texto(it.Instructions), TemFoto: it.HasPhoto,
 			},
-			Series:    seriesPorItem[it.ID],
-			UltimaVez: ultimaPorExercicio[it.ExerciseID],
-			Memorias:  memoriasCache[it.ExerciseID],
-			Pulado:    texto(it.SkipReason),
-			Reposicao: it.MakeupSets.Valid,
-			Leve:      it.HoldLoad,
+			Series:     seriesPorItem[it.ID],
+			UltimaVez:  ultimaPorExercicio[it.ExerciseID],
+			Memorias:   memoriasCache[it.ExerciseID],
+			Pulado:     texto(it.SkipReason),
+			Observacao: texto(it.Notes),
+			Reposicao:  it.MakeupSets.Valid,
+			Leve:       it.HoldLoad,
 		}
 		if e.Series == nil {
 			e.Series = []Serie{}

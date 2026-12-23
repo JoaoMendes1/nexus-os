@@ -65,6 +65,7 @@ Academia:
 - [x] Editar treino já registrado (séries, peso, reps, exercícios, dia), pela Agenda e pelo MCP `corrigir_treino` (#31)
 - [x] Pelo Claude, tudo o que o app faz: editar o plano, cadastrar exercício, concluir e descartar treino, corrigir série, marcar descanso, XP e meta (#38)
 - [x] Pular exercício com motivo e juntar dois cadastros do mesmo aparelho, no app e no MCP (#63)
+- [x] Observação por exercício no treino ao vivo, que volta como lembrete e aparece na Agenda; no MCP, `anotar_observacao` (#76)
 - [x] Referência visual em 3 camadas por exercício: mapa muscular SVG, vídeo sob demanda + assistente de IA e foto própria do aparelho em disco (#17)
 - [x] Treino do dia recomendado pelo histórico (grupo parado há mais tempo, recuperação, prioridades), com o porquê na tela e no MCP (#14)
 - [x] Medidas do corpo num humanoide 3D animado: 14 contornos, peso e altura, linha do tempo e formulário guiado; pelo Claude, `medidas_corpo` e `registrar_medidas` (#57)
@@ -82,7 +83,7 @@ Gamificação e IA:
 - [x] Treinos importados rendem XP (#32)
 - [x] Patente F → SS, missões da semana e liga pessoal com meta de dias (#33)
 - [x] Conquistas da academia (marcos permanentes de constância e registro) (#52)
-- [x] Servidor MCP: 34 ferramentas (incluindo `analise_semanal` e `buscar_memoria_treino`), 3 MCP Resources (`nexus://plano/ativo`, `nexus://analise/semana`, `nexus://memoria/notas`) e 2 MCP Prompts (`revisar-semana`, `analisar-plato`) (#12, #53)
+- [x] Servidor MCP: 35 ferramentas (incluindo `analise_semanal` e `buscar_memoria_treino`), 3 MCP Resources (`nexus://plano/ativo`, `nexus://analise/semana`, `nexus://memoria/notas`) e 2 MCP Prompts (`revisar-semana`, `analisar-plato`) (#12, #53)
 - [x] MCP no app do Claude (celular, claude.ai): login OAuth no NexusOS (#16)
 - [x] Assistente de comando por voz e texto (cascata gratuita Groq → OpenRouter → Gemini + fallback local), RAG híbrido sobre notas de treino (RRF), revisão semanal em cache e suíte de AI Evals (#53)
 

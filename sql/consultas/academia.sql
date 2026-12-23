@@ -89,7 +89,7 @@ SELECT EXISTS (SELECT 1 FROM workout_sessions
 -- carga em outro treino do plano ativo, como os de um treino da semana adaptada (variation). Um adicionado na hora, fora do plano, não tem alvo; um
 -- trocado por substituto mantém séries e reps do original.
 -- name: ListarExerciciosDaSessao :many
-SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.makeup_sets,
+SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.notes, se.makeup_sets,
        se.target_sets AS own_target_sets, se.hold_load,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
@@ -186,6 +186,13 @@ WHERE id = @id AND user_id = @user_id;
 -- Pular e desfazer (motivo NULL). Só em treino aberto.
 -- name: DefinirMotivoDePular :execrows
 UPDATE session_exercises se SET skip_reason = sqlc.narg(motivo)
+FROM workout_sessions ws
+WHERE se.id = @id AND se.user_id = @user_id AND se.session_id = @session_id
+  AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL;
+
+-- Observação do exercício (NULL apaga). Só em treino aberto.
+-- name: DefinirObservacaoDoExercicio :execrows
+UPDATE session_exercises se SET notes = sqlc.narg(observacao)
 FROM workout_sessions ws
 WHERE se.id = @id AND se.user_id = @user_id AND se.session_id = @session_id
   AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL;

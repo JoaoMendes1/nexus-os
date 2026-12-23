@@ -246,10 +246,12 @@ func (q *Queries) ListarMemoriasDoUsuario(ctx context.Context, arg ListarMemoria
 }
 
 const memoriasRecentesDoExercicio = `-- name: MemoriasRecentesDoExercicio :many
-SELECT id, source_key, kind, title, content, occurred_at
-FROM training_memories
-WHERE user_id = $1 AND exercise_id = $2
-ORDER BY occurred_at DESC, id DESC
+SELECT tm.id, tm.source_key, tm.kind, tm.title, tm.content, tm.occurred_at
+FROM training_memories tm
+WHERE tm.user_id = $1 AND tm.exercise_id = $2
+  AND NOT EXISTS (SELECT 1 FROM workout_sessions ws
+                  WHERE ws.id = tm.session_id AND ws.user_id = tm.user_id AND ws.imported)
+ORDER BY tm.occurred_at DESC, tm.id DESC
 LIMIT 3
 `
 
@@ -267,6 +269,8 @@ type MemoriasRecentesDoExercicioRow struct {
 	OccurredAt pgtype.Timestamptz
 }
 
+// O lembrete do treino ao vivo. Nota de treino importado fica de fora: ela explica como o
+// registro foi transcrito, não o que a pessoa quis lembrar. A busca e o histórico a mantêm.
 func (q *Queries) MemoriasRecentesDoExercicio(ctx context.Context, arg MemoriasRecentesDoExercicioParams) ([]MemoriasRecentesDoExercicioRow, error) {
 	rows, err := q.db.Query(ctx, memoriasRecentesDoExercicio, arg.UserID, arg.ExerciseID)
 	if err != nil {

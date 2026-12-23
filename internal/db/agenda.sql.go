@@ -124,6 +124,51 @@ func (q *Queries) MarcarDescanso(ctx context.Context, arg MarcarDescansoParams) 
 	return err
 }
 
+const observacoesDosTreinosDoPeriodo = `-- name: ObservacoesDosTreinosDoPeriodo :many
+SELECT se.session_id, e.name, se.notes::text AS observacao
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE se.user_id = $1 AND ws.finished_at IS NOT NULL AND NOT ws.imported
+  AND ws.started_at >= $2 AND ws.started_at < $3
+  AND btrim(se.notes) <> ''
+ORDER BY se.session_id, se.position
+`
+
+type ObservacoesDosTreinosDoPeriodoParams struct {
+	UserID pgtype.UUID
+	De     pgtype.Timestamptz
+	Ate    pgtype.Timestamptz
+}
+
+type ObservacoesDosTreinosDoPeriodoRow struct {
+	SessionID  int64
+	Name       string
+	Observacao string
+}
+
+// As observações anotadas em cada exercício. Treino importado fica de fora: lá as notas explicam
+// a transcrição do registro.
+func (q *Queries) ObservacoesDosTreinosDoPeriodo(ctx context.Context, arg ObservacoesDosTreinosDoPeriodoParams) ([]ObservacoesDosTreinosDoPeriodoRow, error) {
+	rows, err := q.db.Query(ctx, observacoesDosTreinosDoPeriodo, arg.UserID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ObservacoesDosTreinosDoPeriodoRow{}
+	for rows.Next() {
+		var i ObservacoesDosTreinosDoPeriodoRow
+		if err := rows.Scan(&i.SessionID, &i.Name, &i.Observacao); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const primeiroTreinoConcluido = `-- name: PrimeiroTreinoConcluido :one
 SELECT min(started_at)::timestamptz AS primeiro FROM workout_sessions
 WHERE user_id = $1 AND finished_at IS NOT NULL
@@ -145,7 +190,7 @@ JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
 WHERE se.user_id = $1 AND ws.finished_at IS NOT NULL
   AND ws.started_at >= $2 AND ws.started_at < $3
   AND (se.skip_reason IS NOT NULL
-       OR (NOT ws.imported AND se.notes IS NULL
+       OR (NOT ws.imported
            AND NOT EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id)))
 ORDER BY se.session_id, se.position
 `
@@ -163,7 +208,7 @@ type PuladosDosTreinosDoPeriodoRow struct {
 }
 
 // Os exercícios pulados e o motivo, inclusive os que tiveram alguma série antes de parar, e os
-// que ficaram no treino sem nenhuma série nem nota (motivo vazio). Treino importado fica de fora
+// que ficaram no treino sem nenhuma série (motivo vazio). Treino importado fica de fora
 // do segundo caso: lá, sem série quer dizer que o registro original não informou.
 func (q *Queries) PuladosDosTreinosDoPeriodo(ctx context.Context, arg PuladosDosTreinosDoPeriodoParams) ([]PuladosDosTreinosDoPeriodoRow, error) {
 	rows, err := q.db.Query(ctx, puladosDosTreinosDoPeriodo, arg.UserID, arg.De, arg.Ate)

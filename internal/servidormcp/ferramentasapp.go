@@ -67,6 +67,11 @@ type entradaPular struct {
 	Desfazer  bool   `json:"desfazer,omitempty" jsonschema:"true volta o exercício para a lista do que falta"`
 }
 
+type entradaObservacao struct {
+	Exercicio  string `json:"exercicio" jsonschema:"exercício do treino em andamento"`
+	Observacao string `json:"observacao" jsonschema:"a observação inteira, com as palavras do usuário (até 500 letras); substitui a que já existia, e vazia apaga"`
+}
+
 type entradaJuntar struct {
 	Sai  string `json:"sai" jsonschema:"nome exato do exercício que deixa de existir (veja listar_exercicios)"`
 	Fica string `json:"fica" jsonschema:"nome exato do exercício que continua e recebe o histórico do outro"`
@@ -538,6 +543,26 @@ func (s *Servidor) registrarFerramentasDoApp() {
 				return "", err
 			}
 			return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "pulado": true, "motivo": strings.TrimSpace(in.Motivo), "series_que_ficam": len(it.Series)})
+		})
+
+	ferramenta(s, "anotar_observacao", EscopoRegistrar,
+		"Anota uma observação num exercício do treino em andamento (dor, execução, regulagem, como foi). Ela volta como "+
+			"lembrete na próxima vez do exercício e aparece na agenda e no historico. Substitui a observação que já houver: "+
+			"veja a atual em treino_do_dia e mande o texto completo se for acrescentar. Para o treino inteiro, use as notas "+
+			"de concluir_treino.",
+		func(ctx context.Context, c chamador, in entradaObservacao) (string, error) {
+			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
+			if err != nil {
+				return "", err
+			}
+			it, err := exercicioDoTreinoAberto(e, in.Exercicio)
+			if err != nil {
+				return "", err
+			}
+			if err := s.academia.AnotarNoTreinoAberto(ctx, c.uid, e.Sessao.ID, it.ID, in.Observacao); err != nil {
+				return "", err
+			}
+			return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "observacao": strings.TrimSpace(in.Observacao), "antes": it.Observacao})
 		})
 
 	ferramenta(s, "juntar_exercicios", EscopoRegistrar,

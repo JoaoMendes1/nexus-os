@@ -8,7 +8,7 @@ import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirm
 import { botao, botaoPasso, botaoSecundario, campo } from '../components/ui/classes'
 import { useAbrirAssistente } from '../ia/assistente'
 import { CalculadoraAnilhas } from './CalculadoraAnilhas'
-import { ehHalter, formatarNumero, lerNumero } from './formato'
+import { ehHalter, formatarNumero, lerNumero, usaAnilhas } from './formato'
 import type { Sugestao } from './sugestao'
 import type { Exercicio, Serie, ValoresSerie } from './tipos'
 
@@ -163,7 +163,7 @@ export function FormSerie({
         )}
       </div>
 
-      {!semCarga && <CalculadoraAnilhas cargaTotalKg={cargaAtualTotal} porLado={exercicio.por_lado} />}
+      {!semCarga && usaAnilhas(exercicio) && <CalculadoraAnilhas cargaTotalKg={cargaAtualTotal} porLado={exercicio.por_lado} />}
 
       {detalhes && (
       <motion.fieldset initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={mola.padrao}>
