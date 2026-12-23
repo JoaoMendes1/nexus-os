@@ -66,7 +66,7 @@ ORDER BY ws.started_at, ws.id, se.position, sl.set_number;
 -- name: SeriesValidasNoPeriodo :many
 SELECT ws.id AS sessao_id, ws.started_at,
        COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
-       e.id AS exercise_id, e.name AS exercicio, e.load_unit, e.per_side,
+       e.id AS exercise_id, e.name AS exercicio, e.secondary_muscles, e.load_unit, e.per_side,
        sl.load_kg AS load_kg, sl.reps, sl.rir
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id

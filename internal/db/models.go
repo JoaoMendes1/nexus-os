@@ -243,6 +243,7 @@ type SessionExercise struct {
 	MakeupSets                pgtype.Int2
 	TargetSets                pgtype.Int2
 	HoldLoad                  bool
+	TrimChoice                pgtype.Text
 }
 
 type SetLog struct {

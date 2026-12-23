@@ -31,9 +31,12 @@ export const academia = {
   urlFoto: (id: number, versao?: number) => `${base}/exercicios/${id}/foto${versao ? `?v=${versao}` : ''}`,
 
   // curto: só os exercícios da versão curta. semReposicao: sem o que faltou em outro treino.
-  // leve: menos séries, sem subir a carga.
-  comecar: (treinoId: number | null, { curto = false, semReposicao = false, leve = false }: ComoComecar = {}) =>
-    api<Estado>(`${base}/sessoes`, { metodo: 'POST', corpo: { treino_id: treinoId, curto, sem_reposicao: semReposicao, leve } }),
+  // leve: menos séries, sem subir a carga. semEnxugar: faz também o que o app tirou por excesso.
+  comecar: (treinoId: number | null, { curto = false, semReposicao = false, leve = false, semEnxugar = false }: ComoComecar = {}) =>
+    api<Estado>(`${base}/sessoes`, {
+      metodo: 'POST',
+      corpo: { treino_id: treinoId, curto, sem_reposicao: semReposicao, leve, sem_enxugar: semEnxugar },
+    }),
   adicionar: (sessao: number, exercicioId: number) =>
     api<Estado>(`${base}/sessoes/${sessao}/exercicios`, { metodo: 'POST', corpo: { exercicio_id: exercicioId } }),
   trocar: (sessao: number, item: number, exercicioId: number) =>
@@ -45,6 +48,9 @@ export const academia = {
     api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/pulo`, { metodo: 'PUT', corpo: { motivo } }),
   desfazerPulo: (sessao: number, item: number) =>
     api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/pulo`, { metodo: 'DELETE' }),
+  // Aceita (tirar) ou recusa a sugestão de deixar o exercício de fora por excesso.
+  decidirExcesso: (sessao: number, item: number, tirar: boolean) =>
+    api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/excesso`, { metodo: 'PUT', corpo: { tirar } }),
   // Texto vazio apaga.
   observar: (sessao: number, item: number, observacao: string) =>
     api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/observacao`, { metodo: 'PUT', corpo: { observacao } }),

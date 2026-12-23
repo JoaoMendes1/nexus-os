@@ -205,6 +205,10 @@ JOIN plan_exercises pe ON pe.plan_workout_id = pw.id AND pe.user_id = pw.user_id
 JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
 WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL
   AND ws.started_at >= $2 AND ws.started_at < $3
+  -- O que o app tirou por excesso não faltou.
+  AND NOT EXISTS (SELECT 1 FROM session_exercises se
+                   WHERE se.session_id = ws.id AND se.user_id = ws.user_id AND se.trim_choice = 'tirado'
+                     AND pe.exercise_id IN (se.exercise_id, se.substituted_from_exercise_id))
 ORDER BY ws.started_at, ws.id, pe.position
 `
 

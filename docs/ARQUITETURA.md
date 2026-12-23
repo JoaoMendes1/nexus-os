@@ -178,6 +178,12 @@ nunca altera o histórico.
   destino: `repor` (dia e séries), `coberto`, `passar` ou `dor`. Nada é gravado: o plano é refeito a cada
   leitura, então faltar ou treinar muda o resto sozinho. Só ao começar o treino do dia o exercício entra na
   sessão, com as séries em `session_exercises.makeup_sets`; `sem_reposicao` o deixa de fora.
+- **Tirar o que passa do ponto** (`excesso.go`): soma as séries por músculo (1 no principal, meia em quem
+  ajuda) e, acima de 11 no treino ou de 30 na semana, tira um exercício do treino de hoje, primeiro o que
+  repete um movimento. Ele entra na sessão como pulado, com o motivo, e `session_exercises.trim_choice`
+  guarda a decisão (`tirado` ou `mantido`). Treino concluído com `mantido` vale por 28 dias: o app avisa,
+  mas não tira. Prioridade do plano só recebe aviso, treino leve não corta, reposição que passaria do
+  ponto vira `passar`, e exercício tirado não conta como falta. `sem_enxugar` começa com tudo.
 - **A meta do exercício na sessão** é achada pelo exercício no treino do plano, não pela posição, que
   muda quando a versão curta ou uma pausa tira alguém da lista.
 - **Juntar dois cadastros do mesmo aparelho** (`juntar.go`): treinos, plano, treino aberto e memórias
@@ -315,6 +321,7 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
 | POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto; com série: `409` |
+| PUT | `/api/academia/sessoes/{id}/exercicios/{item}/excesso` | Sessão | `{"tirar": true}` tira de hoje por excesso; `false` mantém |
 | PUT | `/api/academia/sessoes/{id}/exercicios/{item}/observacao` | Sessão | Anota a observação do exercício (até 500 letras); vazia apaga |
 | POST | `/api/academia/sessoes/{id}/series` | Sessão | Registra série: `201` |
 | PUT | `/api/academia/series/{id}` | Sessão | Corrige série do treino aberto |

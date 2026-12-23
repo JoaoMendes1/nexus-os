@@ -47,6 +47,10 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 			if err != nil {
 				return estado, err
 			}
+			if item != nil && !cabeRepor(rec.Exercicios, *item) {
+				estado.Reposicao.naoCabe(item.Exercicio.ID)
+				item = nil
+			}
 			if item != nil {
 				rec.Exercicios = encaixar(rec.Exercicios, *item)
 			}
@@ -140,6 +144,8 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			Observacao: texto(it.Notes),
 			Reposicao:  it.MakeupSets.Valid,
 			Leve:       it.HoldLoad,
+			Tirado:     it.TrimChoice.String == enxugoTirado,
+			mantido:    it.TrimChoice.String == enxugoMantido,
 		}
 		if e.Series == nil {
 			e.Series = []Serie{}
@@ -171,6 +177,10 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			}
 		}
 		sessao.Exercicios = append(sessao.Exercicios, e)
+	}
+
+	if err := s.avaliarSessao(ctx, uid, sessao.Exercicios); err != nil {
+		return sessao, err
 	}
 
 	noTreino, faltaPeso := map[int64]bool{}, false

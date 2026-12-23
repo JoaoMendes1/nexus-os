@@ -67,11 +67,13 @@ VALUES (@user_id, sqlc.narg(plan_workout_id), sqlc.narg(variation), now())
 RETURNING id;
 
 -- name: AdicionarExercicioNaSessao :one
-INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets, target_sets, hold_load)
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets, target_sets, hold_load,
+                               skip_reason, trim_choice)
 VALUES (@user_id, @session_id, @exercise_id,
         (SELECT COALESCE(max(position), 0) + 1 FROM session_exercises
           WHERE session_id = @session_id AND user_id = @user_id),
-        sqlc.narg(makeup_sets), sqlc.narg(target_sets), @hold_load)
+        sqlc.narg(makeup_sets), sqlc.narg(target_sets), @hold_load,
+        sqlc.narg(skip_reason), sqlc.narg(trim_choice))
 RETURNING id;
 
 -- name: BuscarSessaoAberta :one
@@ -90,7 +92,7 @@ SELECT EXISTS (SELECT 1 FROM workout_sessions
 -- trocado por substituto mantém séries e reps do original.
 -- name: ListarExerciciosDaSessao :many
 SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.notes, se.makeup_sets,
-       se.target_sets AS own_target_sets, se.hold_load,
+       se.target_sets AS own_target_sets, se.hold_load, se.trim_choice,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,
@@ -183,12 +185,28 @@ SET substituted_from_exercise_id = CASE
     exercise_id = @exercise_id
 WHERE id = @id AND user_id = @user_id;
 
--- Pular e desfazer (motivo NULL). Só em treino aberto.
+-- Pular e desfazer (motivo NULL). Só em treino aberto. Desfazer um corte do app é querer fazer.
 -- name: DefinirMotivoDePular :execrows
-UPDATE session_exercises se SET skip_reason = sqlc.narg(motivo)
+UPDATE session_exercises se SET skip_reason = sqlc.narg(motivo),
+       trim_choice = CASE WHEN se.trim_choice = 'tirado' THEN 'mantido' ELSE se.trim_choice END
 FROM workout_sessions ws
 WHERE se.id = @id AND se.user_id = @user_id AND se.session_id = @session_id
   AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL;
+
+-- Aceitar ou recusar a sugestão de tirar um exercício por excesso. Só em treino aberto.
+-- name: DecidirEnxugo :execrows
+UPDATE session_exercises se SET trim_choice = @decisao::text, skip_reason = sqlc.narg(motivo)
+FROM workout_sessions ws
+WHERE se.id = @id AND se.user_id = @user_id AND se.session_id = @session_id
+  AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL;
+
+-- A última decisão sobre cada exercício que o app sugeriu tirar, nos treinos concluídos.
+-- name: DecisoesDeEnxugo :many
+SELECT DISTINCT ON (se.exercise_id) se.exercise_id, se.trim_choice::text AS decisao
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE se.user_id = @user_id AND se.trim_choice IS NOT NULL AND ws.finished_at IS NOT NULL AND ws.started_at >= @de
+ORDER BY se.exercise_id, ws.started_at DESC, se.id DESC;
 
 -- Observação do exercício (NULL apaga). Só em treino aberto.
 -- name: DefinirObservacaoDoExercicio :execrows
@@ -198,7 +216,8 @@ WHERE se.id = @id AND se.user_id = @user_id AND se.session_id = @session_id
   AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL;
 
 -- name: LimparMotivoDePular :exec
-UPDATE session_exercises SET skip_reason = NULL
+UPDATE session_exercises
+SET skip_reason = NULL, trim_choice = CASE WHEN trim_choice = 'tirado' THEN 'mantido' ELSE trim_choice END
 WHERE id = $1 AND user_id = $2 AND skip_reason IS NOT NULL;
 
 -- name: RegistrarSerie :one

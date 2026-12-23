@@ -34,6 +34,9 @@ func marcarVersaoCurta(itens []ItemDoDia) *int {
 	total, usado := 0, 0
 	grupos := map[string]bool{}
 	marcar := func(i int) bool {
+		if itens[i].Tirar != nil {
+			return false
+		}
 		custo := segundosDoItem(itens[i])
 		// O primeiro entra sempre: um exercício longo sozinho ainda é o treino mais curto possível.
 		if usado > 0 && usado+custo > limite {
@@ -44,7 +47,9 @@ func marcarVersaoCurta(itens []ItemDoDia) *int {
 		return true
 	}
 	for i, it := range itens {
-		total += segundosDoItem(it)
+		if it.Tirar == nil {
+			total += segundosDoItem(it)
+		}
 		if g := grupoDoItem(it); !grupos[g] && marcar(i) {
 			grupos[g] = true
 		}
@@ -118,27 +123,43 @@ func (s *Servico) itensParaComecar(ctx context.Context, uid pgtype.UUID, treinoI
 		return nil, err
 	}
 	itens, _ = cortarPausados(f, itens)
+	if _, err := s.enxugarItens(ctx, uid, f, itens); err != nil {
+		return nil, err
+	}
+	var repor *ItemDoDia
 	if !como.Curto && !como.SemReposicao && !como.Leve {
 		r, err := s.Repor(ctx, uid, agora)
 		if err != nil {
 			return nil, err
 		}
-		item, err := s.itemParaRepor(ctx, uid, r, treinoID, agora)
-		if err != nil || item == nil {
-			return itens, err
+		if repor, err = s.itemParaRepor(ctx, uid, r, treinoID, agora); err != nil {
+			return nil, err
 		}
-		return encaixar(itens, *item), nil
+		if repor != nil && !cabeRepor(itens, *repor) {
+			repor = nil
+		}
 	}
-	return versaoEscolhida(itens, como), nil
+	itens = versaoEscolhida(itens, como)
+	if repor != nil {
+		itens = encaixar(itens, *repor)
+	}
+	return itens, nil
 }
 
-// versaoEscolhida aplica a versão curta e a leve, juntas ou separadas.
+// versaoEscolhida aplica a versão curta e a leve, juntas ou separadas, e a escolha sobre o que
+// saiu por excesso: na leve não sobra excesso, então nada sai.
 func versaoEscolhida(itens []ItemDoDia, como ComoComecar) []ItemDoDia {
 	curta := como.Curto && marcarVersaoCurta(itens) != nil
 	escolhidos := itens[:0:0]
 	for _, it := range itens {
-		if curta && !it.NaCurta {
+		if curta && !it.NaCurta && (it.Tirar == nil || como.Leve || como.SemEnxugar) {
 			continue
+		}
+		if como.SemEnxugar && it.Tirar != nil {
+			it.Tirar, it.mantido = nil, true
+		}
+		if como.Leve {
+			it.Tirar = nil
 		}
 		if como.Leve && !it.SegurarCarga { // na volta de uma lesão, já está aliviado
 			aliviar(&it)

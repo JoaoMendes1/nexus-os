@@ -1,4 +1,4 @@
-import type { Exercicio, Recorde } from '../academia/tipos'
+import type { Excesso, Exercicio, Recorde } from '../academia/tipos'
 
 export type SerieFeita = { carga_kg: number | null; reps: number; rir?: number | null }
 
@@ -76,6 +76,8 @@ export type MapaAnual = {
 export type Analise = {
   semana: ResumoDaSemana
   volume: VolumeDoGrupo[]
+  // Músculos que passaram do ponto num dia ou na semana.
+  excessos?: Excesso[]
   platos: Plato[]
   mapa: MapaAnual
 }

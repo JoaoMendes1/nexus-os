@@ -78,7 +78,7 @@ it('sem treino aberto, mostra o recomendado com o porquê e começa por ele', as
   fireEvent.click((await screen.findAllByRole('button', { name: /Começar treino de pernas/ }))[0])
 
   await screen.findByRole('heading', { name: 'Leg press de teste' })
-  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 1, curto: false, sem_reposicao: false, leve: false } })
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 1, curto: false, sem_reposicao: false, leve: false, sem_enxugar: false } })
   // Alvo com carga por lado, e a última vez.
   expect(screen.getAllByText(/60 kg de cada lado \(120 kg no total\)/).length).toBeGreaterThan(0)
   expect(screen.getAllByText('55 kg × 12').length).toBeGreaterThan(0)
@@ -324,7 +324,7 @@ it('mostra o que ficou faltando, quando volta e deixa começar sem a reposição
   fireEvent.click(screen.getByRole('button', { name: 'Hoje não' }))
   expect(screen.queryByText('Faltou no Treino B')).not.toBeInTheDocument()
   fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
-  await waitFor(() => expect(chamadas.at(-1)?.corpo).toEqual({ treino_id: 1, curto: false, sem_reposicao: true, leve: false }))
+  await waitFor(() => expect(chamadas.at(-1)?.corpo).toEqual({ treino_id: 1, curto: false, sem_reposicao: true, leve: false, sem_enxugar: false }))
 })
 
 // O mesmo treino, com a observação de hoje e o lembrete de outro dia.
@@ -388,4 +388,42 @@ it('sem sinal, a observação não se perde', async () => {
   expect(await screen.findByText(/ficou guardado neste aparelho/)).toBeInTheDocument()
   expect(screen.getByLabelText('Observação deste exercício')).toHaveValue('Ombro')
   expect(localStorage.getItem('nexus.observacao.11')).toBe('Ombro')
+})
+
+const corte = { musculo: 'tríceps', porque: 'O treino teria 12 séries de tríceps.' }
+
+it('o que o app tirou por excesso fica fora da lista, com o porquê e a volta', async () => {
+  const coice = { ...exercicio, id: 8, nome: 'Coice de teste' }
+  const rec = semTreino.recomendacao!
+  respostas = [
+    { ...semTreino, recomendacao: { ...rec, exercicios: [...rec.exercicios, { exercicio: coice, alvo: alvoA, ultima_vez: null, progressao: null, tirar: corte }] } },
+    comTreino([]),
+  ]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText(corte.porque)).toBeInTheDocument()
+  expect(screen.getByText(/· 1 exercício ·/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Fazer mesmo assim' }))
+  expect(screen.getByText(/· 2 exercícios ·/)).toBeInTheDocument()
+  fireEvent.click(screen.getAllByRole('button', { name: /Começar treino/ })[0])
+  await waitFor(() => expect(chamadas).toHaveLength(2))
+  expect(chamadas[1].corpo).toMatchObject({ sem_enxugar: true })
+})
+
+it('com o treino aberto, a sugestão de tirar é aceita num toque', async () => {
+  const aberto = comTreino([])
+  const item = aberto.sessao!.exercicios[0]
+  const com = (mais: object): Estado => ({ ...aberto, sessao: { ...aberto.sessao!, exercicios: [{ ...item, ...mais }] } })
+  respostas = [com({ tirar: corte }), com({ tirado: true, pulado: 'Tirado pelo app: tríceps' })]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Tirar de hoje' }))
+  expect(await screen.findByText('Tirado pelo app: tríceps')).toBeInTheDocument()
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/excesso', metodo: 'PUT', corpo: { tirar: true } })
 })

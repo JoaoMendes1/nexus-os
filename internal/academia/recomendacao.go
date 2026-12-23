@@ -58,6 +58,8 @@ type Recomendacao struct {
 	Exercicios []ItemDoDia `json:"exercicios"`
 	// Cortados são os exercícios do plano que ficam de fora hoje, por grupo em pausa.
 	Cortados []string `json:"cortados"`
+	// Excessos são os músculos que passam do ponto hoje e ficaram como estão, com o porquê.
+	Excessos []Excesso `json:"excessos"`
 	// MinutosCurta é a duração da versão curta (os exercícios com na_curta); nil quando ela
 	// quase não economiza tempo.
 	MinutosCurta *int `json:"minutos_curta"`
@@ -80,8 +82,12 @@ type ItemDoDia struct {
 	SeriesLeves int32 `json:"series_leves"`
 	// SegurarCarga: volta aos poucos depois de uma lesão. Menos séries e a carga da última vez.
 	SegurarCarga bool `json:"segurar_carga,omitempty"`
+	// Tirar vem quando o exercício sai do treino de hoje: o músculo dele já tem séries demais.
+	Tirar *Corte `json:"tirar,omitempty"`
 	// Repor vem quando o exercício não é deste treino: ficou faltando em outro da semana.
 	Repor *OrigemDaReposicao `json:"repor,omitempty"`
+	// mantido: o app sugeriu tirar e a pessoa quis fazer.
+	mantido bool
 }
 
 // TreinoDaSemana é um treino concluído na semana atual (segunda a domingo).
@@ -399,6 +405,9 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 		t := f.adaptados[0]
 		rec := &Recomendacao{Treino: t.candidato().treino, Motivo: motivoAdaptado(f, t), Grupos: gruposEmOrdem(f, t.candidato())}
 		rec.Exercicios, rec.Cortados = cortarPausados(f, t.itens)
+		if rec.Excessos, err = s.enxugarItens(ctx, uid, f, rec.Exercicios); err != nil {
+			return nil, nil, err
+		}
 		rec.MinutosCurta = marcarVersaoCurta(rec.Exercicios)
 		return rec, semana, nil
 	}
@@ -409,6 +418,9 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 		return nil, nil, err
 	}
 	rec.Exercicios, rec.Cortados = cortarPausados(f, itens)
+	if rec.Excessos, err = s.enxugarItens(ctx, uid, f, rec.Exercicios); err != nil {
+		return nil, nil, err
+	}
 	rec.MinutosCurta = marcarVersaoCurta(rec.Exercicios)
 	return rec, semana, nil
 }

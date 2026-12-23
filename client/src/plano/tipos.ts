@@ -1,4 +1,4 @@
-import type { Exercicio } from '../academia/tipos'
+import type { Excesso, Exercicio } from '../academia/tipos'
 
 export type ItemDoPlano = {
   id: number
@@ -13,7 +13,7 @@ export type ItemDoPlano = {
   notas: string | null
 }
 
-export type TreinoComExercicios = { id: number; nome: string; sequencia: number; exercicios: ItemDoPlano[] }
+export type TreinoComExercicios = { id: number; nome: string; sequencia: number; exercicios: ItemDoPlano[]; excessos?: Excesso[] }
 
 export type Plano = {
   id: number

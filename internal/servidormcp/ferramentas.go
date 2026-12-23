@@ -43,6 +43,7 @@ type entradaComecar struct {
 	Curto        bool   `json:"curto,omitempty" jsonschema:"true quando o usuário tem pouco tempo: só os exercícios principais (os com na_curta em treino_do_dia), uns 35 minutos"`
 	SemReposicao bool   `json:"sem_reposicao,omitempty" jsonschema:"true quando o usuário não quer hoje o exercício que ficou faltando em outro treino (o que vem com repor em treino_do_dia)"`
 	Leve         bool   `json:"leve,omitempty" jsonschema:"true faz a versão leve: menos séries (series_leves em treino_do_dia) e sem subir a carga. Sugira quando a prontidao vier leve ou descansar, e deixe o usuário decidir"`
+	SemEnxugar   bool   `json:"sem_enxugar,omitempty" jsonschema:"true quando o usuário quer fazer também o que o app tirou por excesso (os com tirar em treino_do_dia)"`
 }
 
 type entradaSerie struct {
@@ -136,6 +137,9 @@ func (s *Servidor) registrarFerramentas() {
 			"\"reposicao\" traz o que ficou sem fazer nos treinos desta semana e o destino de cada exercício, já decidido "+
 			"pelas séries do grupo na semana: siga o destino e o porquê, sem sugerir dobrar ou trocar treino. O que volta "+
 			"hoje já está na lista de exercícios, com repor. "+
+			"Exercício com \"tirar\" ficou fora do treino de hoje porque o músculo dele já tem séries demais: diga o porquê e não o "+
+			"conte como parte do treino; com treino aberto é uma sugestão, que pular_exercicio aceita com sugestao=true. "+
+			"\"tirado\" é o que já saiu; \"excessos\" e \"excesso\" são avisos do músculo que passou do ponto. "+
 			"\"treinador\" diz como está a semana contra a meta e, em \"perguntar\", os dias sem treino que ainda não têm "+
 			"motivo: pergunte sem cobrar e grave com responder_treinador. Em \"hoje\" (e \"amanha\", depois de treinar ou jogar) vem "+
 			"se o dia pede treino normal, leve ou descanso, com o porquê: conte e deixe o usuário decidir. \"confirmar\" são "+
@@ -223,7 +227,7 @@ func (s *Servidor) registrarFerramentas() {
 				}
 				id = &t.ID
 			}
-			if err := s.academia.Comecar(ctx, c.uid, id, academia.ComoComecar{Curto: in.Curto, SemReposicao: in.SemReposicao, Leve: in.Leve}); err != nil {
+			if err := s.academia.Comecar(ctx, c.uid, id, academia.ComoComecar{Curto: in.Curto, SemReposicao: in.SemReposicao, Leve: in.Leve, SemEnxugar: in.SemEnxugar}); err != nil {
 				return "", err
 			}
 			e, err = s.academia.EstadoDoTreino(ctx, c.uid)

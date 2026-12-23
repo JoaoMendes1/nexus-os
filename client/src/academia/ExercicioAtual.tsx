@@ -1,10 +1,11 @@
-import { BookOpen, History, Info, Lightbulb, Merge, Pencil, Replace, SkipForward, StickyNote, Undo2 } from 'lucide-react'
+import { BookOpen, History, Info, Lightbulb, Merge, Pencil, Replace, Scissors, SkipForward, StickyNote, Undo2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { FormSerie } from './FormSerie'
 import { Observacao } from './Observacao'
 import { dataRelativa, descreverSerie, formatarCarga, formatarDescanso, formatarMeta, ondeVaiACarga, resumirSerie } from './formato'
 import { ReferenciaExercicio } from './ReferenciaExercicio'
+import { AvisoDeExcesso } from './TreinoDoDia'
 import { pesoEhMetaDoPlano, semPesoNoHistorico, sugerir } from './sugestao'
 import type { Exercicio, ExercicioDaSessao, Serie, ValoresSerie } from './tipos'
 
@@ -19,6 +20,7 @@ export function ExercicioAtual({
   aoTrocarPor,
   aoPular,
   aoDesfazerPulo,
+  aoDecidirExcesso,
   aoObservar,
   aoJuntar,
   aoAtualizarExercicio,
@@ -32,6 +34,8 @@ export function ExercicioAtual({
   aoTrocarPor?: (exercicioId: number) => void
   aoPular: () => void
   aoDesfazerPulo: () => void
+  // Resposta à sugestão de deixar este exercício de fora por excesso.
+  aoDecidirExcesso: (tirar: boolean) => void
   // Texto vazio apaga a observação.
   aoObservar: (texto: string) => Promise<boolean>
   // Sem o outro exercício, abre a lista para escolher.
@@ -108,6 +112,26 @@ export function ExercicioAtual({
           </p>
         )}
       </header>
+
+      {item.tirar && !pulado && (
+        <div className="flex gap-3 rounded-xl border border-xp/40 bg-surface-2 p-3 text-sm">
+          <Scissors aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+          <div className="flex min-w-0 flex-col gap-2">
+            <p>
+              <strong>Pode deixar este de fora hoje.</strong> <span className="text-text-muted">{item.tirar.porque}</span>
+            </p>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              <button type="button" disabled={ocupado} onClick={() => aoDecidirExcesso(true)} className="py-1 font-semibold text-xp">
+                Tirar de hoje
+              </button>
+              <button type="button" disabled={ocupado} onClick={() => aoDecidirExcesso(false)} className="py-1 font-semibold text-text-muted">
+                Fazer mesmo assim
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {item.excesso && <AvisoDeExcesso excesso={item.excesso} />}
 
       {verReferencia && (
         <>
@@ -261,7 +285,13 @@ export function ExercicioAtual({
         <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3 text-sm">
           <SkipForward aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
           <p className="min-w-0 flex-1 break-words">
-            <strong>{item.series.length > 0 ? 'Parou aqui' : 'Pulado'}</strong>: {pulado}
+            {item.tirado ? (
+              pulado
+            ) : (
+              <>
+                <strong>{item.series.length > 0 ? 'Parou aqui' : 'Pulado'}</strong>: {pulado}
+              </>
+            )}
           </p>
           <button type="button" disabled={ocupado} onClick={aoDesfazerPulo} className="flex shrink-0 items-center gap-1.5 py-1 font-semibold text-xp">
             <Undo2 aria-hidden="true" className="size-4" />

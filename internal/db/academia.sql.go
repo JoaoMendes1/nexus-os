@@ -12,11 +12,13 @@ import (
 )
 
 const adicionarExercicioNaSessao = `-- name: AdicionarExercicioNaSessao :one
-INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets, target_sets, hold_load)
+INSERT INTO session_exercises (user_id, session_id, exercise_id, position, makeup_sets, target_sets, hold_load,
+                               skip_reason, trim_choice)
 VALUES ($1, $2, $3,
         (SELECT COALESCE(max(position), 0) + 1 FROM session_exercises
           WHERE session_id = $2 AND user_id = $1),
-        $4, $5, $6)
+        $4, $5, $6,
+        $7, $8)
 RETURNING id
 `
 
@@ -27,6 +29,8 @@ type AdicionarExercicioNaSessaoParams struct {
 	MakeupSets pgtype.Int2
 	TargetSets pgtype.Int2
 	HoldLoad   bool
+	SkipReason pgtype.Text
+	TrimChoice pgtype.Text
 }
 
 func (q *Queries) AdicionarExercicioNaSessao(ctx context.Context, arg AdicionarExercicioNaSessaoParams) (int64, error) {
@@ -37,6 +41,8 @@ func (q *Queries) AdicionarExercicioNaSessao(ctx context.Context, arg AdicionarE
 		arg.MakeupSets,
 		arg.TargetSets,
 		arg.HoldLoad,
+		arg.SkipReason,
+		arg.TrimChoice,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -474,6 +480,75 @@ func (q *Queries) CriarSessaoDeTreino(ctx context.Context, arg CriarSessaoDeTrei
 	return id, err
 }
 
+const decidirEnxugo = `-- name: DecidirEnxugo :execrows
+UPDATE session_exercises se SET trim_choice = $1::text, skip_reason = $2
+FROM workout_sessions ws
+WHERE se.id = $3 AND se.user_id = $4 AND se.session_id = $5
+  AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL
+`
+
+type DecidirEnxugoParams struct {
+	Decisao   string
+	Motivo    pgtype.Text
+	ID        int64
+	UserID    pgtype.UUID
+	SessionID int64
+}
+
+// Aceitar ou recusar a sugestão de tirar um exercício por excesso. Só em treino aberto.
+func (q *Queries) DecidirEnxugo(ctx context.Context, arg DecidirEnxugoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decidirEnxugo,
+		arg.Decisao,
+		arg.Motivo,
+		arg.ID,
+		arg.UserID,
+		arg.SessionID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const decisoesDeEnxugo = `-- name: DecisoesDeEnxugo :many
+SELECT DISTINCT ON (se.exercise_id) se.exercise_id, se.trim_choice::text AS decisao
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE se.user_id = $1 AND se.trim_choice IS NOT NULL AND ws.finished_at IS NOT NULL AND ws.started_at >= $2
+ORDER BY se.exercise_id, ws.started_at DESC, se.id DESC
+`
+
+type DecisoesDeEnxugoParams struct {
+	UserID pgtype.UUID
+	De     pgtype.Timestamptz
+}
+
+type DecisoesDeEnxugoRow struct {
+	ExerciseID int64
+	Decisao    string
+}
+
+// A última decisão sobre cada exercício que o app sugeriu tirar, nos treinos concluídos.
+func (q *Queries) DecisoesDeEnxugo(ctx context.Context, arg DecisoesDeEnxugoParams) ([]DecisoesDeEnxugoRow, error) {
+	rows, err := q.db.Query(ctx, decisoesDeEnxugo, arg.UserID, arg.De)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DecisoesDeEnxugoRow{}
+	for rows.Next() {
+		var i DecisoesDeEnxugoRow
+		if err := rows.Scan(&i.ExerciseID, &i.Decisao); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const definirFotoDoExercicio = `-- name: DefinirFotoDoExercicio :execrows
 UPDATE exercises
 SET photo_mime = $1
@@ -495,7 +570,8 @@ func (q *Queries) DefinirFotoDoExercicio(ctx context.Context, arg DefinirFotoDoE
 }
 
 const definirMotivoDePular = `-- name: DefinirMotivoDePular :execrows
-UPDATE session_exercises se SET skip_reason = $1
+UPDATE session_exercises se SET skip_reason = $1,
+       trim_choice = CASE WHEN se.trim_choice = 'tirado' THEN 'mantido' ELSE se.trim_choice END
 FROM workout_sessions ws
 WHERE se.id = $2 AND se.user_id = $3 AND se.session_id = $4
   AND ws.id = se.session_id AND ws.user_id = se.user_id AND ws.finished_at IS NULL
@@ -508,7 +584,7 @@ type DefinirMotivoDePularParams struct {
 	SessionID int64
 }
 
-// Pular e desfazer (motivo NULL). Só em treino aberto.
+// Pular e desfazer (motivo NULL). Só em treino aberto. Desfazer um corte do app é querer fazer.
 func (q *Queries) DefinirMotivoDePular(ctx context.Context, arg DefinirMotivoDePularParams) (int64, error) {
 	result, err := q.db.Exec(ctx, definirMotivoDePular,
 		arg.Motivo,
@@ -707,7 +783,8 @@ func (q *Queries) ItensDoTreinoConcluido(ctx context.Context, arg ItensDoTreinoC
 }
 
 const limparMotivoDePular = `-- name: LimparMotivoDePular :exec
-UPDATE session_exercises SET skip_reason = NULL
+UPDATE session_exercises
+SET skip_reason = NULL, trim_choice = CASE WHEN trim_choice = 'tirado' THEN 'mantido' ELSE trim_choice END
 WHERE id = $1 AND user_id = $2 AND skip_reason IS NOT NULL
 `
 
@@ -790,7 +867,7 @@ func (q *Queries) ListarExercicios(ctx context.Context, userID pgtype.UUID) ([]L
 
 const listarExerciciosDaSessao = `-- name: ListarExerciciosDaSessao :many
 SELECT se.id, se.position, se.exercise_id, se.substituted_from_exercise_id, se.skip_reason, se.notes, se.makeup_sets,
-       se.target_sets AS own_target_sets, se.hold_load,
+       se.target_sets AS own_target_sets, se.hold_load, se.trim_choice,
        e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,
@@ -830,6 +907,7 @@ type ListarExerciciosDaSessaoRow struct {
 	MakeupSets                pgtype.Int2
 	OwnTargetSets             pgtype.Int2
 	HoldLoad                  bool
+	TrimChoice                pgtype.Text
 	Name                      string
 	MuscleGroup               pgtype.Text
 	SecondaryMuscles          []string
@@ -875,6 +953,7 @@ func (q *Queries) ListarExerciciosDaSessao(ctx context.Context, arg ListarExerci
 			&i.MakeupSets,
 			&i.OwnTargetSets,
 			&i.HoldLoad,
+			&i.TrimChoice,
 			&i.Name,
 			&i.MuscleGroup,
 			&i.SecondaryMuscles,

@@ -200,7 +200,7 @@ function TreinoAoVivo({
   useEffect(() => {
     const faixa = faixaRef.current
     const chip = faixa?.children[indice] as HTMLElement | undefined
-    if (faixa && chip) faixa.scrollLeft = chip.offsetLeft - faixa.offsetLeft - (faixa.clientWidth - chip.offsetWidth) / 2
+    if (faixa && chip) faixa.scrollLeft = chip.offsetLeft - (faixa.clientWidth - chip.offsetWidth) / 2
   }, [indice])
   const temSerie = sessao.exercicios.some((e) => e.series.length > 0)
   const temObservacao = sessao.exercicios.some((e) => e.observacao)
@@ -232,11 +232,11 @@ function TreinoAoVivo({
   const pulados = sessao.exercicios.filter((e) => e.pulado).length
   const agora = useAgora(30_000)
 
-  // Pulou: vai para o próximo que falta, dando a volta se for preciso.
-  function pular(alvo: ExercicioDaSessao, motivo: string) {
+  // Pulou ou tirou: vai para o próximo que falta, dando a volta se for preciso.
+  function sair(alvo: ExercicioDaSessao, acao: () => Promise<Estado>) {
     setPulando(null)
     void executar(async () => {
-      const novo = await academia.pular(sessao.id, alvo.id, motivo)
+      const novo = await acao()
       const lista = novo.sessao?.exercicios ?? []
       const i = lista.findIndex((e) => e.id === alvo.id)
       const proximo = [...lista.slice(i + 1), ...lista.slice(0, i)].find(pendente)
@@ -323,7 +323,7 @@ function TreinoAoVivo({
         <div className="mb-4">
           <Concluir
             temSerie={temSerie}
-            faltando={sessao.exercicios.filter((e) => seriesValidas(e) < (e.alvo?.series ?? 1)).map((e) => e.exercicio.nome)}
+            faltando={sessao.exercicios.filter((e) => !e.tirado && seriesValidas(e) < (e.alvo?.series ?? 1)).map((e) => e.exercicio.nome)}
             ocupado={ocupado}
             aoConcluir={(notas) => {
               descanso.parar()
@@ -371,7 +371,7 @@ function TreinoAoVivo({
                 </strong>{' '}
                 · toque para ir direto a um
               </p>
-              <div ref={faixaRef} className="sem-barra flex gap-1.5 overflow-x-auto pb-1">
+              <div ref={faixaRef} className="sem-barra relative flex gap-1.5 overflow-x-auto pb-1">
                 {sessao.exercicios.map((e, i) => {
                   const concluido = seriesValidas(e) >= (e.alvo?.series ?? 1)
                   const ativo = i === indice
@@ -413,6 +413,11 @@ function TreinoAoVivo({
               aoTrocarPor={(id) => void executar(() => academia.trocar(sessao.id, item.id, id))}
               aoPular={() => setPulando(item)}
               aoDesfazerPulo={() => void executar(() => academia.desfazerPulo(sessao.id, item.id))}
+              aoDecidirExcesso={(tirar) => {
+                const acao = () => academia.decidirExcesso(sessao.id, item.id, tirar)
+                if (tirar) sair(item, acao)
+                else void executar(acao)
+              }}
               aoObservar={(texto) => executar(() => academia.observar(sessao.id, item.id, texto))}
               aoJuntar={(outro) => setJuntando({ a: item.exercicio, b: outro })}
               aoAtualizarExercicio={() => aoRecarregar()}
@@ -500,7 +505,7 @@ function TreinoAoVivo({
         <PularExercicio
           nome={pulando.exercicio.nome}
           temSerie={pulando.series.length > 0}
-          aoPular={(motivo) => pular(pulando, motivo)}
+          aoPular={(motivo) => sair(pulando, () => academia.pular(sessao.id, pulando.id, motivo))}
           aoFechar={() => setPulando(null)}
         />
       )}

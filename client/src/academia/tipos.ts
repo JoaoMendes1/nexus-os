@@ -52,6 +52,12 @@ export type MemoriaCurta = {
 // O que já foi feito num exercício próximo, quando este ainda não tem peso no histórico.
 export type Parecido = { exercicio: Exercicio; ultima_vez: { data: string; series: SerieAnterior[] } }
 
+// Por que um exercício sai do treino: o músculo já tem séries demais.
+export type Corte = { musculo: string; porque: string }
+
+// Um músculo que passou do ponto (frase pronta do servidor).
+export type Excesso = { musculo: string; series: number; limite: number; texto: string }
+
 export type ExercicioDaSessao = {
   id: number
   posicao: number
@@ -64,6 +70,12 @@ export type ExercicioDaSessao = {
   leve?: boolean
   // Motivo de ter pulado (ou parado no meio); null quando não pulou.
   pulado?: string | null
+  // Quem pulou foi o app, por excesso de séries do músculo.
+  tirado?: boolean
+  // O app sugere deixar de fora hoje.
+  tirar?: Corte
+  // O músculo passou do ponto, sem nada que valha tirar.
+  excesso?: Excesso
   // O que foi anotado neste exercício hoje; as de outros dias vêm em `memorias`.
   observacao?: string | null
   series: Serie[]
@@ -99,6 +111,8 @@ export type ItemDoDia = {
   segurar_carga?: boolean
   // Não é deste treino: ficou faltando em outro da semana e volta hoje.
   repor?: { treino: string; data: string }
+  // Fica fora de hoje, a não ser que a pessoa queira fazer.
+  tirar?: Corte
 }
 
 // Um exercício que ficou sem terminar nesta semana e o que fazer com ele (decidido no servidor).
@@ -119,7 +133,7 @@ export type ExercicioFaltando = {
 export type Reposicao = { frase: string; exercicios: ExercicioFaltando[] }
 
 // Escolhas de quem começa um treino do plano.
-export type ComoComecar = { curto?: boolean; semReposicao?: boolean; leve?: boolean }
+export type ComoComecar = { curto?: boolean; semReposicao?: boolean; leve?: boolean; semEnxugar?: boolean }
 
 // O treino do dia: qual, por quê (frase pronta) e o que fazer em cada exercício.
 export type Recomendacao = {
@@ -129,6 +143,7 @@ export type Recomendacao = {
   exercicios: ItemDoDia[]
   // Exercícios do plano fora do treino de hoje, por grupo em pausa.
   cortados?: string[]
+  excessos?: Excesso[]
   // Duração da versão curta; null quando ela quase não economiza tempo.
   minutos_curta?: number | null
   // Treino normal, leve ou descanso, com o porquê.

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -121,6 +122,7 @@ func (s *Servico) Rotas() http.Handler {
 	r.Post("/sessoes/{sessao}/exercicios/{exercicio}/trocar", s.trocarExercicio)
 	r.Put("/sessoes/{sessao}/exercicios/{exercicio}/pulo", s.pularExercicio)
 	r.Delete("/sessoes/{sessao}/exercicios/{exercicio}/pulo", s.desfazerPulo)
+	r.Put("/sessoes/{sessao}/exercicios/{exercicio}/excesso", s.decidirExcesso)
 	r.Put("/sessoes/{sessao}/exercicios/{exercicio}/observacao", s.anotarExercicio)
 	r.Post("/sessoes/{sessao}/series", s.registrarSerie)
 	r.Post("/sessoes/{sessao}/concluir", s.concluir)
@@ -213,6 +215,8 @@ type pedidoComecar struct {
 	SemReposicao bool `json:"sem_reposicao"`
 	// Leve começa com menos séries, sem subir a carga.
 	Leve bool `json:"leve"`
+	// SemEnxugar faz também o que o app tirou por excesso.
+	SemEnxugar bool `json:"sem_enxugar"`
 }
 
 func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
@@ -224,7 +228,7 @@ func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	if err := s.Comecar(r.Context(), uid, p.TreinoID, ComoComecar{Curto: p.Curto, SemReposicao: p.SemReposicao, Leve: p.Leve}); err != nil {
+	if err := s.Comecar(r.Context(), uid, p.TreinoID, ComoComecar{Curto: p.Curto, SemReposicao: p.SemReposicao, Leve: p.Leve, SemEnxugar: p.SemEnxugar}); err != nil {
 		responderErro(w, err, "começar treino")
 		return
 	}
@@ -436,6 +440,11 @@ func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UU
 		base = append(base, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
 	}
 	c.Recordes = recordes(atuais, base)
+	for _, it := range itens {
+		if it.TrimChoice.String == enxugoTirado { // o app tirou: não deixa o treino incompleto
+			feitasPorExercicio[it.ExerciseID] = math.MaxInt32
+		}
+	}
 	fatos, err := fatosParaMissoes(ctx, q, uid, sessao, atuais, anteriores, grupos, feitasPorExercicio)
 	if err != nil {
 		return c, err

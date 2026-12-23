@@ -231,7 +231,7 @@ func (q *Queries) ResumoDoProgresso(ctx context.Context, userID pgtype.UUID) ([]
 const seriesValidasNoPeriodo = `-- name: SeriesValidasNoPeriodo :many
 SELECT ws.id AS sessao_id, ws.started_at,
        COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
-       e.id AS exercise_id, e.name AS exercicio, e.load_unit, e.per_side,
+       e.id AS exercise_id, e.name AS exercicio, e.secondary_muscles, e.load_unit, e.per_side,
        sl.load_kg AS load_kg, sl.reps, sl.rir
 FROM set_logs sl
 JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
@@ -251,16 +251,17 @@ type SeriesValidasNoPeriodoParams struct {
 }
 
 type SeriesValidasNoPeriodoRow struct {
-	SessaoID   int64
-	StartedAt  pgtype.Timestamptz
-	Grupo      string
-	ExerciseID int64
-	Exercicio  string
-	LoadUnit   string
-	PerSide    bool
-	LoadKg     pgtype.Float8
-	Reps       pgtype.Int4
-	Rir        pgtype.Int4
+	SessaoID         int64
+	StartedAt        pgtype.Timestamptz
+	Grupo            string
+	ExerciseID       int64
+	Exercicio        string
+	SecondaryMuscles []string
+	LoadUnit         string
+	PerSide          bool
+	LoadKg           pgtype.Float8
+	Reps             pgtype.Int4
+	Rir              pgtype.Int4
 }
 
 func (q *Queries) SeriesValidasNoPeriodo(ctx context.Context, arg SeriesValidasNoPeriodoParams) ([]SeriesValidasNoPeriodoRow, error) {
@@ -278,6 +279,7 @@ func (q *Queries) SeriesValidasNoPeriodo(ctx context.Context, arg SeriesValidasN
 			&i.Grupo,
 			&i.ExerciseID,
 			&i.Exercicio,
+			&i.SecondaryMuscles,
 			&i.LoadUnit,
 			&i.PerSide,
 			&i.LoadKg,
