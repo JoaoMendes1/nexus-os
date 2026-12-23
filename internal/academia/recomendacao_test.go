@@ -1,6 +1,7 @@
 package academia
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -168,5 +169,72 @@ func TestQuaseEmpateCompletaOCiclo(t *testing.T) {
 	f.ultimoGrupo["Costas"] = diaDe("2026-03-16")
 	if c := f.candidatos[escolher(f)]; c.treino.Nome == "Pull B" || c.treino.Nome == "Pull A" {
 		t.Fatalf("recomendou %s com costas de ontem", c.treino.Nome)
+	}
+}
+
+// O caso que originou a regra (#89): costas anteontem, peito ontem e pernas hoje. Olhando com
+// os olhos de hoje, o app oferecia o Pull A para o mesmo dia, enquanto a Agenda previa o Pull B
+// para amanhã.
+func TestDepoisDeTreinarRecomendaOProximoDia(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario("Teste")
+	criar := func(nome, grupo string) int64 { return a.exercicio(uid, pedidoExercicio{Nome: nome, Grupo: &grupo}) }
+	remada, remadaB, supino, agachamento := criar("Remada de teste", "Costas"), criar("Remada B de teste", "Costas"), criar("Supino de teste", "Peito"), criar("Agachamento de teste", "Pernas")
+	ids := a.plano(uid, map[string][]int64{"Pull A": {remada}, "Push": {supino}, "Legs": {agachamento}, "Pull B": {remadaB}}, []string{"Pull A", "Push", "Legs", "Pull B"})
+
+	treinar := func(nome string, carga float64, diasAtras int) Estado {
+		var e Estado
+		a.pedir(uid, "POST", "/sessoes", map[string]any{"treino_id": ids[nome]}, &e)
+		sessao := e.Sessao.ID
+		for range 3 {
+			a.pedir(uid, "POST", "/sessoes/"+itoa(sessao)+"/series", pedidoSerie{SessaoExercicioID: e.Sessao.Exercicios[0].ID, CargaKg: f(carga), Reps: n(10)}, nil)
+		}
+		if st := a.pedir(uid, "POST", "/sessoes/"+itoa(sessao)+"/concluir", map[string]any{}, &e); st != 200 {
+			t.Fatalf("concluir: %d", st)
+		}
+		if _, err := a.pool.Exec(context.Background(), "UPDATE workout_sessions SET started_at = started_at - $1 * interval '1 day', finished_at = finished_at - $1 * interval '1 day' WHERE id = $2", diasAtras, sessao); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	treinar("Legs", 50, 4)
+	treinar("Pull A", 40, 2)
+	treinar("Push", 30, 1)
+
+	var antes Estado
+	a.pedir(uid, "GET", "/treino-atual", nil, &antes)
+	hoje := diaLocal(time.Now(), a.motor.Fuso())
+	if antes.Feito != nil || antes.Recomendacao.Data != hoje.Format(formatoData) {
+		t.Fatalf("sem treino hoje, a recomendação é de hoje: %+v %+v", antes.Feito, antes.Recomendacao)
+	}
+
+	treinar("Legs", 60, 0)
+	var e Estado
+	a.pedir(uid, "GET", "/treino-atual", nil, &e) // relido, não a resposta de concluir
+	if e.Feito == nil || e.Feito.Series != 3 || e.Feito.Treinos[0] != "Legs" || e.Feito.Grupos[0] != "Pernas" || len(e.Feito.Recordes) != 1 || len(e.Feito.Creditos) == 0 {
+		t.Fatalf("resumo de hoje: %+v", e.Feito)
+	}
+	if e.Recomendacao.Data <= hoje.Format(formatoData) || strings.Contains(e.Recomendacao.Motivo, "hoje") {
+		t.Fatalf("depois de treinar, vale o próximo dia: %+v", e.Recomendacao)
+	}
+
+	// A tela e a Agenda têm de dizer o mesmo treino no mesmo dia.
+	ag, err := a.servico.agendaEntre(context.Background(), uid, hoje, hoje.AddDate(0, 0, diasParaOProximo), hoje.Month(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := diaNaAgenda(t, ag, e.Recomendacao.Data)
+	if d.Estado != estadoPrevisto || *d.Previsto != e.Recomendacao.Treino.Nome || e.Recomendacao.Treino.Nome != "Pull B" {
+		t.Fatalf("agenda prevê %v em %s, a tela diz %s", d.Previsto, d.Data, e.Recomendacao.Treino.Nome)
+	}
+
+	// Folga marcada nesse dia: o próximo treino anda, em vez de cair na folga.
+	if st := a.pedir(uid, "PUT", "/descansos/"+e.Recomendacao.Data, map[string]any{}, nil); st != 204 {
+		t.Fatalf("marcar folga: %d", st)
+	}
+	antiga := e.Recomendacao.Data
+	a.pedir(uid, "GET", "/treino-atual", nil, &e)
+	if e.Recomendacao.Data <= antiga {
+		t.Fatalf("a folga de %s não foi pulada: %s", antiga, e.Recomendacao.Data)
 	}
 }

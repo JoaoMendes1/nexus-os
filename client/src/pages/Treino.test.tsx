@@ -172,9 +172,9 @@ it('depois de concluir, mostra o XP e os recordes do treino', async () => {
   fireEvent.click((await screen.findAllByRole('button', { name: /Terminar treino/ }))[0])
   fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
   const resumo = await screen.findByRole('status', { name: 'Treino concluído' })
-  expect(resumo).toHaveTextContent('+150 XP')
-  expect(resumo).toHaveTextContent('Recorde pessoal: +50')
-  expect(resumo).toHaveTextContent('Leg press de teste: 125 kg × 11')
+  expect(resumo).toHaveTextContent('+150')
+  expect(resumo).toHaveTextContent('Recorde pessoal +50')
+  expect(resumo).toHaveTextContent('Leg press de teste125 kg × 11')
 })
 
 it('segundo treino do dia: diz que não rende XP', async () => {
@@ -325,6 +325,36 @@ it('mostra o que ficou faltando, quando volta e deixa começar sem a reposição
   expect(screen.queryByText('Faltou no Treino B')).not.toBeInTheDocument()
   fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
   await waitFor(() => expect(chamadas.at(-1)?.corpo).toEqual({ treino_id: 1, curto: false, sem_reposicao: true, leve: false, sem_enxugar: false }))
+})
+
+it('com o treino de hoje feito, mostra o resultado e o próximo dia, sem mandar treinar de novo', async () => {
+  const amanha = new Date()
+  amanha.setDate(amanha.getDate() + 1)
+  const data = `${amanha.getFullYear()}-${String(amanha.getMonth() + 1).padStart(2, '0')}-${String(amanha.getDate()).padStart(2, '0')}`
+  respostas = [
+    {
+      ...semTreino,
+      recomendacao: { ...semTreino.recomendacao!, data, motivo: 'Até lá, 2 dias de descanso para pernas.' },
+      feito: { treinos: ['Treino B'], grupos: ['Costas'], minutos: 100, series: 24, creditos: [{ atributo: 'forca', xp: 100, motivo: 'treino_concluido' }], recordes: [] },
+    },
+    comTreino([]),
+  ]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  const resultado = await screen.findByRole('region', { name: 'Treino concluído' })
+  expect(resultado).toHaveTextContent('Treino de costas feito')
+  expect(resultado).toHaveTextContent('1h40')
+  const proximo = screen.getByRole('region', { name: 'Próximo treino' })
+  expect(proximo).toHaveTextContent('amanhãTreino de pernas')
+  expect(screen.queryByText('O que fazer hoje')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Começar/ })).not.toBeInTheDocument()
+  // Quem quiser treinar outra vez ainda consegue.
+  fireEvent.click(screen.getByRole('button', { name: 'Treinar de novo hoje' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Treino A' }))
+  await waitFor(() => expect(chamadas.at(-1)).toMatchObject({ metodo: 'POST', corpo: { treino_id: 1 } }))
 })
 
 // O mesmo treino, com a observação de hoje e o lembrete de outro dia.

@@ -42,8 +42,9 @@ const (
 	// quase empate. Menor que o desconto de recuperação, então nunca traz o grupo de ontem.
 	margemDoCiclo = 2.0
 	// parteParecida: dois treinos são do mesmo tipo quando dividem ao menos esta parte das séries.
-	parteParecida = 0.5
-	pesoPausa     = 15.0 // desconto para um treino todo de grupos em pausa
+	parteParecida    = 0.5
+	pesoPausa        = 15.0 // desconto para um treino todo de grupos em pausa
+	diasParaOProximo = 14   // até onde procurar o próximo dia de treino
 	// parteRelevante: grupo com menos séries que isto não aparece no motivo ("faz N dias...").
 	parteRelevante = 0.2
 )
@@ -51,6 +52,9 @@ const (
 // Recomendacao é o treino do dia, o porquê e o que fazer em cada exercício.
 type Recomendacao struct {
 	Treino TreinoDoPlano `json:"treino"`
+	// Data é o dia para o qual a recomendação vale (AAAA-MM-DD): hoje, ou o próximo dia de
+	// treino quando hoje já teve um.
+	Data string `json:"data"`
 	// Motivo é uma ou duas frases curtas, prontas para a tela e para o Claude.
 	Motivo string `json:"motivo"`
 	// Grupos são os grupos musculares do treino, do que tem mais séries ao que tem menos.
@@ -318,9 +322,6 @@ func motivo(f fatos, c candidato) string {
 	grupos, dias := maisParados(f, c)
 	var frases []string
 
-	if f.sessoes[0].dia.Equal(f.hoje) {
-		frases = append(frases, "Você já treinou hoje; este é o próximo.")
-	}
 	esporte := fraseDoCansaco(f, c)
 	if esporte != "" {
 		frases = append(frases, esporte)
@@ -341,8 +342,6 @@ func motivo(f fatos, c candidato) string {
 		if _, ok := f.ultimoGrupo[grupos[0]]; !ok {
 			frase = fmt.Sprintf("Você ainda não treinou %s", nome)
 		}
-	case dias == 0:
-		frase = fmt.Sprintf("Hoje já teve %s, mas é o que está mais em dia no plano", nome)
 	case dias == 1:
 		frase = fmt.Sprintf("Você treinou %s ontem, mas é o que está mais em dia no plano", nome)
 	default:
@@ -375,6 +374,26 @@ func motivo(f fatos, c candidato) string {
 	return strings.Join(frases, " ")
 }
 
+// motivoDoProximo explica o treino que vem depois do de hoje. f já olha o dia desse treino, mas
+// quem lê ainda está no dia anterior: por isso "até lá", e não "faz N dias".
+func motivoDoProximo(f fatos, c candidato) string {
+	if len(c.grupos) == 0 {
+		return "É o próximo treino do plano."
+	}
+	grupos, dias := maisParados(f, c)
+	nome := listar(grupos)
+	if _, ok := f.ultimoGrupo[grupos[0]]; !ok {
+		return fmt.Sprintf("Você ainda não treinou %s.", nome)
+	}
+	switch {
+	case dias >= diasMaximos:
+		return fmt.Sprintf("Faz mais de duas semanas que você não treina %s.", nome)
+	case dias <= 1:
+		return "É o que está mais em dia no plano."
+	}
+	return "Até lá, " + plural(dias-1, "1 dia", "%d dias") + " de descanso para " + nome + "."
+}
+
 // parteTreinadaOntem é a parte das séries do treino em grupos treinados hoje ou ontem.
 func parteTreinadaOntem(f fatos, c candidato) float64 {
 	var total, cansado float64
@@ -392,7 +411,8 @@ func parteTreinadaOntem(f fatos, c candidato) float64 {
 
 func normalizar(s string) string { return normalizarNome(s) }
 
-// Recomendar monta a recomendação do treino do dia para o usuário. Sem plano ativo, nil.
+// Recomendar monta a recomendação do treino do dia para o usuário. Quem já treinou hoje recebe a
+// do próximo dia de treino, com a data. Sem plano ativo, nil.
 func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Time) (*Recomendacao, []TreinoDaSemana, error) {
 	f, semana, err := s.carregarFatos(ctx, uid, agora)
 	if err != nil {
@@ -401,9 +421,24 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 	if len(f.candidatos) == 0 {
 		return nil, semana, nil
 	}
+	motivoDe, doProximo := motivo, false
+	if len(f.sessoes) > 0 && f.sessoes[0].dia.Equal(f.hoje) {
+		// Olhar o histórico com os olhos de hoje escolheria outro treino que não o da Agenda: os
+		// músculos ainda não descansaram o que vão descansar até lá.
+		if f.hoje, err = s.proximoDiaDeTreino(ctx, uid, agora); err != nil {
+			return nil, nil, err
+		}
+		motivoDe = motivoDoProximo
+		doProximo = true
+	}
+	data := f.hoje.Format(formatoData)
 	if len(f.adaptados) > 0 {
 		t := f.adaptados[0]
-		rec := &Recomendacao{Treino: t.candidato().treino, Motivo: motivoAdaptado(f, t), Grupos: gruposEmOrdem(f, t.candidato())}
+		paraMotivo := f
+		if doProximo {
+			paraMotivo.cansacos = nil // a frase do esporte diz "ontem" pelo dia do treino; a prontidão já conta
+		}
+		rec := &Recomendacao{Treino: t.candidato().treino, Data: data, Motivo: motivoAdaptado(paraMotivo, t), Grupos: gruposEmOrdem(f, t.candidato())}
 		rec.Exercicios, rec.Cortados = cortarPausados(f, t.itens)
 		if rec.Excessos, err = s.enxugarItens(ctx, uid, f, rec.Exercicios); err != nil {
 			return nil, nil, err
@@ -412,7 +447,7 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 		return rec, semana, nil
 	}
 	escolhido := f.candidatos[escolher(f)]
-	rec := &Recomendacao{Treino: escolhido.treino, Motivo: motivo(f, escolhido), Grupos: gruposEmOrdem(f, escolhido)}
+	rec := &Recomendacao{Treino: escolhido.treino, Data: data, Motivo: motivoDe(f, escolhido), Grupos: gruposEmOrdem(f, escolhido)}
 	itens, err := s.exerciciosDoTreino(ctx, uid, escolhido.treino.ID)
 	if err != nil {
 		return nil, nil, err
@@ -423,6 +458,22 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 	}
 	rec.MinutosCurta = marcarVersaoCurta(rec.Exercicios)
 	return rec, semana, nil
+}
+
+// proximoDiaDeTreino é o primeiro dia, depois de hoje, em que a Agenda prevê treino: pula as
+// folgas marcadas e as que sobram quando a meta da semana já fechou.
+func (s *Servico) proximoDiaDeTreino(ctx context.Context, uid pgtype.UUID, agora time.Time) (time.Time, error) {
+	hoje := diaLocal(agora, s.emissor.Fuso())
+	a, err := s.agendaEntre(ctx, uid, hoje, hoje.AddDate(0, 0, diasParaOProximo), hoje.Month(), agora)
+	if err != nil {
+		return hoje, err
+	}
+	for _, d := range a.Dias {
+		if d.Estado == estadoPrevisto && !d.Hoje {
+			return time.ParseInLocation(formatoData, d.Data, hoje.Location())
+		}
+	}
+	return hoje.AddDate(0, 0, 1), nil // tudo marcado como folga: a sugestão fica para quem mudar de ideia
 }
 
 // carregarFatos junta do banco os fatos que a recomendação pesa, vistos a partir de agora, e

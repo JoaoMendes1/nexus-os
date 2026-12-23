@@ -146,6 +146,8 @@ export type ComoComecar = { curto?: boolean; semReposicao?: boolean; leve?: bool
 // O treino do dia: qual, por quê (frase pronta) e o que fazer em cada exercício.
 export type Recomendacao = {
   treino: TreinoDoPlano
+  // O dia da recomendação (AAAA-MM-DD): hoje, ou o próximo dia de treino quando hoje já teve um.
+  data?: string
   motivo: string
   grupos: string[]
   exercicios: ItemDoDia[]
@@ -158,12 +160,25 @@ export type Recomendacao = {
   prontidao?: { nivel: 'normal' | 'leve' | 'descansar'; titulo: string; porque: string }
 }
 
+// O que já foi treinado hoje, lido do banco: igual ao fechar o app e voltar.
+export type TreinoDeHoje = {
+  treinos: string[]
+  grupos: string[]
+  // null quando registrado depois, sem duração real.
+  minutos: number | null
+  series: number
+  creditos: Credito[]
+  recordes: Recorde[]
+}
+
 export type Estado = {
   sessao: SessaoAtual | null
   // O treino recomendado para hoje (o mesmo de recomendacao.treino).
   proximo: TreinoDoPlano | null
   // Só sem treino aberto.
   recomendacao: Recomendacao | null
+  // Com ele, a recomendação é a do próximo dia de treino.
+  feito?: TreinoDeHoje | null
   // Só sem treino aberto; null quando nada ficou faltando na semana.
   reposicao?: Reposicao | null
   // Treinos concluídos desde segunda-feira, com a data (AAAA-MM-DD).

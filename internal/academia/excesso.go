@@ -404,7 +404,7 @@ func (r *Reposicao) naoCabe(exercicio int64) {
 		f := &r.Exercicios[i]
 		if f.ExercicioID == exercicio {
 			f.Destino, f.Em = destinoPassar, nil
-			f.Porque = "O treino de hoje já tem séries bastantes desse músculo. Volta com o plano."
+			f.Porque = "O treino já tem séries bastantes desse músculo. Volta com o plano."
 		}
 		if f.Destino == destinoRepor {
 			repor++

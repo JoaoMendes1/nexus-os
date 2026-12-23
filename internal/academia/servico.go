@@ -32,6 +32,7 @@ type Usuario func(context.Context) (pgtype.UUID, bool)
 // aconteceu; quanto XP isso vale não é assunto dela.
 type Emissor interface {
 	Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo, chave string, quando time.Time, payload any) ([]xp.Credito, error)
+	CreditosDoDia(ctx context.Context, q *db.Queries, uid pgtype.UUID, quando time.Time) ([]xp.Credito, error)
 	Fuso() *time.Location
 	MetaDaSemana(metas []xp.Meta, inicio time.Time) int
 }
@@ -408,6 +409,27 @@ func (s *Servico) fecharTreino(ctx context.Context, q *db.Queries, uid pgtype.UU
 	return s.contabilizar(ctx, q, uid, sessao, inicio.Time)
 }
 
+// acharRecordes compara as séries válidas de um treino com as anteriores e põe o nome de cada
+// exercício.
+func acharRecordes(itens []db.ListarExerciciosDaSessaoRow, atuais []serieComparavel, anteriores []db.SeriesAnterioresDosExerciciosDaSessaoRow) []Recorde {
+	base := make([]serieComparavel, 0, len(anteriores))
+	for _, l := range anteriores {
+		if l.Warmup {
+			continue
+		}
+		base = append(base, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
+	}
+	nomes := map[int64]string{}
+	for _, it := range itens {
+		nomes[it.ExerciseID] = it.Name
+	}
+	lista := recordes(atuais, base)
+	for i := range lista {
+		lista[i].Exercicio = nomes[lista[i].ExercicioID]
+	}
+	return lista
+}
+
 // contabilizar procura os recordes de um treino já concluído e conta o fato ao motor de XP,
 // com a hora do treino (quando): um treino registrado depois rende no dia em que foi feito.
 func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessao int64, quando time.Time) (Conclusao, error) {
@@ -451,14 +473,7 @@ func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UU
 		}
 		feitasPorExercicio[doPlano]++
 	}
-	base := make([]serieComparavel, 0, len(anteriores))
-	for _, l := range anteriores {
-		if l.Warmup {
-			continue
-		}
-		base = append(base, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
-	}
-	c.Recordes = recordes(atuais, base)
+	c.Recordes = acharRecordes(itens, atuais, anteriores)
 	for _, it := range itens {
 		if it.TrimChoice.String == enxugoTirado { // o app tirou: não deixa o treino incompleto
 			feitasPorExercicio[it.ExerciseID] = math.MaxInt32
@@ -468,14 +483,6 @@ func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UU
 	if err != nil {
 		return c, err
 	}
-	nomes := map[int64]string{}
-	for _, it := range itens {
-		nomes[it.ExerciseID] = it.Name
-	}
-	for i := range c.Recordes {
-		c.Recordes[i].Exercicio = nomes[c.Recordes[i].ExercicioID]
-	}
-
 	fatos.SessaoID, fatos.Series, fatos.RegistroExato, fatos.Recordes = sessao, len(series), exato, len(c.Recordes)
 	creditos, err := s.emissor.Emitir(ctx, q, uid, xp.TreinoConcluido, fmt.Sprintf("sessao:%d", sessao), quando, fatos)
 	if err != nil {

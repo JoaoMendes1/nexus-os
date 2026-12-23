@@ -151,6 +151,9 @@ nunca altera o histórico.
   nota, depois a ordem do plano. A regra fica em `internal/academia/recomendacao.go`, testada sem banco; a
   resposta traz o motivo em uma ou duas frases e os exercícios com meta, última vez e
   sugestão de carga, antes de o treino começar. O usuário sempre pode escolher outro.
+- **Depois do treino de hoje:** a recomendação passa a ser a do próximo dia que a Agenda prevê
+  como treino (`data`), calculada com os fatos daquele dia, e o estado traz `feito`: o resumo
+  de hoje, lido do banco (`feitohoje.go`), igual ao fechar e abrir o app.
 - **Cada série guarda a sua carga e as suas reps.** O número da série é calculado no banco.
   Corrigir vale para qualquer série do treino aberto; apagar, só a última de cada exercício
   (apagar uma do meio deixaria um buraco na numeração).
@@ -327,7 +330,7 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/academia/agenda?mes=AAAA-MM` | Sessão | Agenda do mês (sem `mes`, o atual): dias do grid com estado, treinos feitos (exercícios, séries, minutos), previsto e descanso, e o resumo do mês; mês inválido: `400` |
 | PUT | `/api/academia/descansos/{AAAA-MM-DD}` | Sessão | `{motivo}` opcional (até 80 letras): marca ou troca o motivo do descanso: `204` |
 | DELETE | `/api/academia/descansos/{AAAA-MM-DD}` | Sessão | Tira a marcação: `204`; dia sem marcação: `404` |
-| GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), recomendação do dia (sem treino aberto), treinos da semana e treinos do plano ativo |
+| GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), recomendação do dia ou do próximo dia de treino (sem treino aberto), resumo do treino de hoje, treinos da semana e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
 | POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto (`exercicio_id`, ou `aprovado` com o nome de um da lista, que cadastra se faltar); com série: `409`; nome fora da lista: `404` |

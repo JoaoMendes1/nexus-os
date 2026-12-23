@@ -127,6 +127,8 @@ func (s *Servidor) registrarFerramentas() {
 			"ou, sem treino aberto, a recomendação de hoje: o treino, o motivo (mostre ao usuário) e cada exercício com "+
 			"a meta do plano, a última vez e a sugestão de carga. A recomendação olha há quanto tempo cada grupo muscular "+
 			"está parado, o treino de ontem e as prioridades do plano; o usuário pode escolher outro. "+
+			"\"feito\" é o treino de hoje já concluído (tempo, séries, XP e recordes): quando ele vem, a recomendação é do próximo "+
+			"dia de treino, em \"data\" (AAAA-MM-DD), e não de hoje; nunca diga que o usuário ainda tem que treinar hoje. "+
 			"Cargas em kg, no total; por_lado indica halter ou aparelho com carga por lado. "+
 			"\"semana\" traz só os treinos desde a segunda-feira desta semana, não o histórico: para dias anteriores, "+
 			"cardio e o detalhe de cada treino, use historico. \"ultima_vez\" nula quer dizer que o exercício nunca teve "+
@@ -136,7 +138,7 @@ func (s *Servidor) registrarFerramentas() {
 			"\"tudo_registrado\" conta todos os treinos e cardios que existem. "+
 			"\"reposicao\" traz o que ficou sem fazer nos treinos desta semana e o destino de cada exercício, já decidido "+
 			"pelas séries do grupo na semana: siga o destino e o porquê, sem sugerir dobrar ou trocar treino. O que volta "+
-			"hoje já está na lista de exercícios, com repor. "+
+			"no dia da recomendação já está na lista de exercícios, com repor. "+
 			"Exercício com \"tirar\" ficou fora do treino de hoje porque o músculo dele já tem séries demais: diga o porquê e não o "+
 			"conte como parte do treino; com treino aberto é uma sugestão, que pular_exercicio aceita com sugestao=true. "+
 			"\"tirado\" é o que já saiu; \"excessos\" e \"excesso\" são avisos do músculo que passou do ponto. "+

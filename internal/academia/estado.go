@@ -42,8 +42,19 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 			if err != nil {
 				return estado, err
 			}
+			dia, err := time.ParseInLocation(formatoData, rec.Data, s.emissor.Fuso())
+			if err != nil {
+				return estado, err
+			}
 			rec.Prontidao = t.Hoje
-			item, err := s.itemParaRepor(ctx, uid, estado.Reposicao, rec.Treino.ID, agora)
+			hoje := diaLocal(agora, s.emissor.Fuso())
+			if dia.After(hoje) {
+				rec.Prontidao = avaliarProntidao(entradaDaProntidao{amanha: true})
+				if t.Amanha != nil && dia.Equal(hoje.AddDate(0, 0, 1)) {
+					rec.Prontidao = *t.Amanha
+				}
+			}
+			item, err := s.itemParaRepor(ctx, uid, estado.Reposicao, rec.Treino.ID, dia)
 			if err != nil {
 				return estado, err
 			}
@@ -56,7 +67,8 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 			}
 		}
 		estado.Recomendacao = rec
-		return estado, nil
+		estado.Feito, err = s.treinoDeHoje(ctx, uid, agora)
+		return estado, err
 	}
 	if err != nil {
 		return estado, err
