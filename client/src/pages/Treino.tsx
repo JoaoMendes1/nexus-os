@@ -1,6 +1,7 @@
 import { AnimatePresence } from 'motion/react'
 import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus, SkipForward, Sun, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { academia } from '../academia/api'
 import { useDescanso, DESCANSO_PADRAO_S } from '../academia/descanso'
 import { Dica, ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
@@ -102,9 +103,10 @@ function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boo
   )
 }
 
-// Abre no primeiro exercício que ainda não bateu as séries válidas do plano.
-function exercicioInicial(s: SessaoAtual): number | null {
-  return (s.exercicios.find(pendente) ?? s.exercicios[0])?.id ?? null
+// Abre no exercício pedido (?exercicio=, que vem de um aviso do Progresso) ou no primeiro que
+// ainda não bateu as séries válidas do plano.
+function exercicioInicial(s: SessaoAtual, pedido: number): number | null {
+  return (s.exercicios.find((e) => e.exercicio.id === pedido) ?? s.exercicios.find(pendente) ?? s.exercicios[0])?.id ?? null
 }
 
 function TreinoAoVivo({
@@ -118,7 +120,8 @@ function TreinoAoVivo({
   executar: Executar
   aoRecarregar: () => void
 }) {
-  const [focoId, setFocoId] = useState<number | null>(() => exercicioInicial(sessao))
+  const [parametros] = useSearchParams()
+  const [focoId, setFocoId] = useState<number | null>(() => exercicioInicial(sessao, Number(parametros.get('exercicio'))))
   const [seletor, setSeletor] = useState<null | 'adicionar' | { trocar: ExercicioDaSessao }>(null)
   const [verCatalogo, setVerCatalogo] = useState(false)
   const [pulando, setPulando] = useState<ExercicioDaSessao | null>(null)

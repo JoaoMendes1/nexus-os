@@ -6,6 +6,7 @@ import type {
   ItemDoDia,
   NovoExercicio,
   PedidoTreinoFeito,
+  SobrasDoExercicio,
   TreinoEditado,
   TreinoFeito,
   TreinoParaEditar,
@@ -76,6 +77,9 @@ export const academia = {
     api<{ exercicios: ItemDoDia[] }>(`${base}/treinos-feitos/modelo?treino=${treino}`).then((r) => r.exercicios),
   registrarFeito: (pedido: PedidoTreinoFeito) =>
     api<TreinoFeito>(`${base}/treinos-feitos`, { metodo: 'POST', corpo: pedido }),
+  sobras: (sessao: number, exercicio: number) => api<SobrasDoExercicio>(`${base}/treinos-feitos/${sessao}/sobras/${exercicio}`),
+  anotarSobras: (sessao: number, exercicio: number, series: { id: number; rir: number }[]) =>
+    api<void>(`${base}/treinos-feitos/${sessao}/sobras/${exercicio}`, { metodo: 'PUT', corpo: { series } }),
   treinoFeito: (sessao: number) => api<TreinoParaEditar>(`${base}/treinos-feitos/${sessao}`),
   editarFeito: (sessao: number, pedido: PedidoTreinoFeito) =>
     api<TreinoEditado>(`${base}/treinos-feitos/${sessao}`, { metodo: 'PUT', corpo: pedido }),

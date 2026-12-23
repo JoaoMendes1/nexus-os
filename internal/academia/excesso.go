@@ -55,6 +55,8 @@ type Excesso struct {
 	Series  float64 `json:"series"`
 	Limite  float64 `json:"limite"`
 	Texto   string  `json:"texto"`
+	// NaSemana: passou do ponto na soma da semana, e não num treino só.
+	NaSemana bool `json:"na_semana,omitempty"`
 }
 
 const (
@@ -544,7 +546,7 @@ func excessosDaSemana(linhas []db.SeriesValidasNoPeriodoRow, segunda time.Time, 
 	lista := []Excesso{}
 	for m, total := range semana {
 		if total >= limiteNaSemana {
-			lista = append(lista, Excesso{Musculo: m, Series: total, Limite: limiteNaSemana, Texto: fmt.Sprintf(
+			lista = append(lista, Excesso{Musculo: m, Series: total, Limite: limiteNaSemana, NaSemana: true, Texto: fmt.Sprintf(
 				"%s séries na semana. A partir de %s, cada uma rende muito pouco: dá para folgar esse músculo até domingo.", numero(total), numero(limiteNaSemana))})
 			continue
 		}

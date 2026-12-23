@@ -25,7 +25,8 @@ type entradaBuscaMemoria struct {
 func (s *Servidor) registrarRecursosEPrompts() {
 	ferramenta(s, "analise_semanal", EscopoLer,
 		"Mostra a análise da semana atual: treinos feitos vs meta, séries válidas e tonelagem por grupo muscular "+
-			"comparadas ao plano ativo, e exercícios em platô (3+ sessões sem evoluir) com RIR médio e sugestão.",
+			"comparadas ao plano ativo (as do treino aberto já contam), e exercícios em platô (3+ sessões sem evoluir) "+
+			"com a melhor série antes e agora, RIR médio e sugestão.",
 		func(ctx context.Context, c chamador, _ semEntrada) (string, error) {
 			a, err := s.academia.Analise(ctx, c.uid, time.Now())
 			if err != nil {

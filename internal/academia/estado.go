@@ -188,6 +188,18 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 		return sessao, err
 	}
 
+	parados, err := s.platos(ctx, uid, diaLocal(time.Now(), fuso))
+	if err != nil {
+		return sessao, err
+	}
+	for i := range sessao.Exercicios {
+		for j := range parados {
+			if parados[j].ExercicioID == sessao.Exercicios[i].Exercicio.ID {
+				sessao.Exercicios[i].Parado = &parados[j]
+			}
+		}
+	}
+
 	noTreino, faltaPeso := map[int64]bool{}, false
 	for _, e := range sessao.Exercicios {
 		noTreino[e.Exercicio.ID] = true

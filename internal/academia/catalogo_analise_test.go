@@ -164,7 +164,7 @@ func TestDetectarPlatos(t *testing.T) {
 	}
 	parado := []db.SeriesValidasNoPeriodoRow{linha(1, 60, 10, 0), linha(2, 60, 9, 1), linha(3, 57.5, 10, 0)}
 	p := detectarPlatos(parado)
-	if len(p) != 1 || *p[0].RIRMedio > 1 || p[0].Sugestao != sugestaoDePlato(p[0].RIRMedio) {
+	if len(p) != 1 || *p[0].RIRMedio > 1 || p[0].Causa != causaNoLimite || !p[0].Caiu {
 		t.Fatalf("platô perto da falha: %+v", p)
 	}
 	if len(detectarPlatos(parado[:2])) != 0 {

@@ -105,6 +105,8 @@ type ExercicioDaSessao struct {
 	Parecido *Parecido `json:"parecido,omitempty"`
 	// Trocas são os substitutos já aprovados; só enquanto o exercício não tem série.
 	Trocas []Troca `json:"trocas,omitempty"`
+	// Parado: não melhora há alguns treinos; diz o que tentar hoje.
+	Parado *Plato `json:"parado,omitempty"`
 	// Progressao é a sugestão da progressão dupla; null quando não se aplica.
 	Progressao *Progressao `json:"progressao"`
 	// Memorias traz observações recentes do exercício para alertar na hora da execução.

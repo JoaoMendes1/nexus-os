@@ -368,3 +368,13 @@ SET plan_workout_id = sqlc.narg(plan_workout_id),
     variation = CASE WHEN sqlc.narg(plan_workout_id)::bigint IS NULL THEN variation END, notes = sqlc.narg(notes),
     started_at = @started_at, finished_at = @finished_at
 WHERE id = @id AND user_id = @user_id AND finished_at IS NOT NULL;
+
+-- Quantas repetições ainda sobravam numa série de um treino já concluído.
+-- name: AnotarSobra :execrows
+UPDATE set_logs sl SET rir = @rir
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE sl.id = @id AND sl.user_id = @user_id
+  AND se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+  AND se.session_id = @session_id AND se.exercise_id = @exercise_id
+  AND ws.finished_at IS NOT NULL AND NOT sl.warmup;

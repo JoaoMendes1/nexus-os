@@ -8,11 +8,10 @@ import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirm
 import { botao, botaoPasso, botaoSecundario, campo } from '../components/ui/classes'
 import { useAbrirAssistente } from '../ia/assistente'
 import { CalculadoraAnilhas } from './CalculadoraAnilhas'
+import { OpcoesSobra } from './OpcoesSobra'
 import { ehHalter, formatarNumero, lerNumero, usaAnilhas } from './formato'
 import type { Sugestao } from './sugestao'
 import type { Exercicio, Serie, ValoresSerie } from './tipos'
-
-const OPCOES_RIR = [0, 1, 2, 3, 4]
 
 // Formulário de uma série: registrar a próxima ou corrigir uma já feita. Em aparelho com
 // carga por lado, digita-se o lado (como se pensa na academia) e o app grava o total.
@@ -22,6 +21,7 @@ export function FormSerie({
   sugestao,
   cargaDoPlano = false,
   corrigindo,
+  perguntarSobra = false,
   podeApagar,
   ocupado,
   acabouDeSalvar = false,
@@ -35,6 +35,8 @@ export function FormSerie({
   // A carga que já vem preenchida é a meta do plano, não algo que já foi feito.
   cargaDoPlano?: boolean
   corrigindo?: Serie
+  // Já abre a pergunta de quantas repetições sobravam: é o dado que falta neste exercício.
+  perguntarSobra?: boolean
   podeApagar?: boolean
   ocupado: boolean
   acabouDeSalvar?: boolean
@@ -53,7 +55,7 @@ export function FormSerie({
   const [aquecimento, setAquecimento] = useState<boolean>(Boolean(corrigindo?.aquecimento))
   const [erro, setErro] = useState('')
   // "Repetições em reserva" é para quem quer: fica fechado até alguém pedir.
-  const [detalhes, setDetalhes] = useState(corrigindo?.rir != null)
+  const [detalhes, setDetalhes] = useState(perguntarSobra || corrigindo?.rir != null)
   const acao = useAcao()
   const abrirAssistente = useAbrirAssistente()
   const { mostrarOk } = acao
@@ -166,24 +168,17 @@ export function FormSerie({
       {!semCarga && usaAnilhas(exercicio) && <CalculadoraAnilhas cargaTotalKg={cargaAtualTotal} porLado={exercicio.por_lado} />}
 
       {detalhes && (
-      <motion.fieldset initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={mola.padrao}>
-        <legend className="mb-1 text-sm font-medium">Quantas repetições ainda sobravam? (opcional)</legend>
-        <div className="flex gap-2">
-          {OPCOES_RIR.map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={rir === v}
-              onClick={() => setRir(rir === v ? null : v)}
-              className={`numero flex-1 rounded-xl border py-2 font-semibold ${
-                rir === v ? 'border-text bg-text text-bg' : 'border-border bg-surface'
-              }`}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
-      </motion.fieldset>
+        <motion.fieldset
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={mola.padrao}
+          className={perguntarSobra ? 'rounded-xl border border-xp/60 bg-surface-2 p-3' : ''}
+        >
+          <legend className="mb-1 text-sm font-medium">
+            Quantas repetições ainda sobravam?{!perguntarSobra && ' (opcional)'}
+          </legend>
+          <OpcoesSobra valor={rir} aoMudar={setRir} />
+        </motion.fieldset>
       )}
 
       <div className="flex gap-2">

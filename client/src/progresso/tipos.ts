@@ -44,8 +44,10 @@ export type ResumoDaSemana = {
   inicio: string
   treinos: number
   meta: number
+  // Inclui as séries do treino aberto; `treinos` só conta os concluídos.
   series_validas: number
   volume_kg: number
+  treino_aberto: boolean
 }
 
 export type VolumeDoGrupo = {
@@ -65,7 +67,19 @@ export type Plato = {
   ultima: number
   sessoes: number
   rir_medio: number | null
+  // O que falta para voltar a subir; a tela escolhe por ela para onde levar.
+  causa: 'sem_sobra' | 'sobra_forca' | 'no_limite' | 'esforco_bom'
   sugestao: string
+  // A melhor série do primeiro e do último dos treinos comparados.
+  de: SerieFeita
+  para: SerieFeita
+  caiu: boolean
+  // O último treino concluído com o exercício.
+  sessao_id: number
+  data: string
+  // Está no treino aberto agora, com série por fazer.
+  a_fazer: boolean
+  no_plano: boolean
 }
 
 export type DiaDoMapa = {

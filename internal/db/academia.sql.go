@@ -66,6 +66,39 @@ func (q *Queries) AfastarPosicoesDaSessao(ctx context.Context, arg AfastarPosico
 	return err
 }
 
+const anotarSobra = `-- name: AnotarSobra :execrows
+UPDATE set_logs sl SET rir = $1
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+WHERE sl.id = $2 AND sl.user_id = $3
+  AND se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+  AND se.session_id = $4 AND se.exercise_id = $5
+  AND ws.finished_at IS NOT NULL AND NOT sl.warmup
+`
+
+type AnotarSobraParams struct {
+	Rir        pgtype.Int4
+	ID         int64
+	UserID     pgtype.UUID
+	SessionID  int64
+	ExerciseID int64
+}
+
+// Quantas repetições ainda sobravam numa série de um treino já concluído.
+func (q *Queries) AnotarSobra(ctx context.Context, arg AnotarSobraParams) (int64, error) {
+	result, err := q.db.Exec(ctx, anotarSobra,
+		arg.Rir,
+		arg.ID,
+		arg.UserID,
+		arg.SessionID,
+		arg.ExerciseID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const apagarItensAfastados = `-- name: ApagarItensAfastados :exec
 DELETE FROM session_exercises
 WHERE session_id = $1 AND user_id = $2 AND position > 100000
