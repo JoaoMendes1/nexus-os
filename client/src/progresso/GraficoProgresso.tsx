@@ -8,14 +8,33 @@ export type Ponto = {
   // Texto completo do ponto, para a dica: "42,5 kg × 10".
   detalhe: string
   recorde: boolean
+  // Reps da série do ponto. Quando vêm, viram barras embaixo da linha, nas mesmas datas.
+  reps?: number
 }
 
-const ALTURA = 220
+// Com as barras embaixo a linha encolhe, para as duas partes caberem juntas no celular.
+const ALTURA = { sozinha: 220, comReps: 170 }
+// Faixa das barras de reps: o título, o número em cima da barra e a barra.
+const FAIXA_REPS = { altura: 92, barra: 40 }
+// Largura de "22/12" e de "12" na fonte do eixo, com respiro.
+const LARGURA_DATA = 42
+const LARGURA_REPS = 20
 const MARGEM = { topo: 16, direita: 56, base: 28, esquerda: 40 }
 
 // Uma série só (o exercício escolhido), por isso sem legenda: o título do cartão diz o que
-// está no gráfico. A tabela de histórico logo abaixo é a versão em texto dos mesmos dados.
-export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos: Ponto[]; unidade: string; oQue?: string }) {
+// está no gráfico. As reps vão numa faixa própria, e não numa segunda escala sobre a linha:
+// com dois eixos no mesmo desenho, não dá para saber o que subiu. A tabela de histórico logo abaixo é a versão em texto dos mesmos dados.
+export function GraficoProgresso({
+  pontos,
+  unidade,
+  oQue = 'treinos',
+  tituloReps = 'Repetições',
+}: {
+  pontos: Ponto[]
+  unidade: string
+  oQue?: string
+  tituloReps?: string
+}) {
   const caixa = useRef<HTMLDivElement>(null)
   const [largura, setLargura] = useState(0)
   const [ativo, setAtivo] = useState<number | null>(null)
@@ -31,14 +50,17 @@ export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos
   }, [])
 
   const ultimo = pontos[pontos.length - 1]
+  const temReps = pontos.some((p) => p.reps !== undefined)
+  const alturaLinha = temReps ? ALTURA.comReps : ALTURA.sozinha
+  const altura = alturaLinha + (temReps ? FAIXA_REPS.altura : 0)
   const descricao =
     pontos.length > 0
       ? `Gráfico de ${pontos.length} ${oQue}, de ${formatarData(pontos[0].data)} a ${formatarData(ultimo.data)}. ` +
-        `Último: ${formatarNumero(ultimo.valor)} ${unidade}. Use as setas para percorrer.`
+        `Último: ${formatarNumero(ultimo.valor)} ${unidade}${temReps ? `. ${tituloReps}: ${pontos.map((p) => p.reps).join(', ')}` : ''}. Use as setas para percorrer.`
       : `Sem ${oQue}`
 
   const larguraPlot = Math.max(0, largura - MARGEM.esquerda - MARGEM.direita)
-  const alturaPlot = ALTURA - MARGEM.topo - MARGEM.base
+  const alturaPlot = alturaLinha - MARGEM.topo - MARGEM.base
   const tempos = pontos.map((p) => new Date(p.data).getTime())
   const t0 = Math.min(...tempos)
   const t1 = Math.max(...tempos)
@@ -54,7 +76,13 @@ export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos
   const linha = xs.map((x, i) => `${i === 0 ? 'M' : 'L'}${x},${ys[i]}`).join(' ')
   const base = MARGEM.topo + alturaPlot
   const area = `${linha} L${xs[xs.length - 1]},${base} L${xs[0]},${base} Z`
-  const comRotulo = rotulosDoEixoX(xs, 48)
+  const comRotulo = rotulosDoEixoX(xs, LARGURA_DATA)
+  const baseReps = altura - MARGEM.base
+  // As barras partem do zero: 10 reps têm o dobro da altura de 5.
+  const maxReps = Math.max(1, ...pontos.map((p) => p.reps ?? 0))
+  const comReps = temReps ? rotulosDoEixoX(xs, LARGURA_REPS) : []
+  const menorVao = xs.slice(1).reduce((m, x, i) => Math.min(m, x - xs[i]), Infinity)
+  const larguraBarra = Math.min(18, Math.max(3, menorVao - 4))
 
   function maisProximo(px: number) {
     let melhor = 0
@@ -80,7 +108,7 @@ export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos
   return (
     <div
       ref={caixa}
-      className="relative focus:outline-2 focus:outline-text"
+      className="relative focus:outline-none focus-visible:outline-2 focus-visible:outline-text"
       tabIndex={0}
       role="img"
       aria-label={descricao}
@@ -90,7 +118,7 @@ export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos
       {largura > 0 && pontos.length > 0 && (
         <svg
           width={largura}
-          height={ALTURA}
+          height={altura}
           className="block touch-pan-y select-none"
           aria-hidden="true"
           onPointerMove={aoMover}
@@ -116,8 +144,8 @@ export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos
             <text
               key={i}
               x={xs[i]}
-              y={ALTURA - 8}
-              textAnchor={i === 0 && xs.length > 1 ? 'start' : i === xs.length - 1 && xs.length > 1 ? 'end' : 'middle'}
+              y={altura - 8}
+              textAnchor="middle"
               className="numero fill-text-muted text-xs"
             >
               {formatarData(pontos[i].data)}
@@ -127,8 +155,44 @@ export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos
           <path d={area} fill="color-mix(in srgb, var(--color-forca) 10%, transparent)" />
           <path d={linha} fill="none" stroke="var(--color-forca)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
+          {temReps && (
+            <>
+              <text x={MARGEM.esquerda} y={base + 26} className="fill-text-muted text-xs">
+                {tituloReps}
+              </text>
+              {pontos.map((q, i) => {
+                const h = ((q.reps ?? 0) / maxReps) * FAIXA_REPS.barra
+                return (
+                  <g key={i}>
+                    <rect
+                      x={xs[i] - larguraBarra / 2}
+                      y={baseReps - h}
+                      width={larguraBarra}
+                      height={h}
+                      rx={Math.min(3, larguraBarra / 2)}
+                      fill={i === ativo ? 'var(--color-forca)' : 'color-mix(in srgb, var(--color-forca) 55%, transparent)'}
+                    />
+                    {comReps.includes(i) && (
+                      <text x={xs[i]} y={baseReps - h - 5} textAnchor="middle" className="numero fill-text text-xs font-semibold">
+                        {q.reps}
+                      </text>
+                    )}
+                  </g>
+                )
+              })}
+              <line
+                x1={MARGEM.esquerda}
+                x2={MARGEM.esquerda + larguraPlot}
+                y1={baseReps}
+                y2={baseReps}
+                stroke="var(--color-border)"
+                strokeWidth={1}
+              />
+            </>
+          )}
+
           {p && ativo !== null && (
-            <line x1={xs[ativo]} x2={xs[ativo]} y1={MARGEM.topo} y2={base} stroke="var(--color-text-muted)" strokeWidth={1} />
+            <line x1={xs[ativo]} x2={xs[ativo]} y1={MARGEM.topo} y2={temReps ? baseReps : base} stroke="var(--color-text-muted)" strokeWidth={1} />
           )}
           {xs.map((x, i) =>
             marcadores || i === xs.length - 1 || i === ativo ? (
@@ -152,7 +216,7 @@ export function GraficoProgresso({ pontos, unidade, oQue = 'treinos' }: { pontos
             {formatarNumero(ultimo.valor)}
           </text>
           {/* Área de toque maior que a linha: o dedo procura a data, não o traço de 2 px. */}
-          <rect x={MARGEM.esquerda - 12} y={0} width={larguraPlot + 24} height={ALTURA} fill="transparent" />
+          <rect x={MARGEM.esquerda - 12} y={0} width={larguraPlot + 24} height={altura} fill="transparent" />
         </svg>
       )}
       {p && ativo !== null && (

@@ -237,6 +237,9 @@ nunca altera o histórico.
   que nenhuma outra supera nas duas coisas (mais carga e mais reps). Sobra uma escada.
 - O gráfico é SVG feito à mão (`client/src/progresso/`), sem biblioteca: é uma linha só, e
   uma biblioteca de gráficos pesaria mais que a tela inteira.
+- Na aba "Maior peso", as repetições da série mais pesada aparecem em barras embaixo da
+  linha. O ganho de repetições compara o melhor peso com a primeira vez em que ele foi usado
+  (`reps_na_estreia`), porque baixar as reps ao subir a carga é esperado, não é piora.
 
 ## Agenda
 

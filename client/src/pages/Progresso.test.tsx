@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ItemDoProgresso, ProgressoDoExercicio } from '../progresso/tipos'
@@ -17,7 +17,7 @@ const exercicio = {
 }
 
 const lista: ItemDoProgresso[] = [
-  { exercicio, treinos: 2, ultima_vez: '2026-12-10T12:00:00Z', melhor: { carga_kg: 45, reps: 10 }, primeira_carga_kg: 40 },
+  { exercicio, treinos: 2, ultima_vez: '2026-12-10T12:00:00Z', melhor: { carga_kg: 45, reps: 10 }, primeira_carga_kg: 40, reps_na_estreia: 10 },
 ]
 
 const detalhe: ProgressoDoExercicio = {
@@ -95,4 +95,28 @@ it('exercício que não existe avisa', async () => {
   respostas['/api/academia/progresso'] = { exercicios: lista }
   abrir('/progresso/99')
   expect(await screen.findByRole('alert')).toHaveTextContent('Exercício não encontrado')
+})
+
+it('mesmo peso com mais repetições aparece como evolução na lista, no detalhe e no gráfico', async () => {
+  const mesmoPeso = [5, 10].map((reps, i) => ({
+    ...detalhe.treinos[i],
+    series: [{ carga_kg: 40, reps }],
+    melhor: { carga_kg: 40, reps },
+  }))
+  respostas['/api/academia/progresso'] = { exercicios: [{ ...lista[0], melhor: { carga_kg: 40, reps: 10 }, reps_na_estreia: 5 }] }
+  respostas['/api/academia/progresso/5'] = { ...detalhe, treinos: mesmoPeso }
+  abrir('/progresso/5')
+  expect(await screen.findByText('+5 repetições com os mesmos 40 kg')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Remada de teste/ })).toHaveTextContent('+5 repetições')
+  expect(screen.queryByText('igual')).not.toBeInTheDocument()
+  expect(screen.getByRole('img', { name: /Repetições com esse peso: 5, 10/ })).toBeInTheDocument()
+})
+
+it('1RM estimado usa a conta do servidor', async () => {
+  const treinos = detalhe.treinos.map((t, i) => ({ ...t, um_rm_estimado_kg: [61, 72][i] }))
+  respostas['/api/academia/progresso'] = { exercicios: lista }
+  respostas['/api/academia/progresso/5'] = { ...detalhe, treinos }
+  abrir('/progresso/5')
+  fireEvent.click(await screen.findByRole('button', { name: '1RM estimado' }))
+  expect(screen.getByRole('img', { name: /Último: 72 kg/ })).toBeInTheDocument()
 })
