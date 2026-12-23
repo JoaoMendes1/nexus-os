@@ -3,8 +3,8 @@ import { IndicadorAtivo } from '../components/movimento/IndicadorAtivo'
 import { mola } from '../components/movimento/molas'
 import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { ArrowDown, ArrowUp, BookOpen, Check, ClipboardList, GripVertical, Pencil, Plus, Star, Trash2 } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { formatarCarga, formatarDescanso, formatarMeta, gruposDe, listarGrupos } from '../academia/formato'
 import { ReferenciaExercicio } from '../academia/ReferenciaExercicio'
 import { AvisoDeExcesso } from '../academia/TreinoDoDia'
@@ -15,9 +15,16 @@ import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
 import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
+import { Guia } from '../components/ui/Guia'
 import { plano } from '../plano/api'
 import { FormItemDoPlano } from '../plano/FormItemDoPlano'
 import type { ItemDoPlano, Plano, RespostaPlanos, TreinoComExercicios, ValoresItem } from '../plano/tipos'
+
+// O que mudar no exercício que parou de evoluir, pelo motivo (a causa que vem da análise).
+const PASSOS_DO_AJUSTE: Record<string, string[] | undefined> = {
+  no_limite: ['Em Séries, tire 1.', 'Em Descanso, some 30 segundos.', 'Toque em Salvar. Daqui a uma semana, volte ao que era.'],
+  esforco_bom: ['Mude as repetições: se faz 8 a 10, tente 10 a 12.', 'Ou, em Descanso, some 30 segundos.', 'Toque em Salvar.'],
+}
 
 const NOVO: ValoresItem = { series: 3, reps_min: 8, reps_max: 12, carga_kg: null, descanso_s: null, sugerir_progressao: true, notas: null }
 
@@ -40,13 +47,32 @@ export function Planos() {
   const [renomearTreinoTxt, setRenomearTreinoTxt] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
+  // ?exercicio=&ajuste= vem de um aviso do Progresso: abre já editando o exercício, com o que mudar.
+  const [parametros] = useSearchParams()
+  const pedido = Number(parametros.get('exercicio'))
+  const passos = PASSOS_DO_AJUSTE[parametros.get('ajuste') ?? '']
+  const [guiado, setGuiado] = useState<number | null>(null)
+  const guiaRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     plano
       .listar()
-      .then(setDados)
+      .then((r) => {
+        setDados(r)
+        const treinoDoPedido = r.planos.find((p) => p.ativo)?.treinos.find((t) => t.exercicios.some((i) => i.exercicio.id === pedido))
+        const item = treinoDoPedido?.exercicios.find((i) => i.exercicio.id === pedido)
+        if (!passos || !treinoDoPedido || !item) return
+        setTreinoId(treinoDoPedido.id)
+        setEditandoPlano(true)
+        setEditando(item.id)
+        setGuiado(item.id)
+      })
       .catch((e: unknown) => setErro(mensagemDeErro(e)))
-  }, [])
+  }, [pedido, passos])
+
+  useEffect(() => {
+    if (guiado !== null) guiaRef.current?.scrollIntoView?.({ block: 'center' })
+  }, [guiado])
 
   async function executar(acao: () => Promise<RespostaPlanos>) {
     setOcupado(true)
@@ -354,6 +380,11 @@ export function Planos() {
                     {editando === it.id ? (
                       <>
                         <h3 className="mb-3 font-semibold">{it.exercicio.nome}</h3>
+                        {guiado === it.id && passos && (
+                          <div ref={guiaRef} className="mb-3">
+                            <Guia titulo="O que mudar" passos={passos} />
+                          </div>
+                        )}
                         <FormItemDoPlano
                           exercicio={it.exercicio}
                           inicial={it}

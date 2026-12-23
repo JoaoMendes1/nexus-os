@@ -20,8 +20,9 @@ import { botao, botaoPasso, botaoSecundario, campo } from '../components/ui/clas
 // Em /treino/editar/:sessao a mesma tela abre um treino já registrado, preenchido com o que
 // foi gravado, e salvar troca o treino inteiro pelo que está na tela.
 
-// rir não aparece na tela: só passa adiante o que já estava gravado, para a edição não apagá-lo.
-type Linha = { carga: string; reps: string; rir?: number | null }
+// rir e aquecimento não aparecem na tela: só passam adiante o que já estava gravado, para a
+// edição não apagá-los.
+type Linha = { carga: string; reps: string; rir?: number | null; aquecimento?: boolean }
 
 type Item = {
   exercicio: Exercicio
@@ -72,8 +73,9 @@ function itemGravado(e: TreinoParaEditar['exercicios'][number]): Item {
     carga: cargaNaTela(s.carga_kg, ex),
     reps: s.reps === null ? '' : String(s.reps),
     rir: s.rir,
+    aquecimento: s.aquecimento,
   }))
-  const compacto = linhas.length > 0 && linhas.every((l) => l.carga === linhas[0].carga && l.reps === linhas[0].reps && l.rir == null)
+  const compacto = linhas.length > 0 && linhas.every((l) => l.carga === linhas[0].carga && l.reps === linhas[0].reps && l.rir == null && !l.aquecimento)
   return {
     exercicio: ex,
     meta: null,
@@ -199,6 +201,7 @@ export function RegistrarTreino() {
       if (c === null && r === null) return `${it.exercicio.nome}: informe as repetições ou o peso, ou marque "Não fiz".`
       const serie: SerieFeita = { carga_kg: c === null ? null : Math.round(c * divisor * 100) / 100, reps: r }
       if (l.rir != null) serie.rir = l.rir
+      if (l.aquecimento) serie.aquecimento = true
       return serie
     }
     if (it.porSerie) {
@@ -377,7 +380,7 @@ export function RegistrarTreino() {
               <ol className="mt-3 flex flex-col gap-2">
                 {it.linhas.map((l, k) => (
                   <li key={k} className="flex items-end gap-2">
-                    <span className="numero w-14 shrink-0 pb-3 text-sm text-text-muted">Série {k + 1}</span>
+                    <span className="numero w-14 shrink-0 pb-3 text-sm text-text-muted">{l.aquecimento ? 'Aquec.' : `Série ${it.linhas.slice(0, k + 1).filter((x) => !x.aquecimento).length}`}</span>
                     <CampoNumero
                       rotulo={it.exercicio.unidade_reps === 'segundos' ? 'Segundos' : 'Repetições'}
                       valor={l.reps}

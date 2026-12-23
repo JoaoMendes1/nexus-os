@@ -456,3 +456,19 @@ it('trocar mostra os aprovados com o motivo, cadastra o que falta e deixa o cat�
   fireEvent.click(screen.getByRole('button', { name: /Trocar por outro exercício/ }))
   expect(await screen.findByPlaceholderText('Buscar exercício')).toBeInTheDocument()
 })
+
+it('vindo do Progresso, abre no exercício pedido e já pergunta quanto sobrava', async () => {
+  const estado = comTreino([])
+  const primeiro = estado.sessao!.exercicios[0]
+  estado.sessao!.exercicios.push({
+    ...primeiro, id: 12, posicao: 2, exercicio: { ...exercicio, id: 8, nome: 'Tríceps de teste' }, parado: { causa: 'sem_sobra', sugestao: '' },
+  })
+  respostas = [estado]
+  render(
+    <MemoryRouter initialEntries={['/treino?exercicio=8']}>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByRole('region', { name: 'Tríceps de teste' })).toHaveTextContent('Este exercício parou de evoluir.')
+  expect(screen.getByRole('button', { name: '4+' })).toBeInTheDocument()
+})

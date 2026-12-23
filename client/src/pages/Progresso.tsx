@@ -1,7 +1,7 @@
 import { ArrowUpRight, ChartLine, ChevronLeft, ChevronRight, Trophy } from 'lucide-react'
 import { IndicadorAtivo } from '../components/movimento/IndicadorAtivo'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { cargaNaMao, dataRelativa, descreverSerie, formatarNumero, formatarReps, ondeVaiACarga, resumirSerie } from '../academia/formato'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
@@ -25,7 +25,10 @@ export function Progresso() {
   const [geral, setGeral] = useState<EvolucaoGeral | null>(null)
   const [erro, setErro] = useState(false)
   const [grupo, setGrupo] = useState(TODOS)
-  const [visao, setVisao] = useState<'exercicios' | 'analise'>('exercicios')
+  // Na URL, para o "voltar" de uma correção cair de novo na análise.
+  const [parametros, setParametros] = useSearchParams()
+  const visao = parametros.get('visao') === 'geral' ? 'analise' : 'exercicios'
+  const setVisao = (v: 'exercicios' | 'analise') => setParametros(v === 'analise' ? { visao: 'geral' } : {}, { replace: true })
 
   useEffect(() => {
     progresso
@@ -69,13 +72,13 @@ export function Progresso() {
     <Pagina
       acao={
         !escolhido && (
-          <div role="tablist" aria-label="Visão do progresso" className="inline-flex rounded-xl border border-border bg-surface p-1">
+          <div role="tablist" aria-label="Visão do progresso" className="flex w-full rounded-xl border border-border bg-surface p-1 sm:w-auto">
             <button
               type="button"
               role="tab"
               aria-selected={visao === 'exercicios'}
               onClick={() => setVisao('exercicios')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+              className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap sm:flex-none ${
                 visao === 'exercicios' ? 'bg-xp text-bg' : 'text-text-muted hover:text-text'
               }`}
             >
@@ -86,7 +89,7 @@ export function Progresso() {
               role="tab"
               aria-selected={visao === 'analise'}
               onClick={() => setVisao('analise')}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+              className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold whitespace-nowrap sm:flex-none ${
                 visao === 'analise' ? 'bg-xp text-bg' : 'text-text-muted hover:text-text'
               }`}
             >
@@ -97,7 +100,7 @@ export function Progresso() {
       }
     >
       {mostrandoAnalise ? (
-        <PainelAnalise />
+        <PainelAnalise exercicios={lista.map((i) => i.exercicio)} />
       ) : (
         <>
           {geral && (

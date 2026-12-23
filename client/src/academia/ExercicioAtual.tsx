@@ -1,4 +1,4 @@
-import { BookOpen, History, Info, Lightbulb, Merge, Pencil, Replace, Scissors, SkipForward, StickyNote, Undo2 } from 'lucide-react'
+import { BookOpen, History, Info, Lightbulb, Merge, Pencil, Replace, Scissors, SkipForward, StickyNote, TrendingUp, Undo2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { FormSerie } from './FormSerie'
@@ -57,6 +57,10 @@ export function ExercicioAtual({
   const validasFeitas = item.series.filter((s) => !s.aquecimento).length
   const proxima = item.series.length + 1
   const pulado = item.pulado ?? null
+  // Some depois da primeira resposta: quem já respondeu hoje sabe o que fazer nas próximas.
+  const parado = !pulado && validasFeitas < (alvo?.series ?? 1) ? item.parado : undefined
+  const perguntarSobra = parado?.causa === 'sem_sobra'
+  const jaRespondeu = item.series.some((s) => s.rir != null)
   // A regulagem já aparece junto da meta, no topo.
   const lembrete = item.memorias?.find((m) => m.tipo !== 'regulagem')
   const pendentes = Math.max(0, (alvo?.series ?? 0) - validasFeitas - 1)
@@ -154,6 +158,18 @@ export function ExercicioAtual({
             <p className="font-semibold text-text">{quando(lembrete.data)} você anotou</p>
             <p className="break-words whitespace-pre-line text-text-muted">{lembrete.texto}</p>
           </div>
+        </div>
+      )}
+
+      {parado && !(perguntarSobra && jaRespondeu) && (
+        <div className="flex gap-3 rounded-xl border border-xp/60 bg-surface-2 p-3 text-sm">
+          <TrendingUp aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+          <p>
+            <strong>Este exercício parou de evoluir.</strong>{' '}
+            {perguntarSobra
+              ? 'Hoje, no fim de cada série, toque em quantas repetições ainda dariam para fazer. Zero é quando não saía mais nenhuma.'
+              : parado.sugestao}
+          </p>
         </div>
       )}
 
@@ -257,6 +273,7 @@ export function ExercicioAtual({
               numero={proxima}
               sugestao={sugerir(item)}
               cargaDoPlano={metaDoPlano}
+              perguntarSobra={perguntarSobra}
               ocupado={ocupado}
               acabouDeSalvar={salvaAgora === proxima - 1}
               aoEnviar={async (v) => {

@@ -1,3 +1,4 @@
+import type { Plato } from '../progresso/tipos'
 import type { Credito } from '../xp/tipos'
 
 // Tipos das respostas de /api/academia (ver internal/academia/tipos.go). null = não informado.
@@ -56,7 +57,7 @@ export type Parecido = { exercicio: Exercicio; ultima_vez: { data: string; serie
 export type Corte = { musculo: string; porque: string }
 
 // Um músculo que passou do ponto (frase pronta do servidor).
-export type Excesso = { musculo: string; series: number; limite: number; texto: string }
+export type Excesso = { musculo: string; series: number; limite: number; texto: string; na_semana?: boolean }
 
 export type ExercicioDaSessao = {
   id: number
@@ -85,6 +86,8 @@ export type ExercicioDaSessao = {
   memorias?: MemoriaCurta[]
   // Substitutos já aprovados; só enquanto não tem série.
   trocas?: Troca[]
+  // Não melhora há alguns treinos: o que tentar hoje.
+  parado?: Pick<Plato, 'causa' | 'sugestao'>
 }
 
 // exercicio_id null: ainda não está no catálogo, e escolher cadastra.
@@ -222,3 +225,10 @@ export type TreinoParaEditar = {
   exercicios: { exercicio: Exercicio; notas: string | null; series: SerieAnterior[] }[]
 }
 export type TreinoEditado = { sessao_id: number; data: string; series: number }
+
+// Séries de um exercício num treino já concluído, para responder quanto ainda sobrava.
+export type SobrasDoExercicio = {
+  exercicio: Exercicio
+  data: string
+  series: { id: number; carga_kg: number | null; reps: number | null; rir: number | null }[]
+}

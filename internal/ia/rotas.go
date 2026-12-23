@@ -255,7 +255,10 @@ func (s *Servico) RevisaoSemanal(ctx context.Context, uid pgtype.UUID, agora tim
 	if est.Groq || est.OpenRouter || est.Gemini {
 		sistema := `Você é um treinador de musculação objetivo e direto em português do Brasil.
 Com base nos dados reais abaixo (NUNCA invente números), responda APENAS um JSON válido com:
-{"destaque":"frase curta resumindo a semana","pontos_fortes":["até 3 itens curtos"],"ajustes":["até 3 ajustes práticos"],"proximo_passo":"1 ação clara para o próximo treino"}`
+{"destaque":"frase curta resumindo a semana","pontos_fortes":["até 3 itens curtos"],"ajustes":["até 3 ajustes práticos"],"proximo_passo":"1 ação clara para o próximo treino"}
+Escreva para quem não conhece termos de academia: frases curtas, sem RIR, platô, 1RM, tonelagem,
+volume nem séries válidas; diga "quantas repetições ainda sobravam", "parou de evoluir" e "séries".
+A semana ainda está em andamento: não trate como queda o que falta até domingo.`
 		payload, _ := json.Marshal(map[string]any{
 			"semana": analise.Semana,
 			"volume": analise.Volume,
@@ -299,32 +302,30 @@ func revisaoLocal(a academia.Analise) RevisaoSemanal {
 		rev.ProximoPasso = "Abra o treino sugerido para hoje e registre a primeira série."
 		return rev
 	}
-	rev.Destaque = fmt.Sprintf("%d de %d dias concluídos na semana (%d séries válidas, %.0f kg movimentados).",
-		a.Semana.Treinos, a.Semana.Meta, a.Semana.SeriesValidas, a.Semana.VolumeKg)
+	rev.Destaque = fmt.Sprintf("%d de %d treinos feitos na semana, com %d séries.",
+		a.Semana.Treinos, a.Semana.Meta, a.Semana.SeriesValidas)
 	if a.Semana.Treinos >= a.Semana.Meta {
-		rev.PontosFortes = append(rev.PontosFortes, "Meta semanal cumprida com consistência.")
-	} else {
-		rev.PontosFortes = append(rev.PontosFortes, fmt.Sprintf("Ritmo ativo: faltam %d dia(s) para fechar a meta da semana.", a.Semana.Meta-a.Semana.Treinos))
+		rev.PontosFortes = append(rev.PontosFortes, "Meta da semana cumprida.")
 	}
 	for _, v := range a.Volume {
 		if v.PrevistoNoPlano > 0 && v.Series >= v.PrevistoNoPlano {
-			rev.PontosFortes = append(rev.PontosFortes, fmt.Sprintf("%s bateu o volume previsto (%d/%d séries).", v.Grupo, v.Series, v.PrevistoNoPlano))
+			rev.PontosFortes = append(rev.PontosFortes, fmt.Sprintf("%s: todas as séries da semana feitas (%d de %d).", v.Grupo, v.Series, v.PrevistoNoPlano))
 			if len(rev.PontosFortes) >= 3 {
 				break
 			}
 		}
 	}
 	for _, p := range a.Platos {
-		rev.Ajustes = append(rev.Ajustes, fmt.Sprintf("Platô em %s (%d sessões): %s", p.Exercicio, p.Sessoes, p.Sugestao))
+		rev.Ajustes = append(rev.Ajustes, fmt.Sprintf("%s parou de evoluir. %s", p.Exercicio, p.Sugestao))
 		if len(rev.Ajustes) >= 3 {
 			break
 		}
 	}
 	if len(rev.Ajustes) == 0 {
-		rev.Ajustes = append(rev.Ajustes, "Nenhum platô detectado nos últimos 60 dias — mantenha a progressão dupla nas séries válidas.")
+		rev.Ajustes = append(rev.Ajustes, "Nada para ajustar: nenhum exercício parou de evoluir.")
 	}
 	if len(a.Platos) > 0 {
-		rev.ProximoPasso = fmt.Sprintf("No próximo treino, dê atenção especial a %s e anote o RIR de cada série válida.", a.Platos[0].Exercicio)
+		rev.ProximoPasso = fmt.Sprintf("Comece por %s: abra o aviso em Vale ajustar.", a.Platos[0].Exercicio)
 	} else {
 		rev.ProximoPasso = "Siga a sugestão do próximo treino e registre notas curtas se sentir qualquer desconforto."
 	}

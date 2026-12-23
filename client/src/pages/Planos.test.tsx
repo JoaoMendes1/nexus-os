@@ -130,3 +130,14 @@ it('tocar num grupo liga a prioridade do plano', async () => {
   await waitFor(() => expect(chamadas[1]).toEqual({ url: '/api/academia/planos/1/prioridades', metodo: 'PUT', corpo: { grupos: ['Pernas'] } }))
   expect(await screen.findByRole('button', { name: 'Pernas', pressed: true })).toBeInTheDocument()
 })
+
+it('vindo do Progresso, abre editando o exercício certo, com o que mudar', async () => {
+  respostas = [{ planos: planoTeste(), grupos: [] }]
+  render(
+    <MemoryRouter initialEntries={['/planos?exercicio=102&ajuste=no_limite']}>
+      <Planos />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByRole('region', { name: 'O que mudar' })).toHaveTextContent('Em Séries, tire 1.')
+  expect(screen.getByRole('textbox', { name: 'Séries' }).closest('li')).toHaveTextContent('Segundo')
+})
