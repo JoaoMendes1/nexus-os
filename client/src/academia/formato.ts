@@ -102,6 +102,17 @@ export function formatarData(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 }
 
+function formatarDiaMes(d: Date): string {
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+}
+
+// "45 min", "1h", "1h40".
+export function formatarDuracao(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`
+  const resto = minutos % 60
+  return `${Math.floor(minutos / 60)}h${resto ? String(resto).padStart(2, '0') : ''}`
+}
+
 export function formatarHora(iso: string): string {
   return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
@@ -125,12 +136,13 @@ export function dataRelativa(texto: string, agora = new Date()): string {
   return lerDia(texto).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
 }
 
-// "hoje", "amanhã" ou "na quinta".
+// "hoje", "amanhã", "na quinta" ou, daqui a mais de uma semana, "em 08/01".
 export function quando(data: string, agora = new Date()): string {
   const d = lerDia(data)
   const dias = Math.round((d.getTime() - new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime()) / 86_400_000)
   if (dias === 0) return 'hoje'
   if (dias === 1) return 'amanhã'
+  if (dias > 6) return `em ${formatarDiaMes(d)}` // "na quinta" seria lido como a desta semana
   const nome = d.toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '')
   return `${nome === 'sábado' || nome === 'domingo' ? 'no' : 'na'} ${nome}`
 }

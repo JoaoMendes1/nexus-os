@@ -87,3 +87,16 @@
 - **O que torna isso silencioso:** o texto é invisível, e sem exercício pulado a tela fica certa.
 - **Pergunta obrigatória:** a faixa com `overflow-x-auto` que recebe um `sr-only` tem `relative`?
 - **Conferência:** no celular, `document.documentElement.scrollWidth` igual à largura da tela.
+
+## Duas telas que calculam o próximo treino com datas diferentes
+
+**Resolvida em 23/12/2026** (#89).
+
+- **Incidente (23/12/2026):** depois de concluir o treino, a tela Treino oferecia o Pull A "para
+  hoje", enquanto a Agenda e a reposição diziam Pull B amanhã.
+- **Causa:** a recomendação usava sempre a data de hoje; a Agenda simula o dia do treino. Um dia
+  a mais de descanso muda a nota dos treinos e, com ela, o escolhido.
+- **O que torna isso silencioso:** cada tela, sozinha, está certa e tem teste. O erro só aparece
+  ao comparar as duas.
+- **Pergunta obrigatória:** a tela nova que fala de um treino futuro usa o dia que a Agenda prevê?
+- **Conferência:** `go test ./internal/academia -run TestDepoisDeTreinarRecomendaOProximoDia`

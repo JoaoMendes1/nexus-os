@@ -78,6 +78,7 @@ Academia:
 - [x] Evolução geral de todos os exercícios em %, e uma linha só por exercício juntando peso e repetições, no lugar das barras (#83)
 - [x] Trocas aprovadas: até 3 substitutos com o motivo ao trocar um exercício que depende de aparelho, banco ou polia (#85)
 - [x] Análise geral clara: cada aviso diz o que aconteceu, o que fazer e abre no lugar da correção (treino aberto, treino já feito ou plano); o treino aberto entra na conta das séries (#87)
+- [x] Tela depois do treino: resultado do dia, próximo treino com a data da Agenda e só o que precisa voltar (#89)
 - [x] Aviso diário no celular (Web Push), com hora escolhida em Ajustes (#55)
 - [x] Importação do plano e do histórico do piloto, a partir de um arquivo fora do
       repositório (#5)

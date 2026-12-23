@@ -29,6 +29,13 @@ WHERE x.user_id = $1
 ORDER BY x.created_at DESC, x.id DESC
 LIMIT $2;
 
+-- O XP rendido por tudo o que aconteceu num intervalo (o dia), na ordem em que foi creditado.
+-- name: CreditosNoIntervalo :many
+SELECT x.attribute, x.amount, x.reason
+FROM xp_ledger x JOIN events e ON e.id = x.event_id AND e.user_id = x.user_id
+WHERE x.user_id = @user_id AND e.occurred_at >= @desde AND e.occurred_at < @ate
+ORDER BY x.id;
+
 -- Treinos concluídos num intervalo (a semana): o motor tira deles as métricas das missões.
 -- name: TreinosNoIntervalo :many
 SELECT payload, occurred_at FROM events

@@ -135,6 +135,9 @@ type Estado struct {
 	Proximo *TreinoDoPlano `json:"proximo"`
 	// Recomendacao é o treino do dia com o porquê e os exercícios; só sem treino aberto.
 	Recomendacao *Recomendacao `json:"recomendacao"`
+	// Feito resume o treino de hoje; nil enquanto não houver um concluído. Com ele, a
+	// Recomendacao é a do próximo dia de treino.
+	Feito *TreinoDeHoje `json:"feito"`
 	// Reposicao é o que ficou sem fazer nesta semana e o destino de cada exercício; só sem
 	// treino aberto, e nil quando nada faltou.
 	Reposicao *Reposicao `json:"reposicao"`

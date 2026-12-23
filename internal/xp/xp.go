@@ -218,6 +218,22 @@ func (m *Motor) Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo
 	return creditos, nil
 }
 
+// CreditosDoDia é o XP que o dia de "quando" rendeu: treino, atividade, missões e meta.
+func (m *Motor) CreditosDoDia(ctx context.Context, q *db.Queries, uid pgtype.UUID, quando time.Time) ([]Credito, error) {
+	inicio, fim := m.dia(quando)
+	linhas, err := q.CreditosNoIntervalo(ctx, db.CreditosNoIntervaloParams{
+		UserID: uid, Desde: pgtype.Timestamptz{Time: inicio, Valid: true}, Ate: pgtype.Timestamptz{Time: fim, Valid: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+	creditos := make([]Credito, 0, len(linhas))
+	for _, l := range linhas {
+		creditos = append(creditos, Credito{Atributo: l.Attribute, XP: l.Amount, Motivo: l.Reason})
+	}
+	return creditos, nil
+}
+
 func creditar(ctx context.Context, q *db.Queries, uid pgtype.UUID, evento int64, creditos []Credito) error {
 	for _, c := range creditos {
 		if err := q.CreditarXP(ctx, db.CreditarXPParams{
