@@ -29,6 +29,9 @@ type ItemDoProgresso struct {
 	Melhor    SerieFeita `json:"melhor"`
 	// PrimeiraCargaKg é a maior carga válida do primeiro treino do exercício (null se sem carga).
 	PrimeiraCargaKg *float64 `json:"primeira_carga_kg"`
+	// RepsNaEstreia são as reps da melhor série no primeiro treino com a carga de Melhor. A
+	// diferença para Melhor.Reps é o que evoluiu sem mudar o peso.
+	RepsNaEstreia int32 `json:"reps_na_estreia"`
 }
 
 type TreinoDoExercicio struct {
@@ -101,6 +104,7 @@ func (s *Servico) listarProgresso(w http.ResponseWriter, r *http.Request) {
 			UltimaVez:       l.UltimaVez.Time,
 			Melhor:          SerieFeita{CargaKg: decimal(l.MelhorCarga), Reps: reps},
 			PrimeiraCargaKg: decimal(l.PrimeiraCarga),
+			RepsNaEstreia:   l.RepsNaEstreia.Int32,
 		})
 	}
 	jsonhttp.Escrever(w, http.StatusOK, map[string]any{"exercicios": lista})

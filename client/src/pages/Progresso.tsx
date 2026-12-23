@@ -20,6 +20,11 @@ function subida(item: ItemDoProgresso): number | null {
   return cargaNaMao(item.melhor.carga_kg - item.primeira_carga_kg, item.exercicio)
 }
 
+// Quantas repetições a mais no melhor peso, comparado ao primeiro treino com ele.
+function ganhoDeReps(item: ItemDoProgresso): number {
+  return Math.max(0, item.melhor.reps - item.reps_na_estreia)
+}
+
 // Resumo no topo, exercícios por grupo muscular e, ao escolher um, o gráfico, as melhores
 // marcas e os últimos treinos. No celular é uma coisa de cada vez; no notebook, lado a lado.
 export function Progresso() {
@@ -140,7 +145,7 @@ export function Progresso() {
             </nav>
             {detalhe !== null && (
               <div className={escolhido ? '' : 'hidden lg:block'}>
-                <Detalhe key={detalhe} id={detalhe} />
+                <Detalhe key={detalhe} id={detalhe} item={lista.find((i) => i.exercicio.id === detalhe)} />
               </div>
             )}
           </div>
@@ -170,11 +175,20 @@ function Numero({ valor, rotulo, cor = '' }: { valor: string; rotulo: string; co
 
 function Subida({ item }: { item: ItemDoProgresso }) {
   const kg = subida(item)
-  if (kg === null) return <span className="text-sm text-text-muted">{item.treinos === 1 ? 'só 1 treino' : '—'}</span>
-  if (kg <= 0) return <span className="text-sm text-text-muted">igual</span>
+  const reps = ganhoDeReps(item)
+  const subiuPeso = kg !== null && kg > 0
+  if (!subiuPeso && reps === 0) {
+    const texto = item.treinos === 1 ? 'só 1 treino' : kg === null ? '—' : 'igual'
+    return <span className="text-sm text-text-muted">{texto}</span>
+  }
   return (
-    <span className="flex items-center gap-0.5 text-sm font-semibold whitespace-nowrap text-riqueza">
-      <ArrowUpRight aria-hidden="true" className="size-4" />+{formatarNumero(kg)} kg
+    <span className="flex flex-col items-end text-sm font-semibold whitespace-nowrap text-riqueza">
+      {subiuPeso && (
+        <span className="flex items-center gap-0.5">
+          <ArrowUpRight aria-hidden="true" className="size-4" />+{formatarNumero(kg)} kg
+        </span>
+      )}
+      {reps > 0 && <span className={subiuPeso ? 'text-xs' : ''}>+{formatarReps(reps, item.exercicio)}</span>}
     </span>
   )
 }
@@ -203,7 +217,7 @@ function ItemDaLista({ item, ativo }: { item: ItemDoProgresso; ativo: boolean })
 type MetricaGrafico = 'carga' | '1rm' | 'volume'
 type PeriodoGrafico = '30d' | '90d' | '1a' | 'tudo'
 
-function Detalhe({ id }: { id: number }) {
+function Detalhe({ id, item }: { id: number; item?: ItemDoProgresso }) {
   const [dados, setDados] = useState<ProgressoDoExercicio | null>(null)
   const [erro, setErro] = useState(false)
   const [metrica, setMetrica] = useState<MetricaGrafico>('carga')
@@ -230,6 +244,9 @@ function Detalhe({ id }: { id: number }) {
   const primeiro = dados.treinos[0]?.melhor.carga_kg
   const ultimoMelhor = dados.treinos.reduce<number | null>((m, t) => (t.melhor.carga_kg !== null && (m === null || t.melhor.carga_kg > m) ? t.melhor.carga_kg : m), null)
   const subiu = !pesoDoCorpo && primeiro != null && ultimoMelhor !== null ? cargaNaMao(ultimoMelhor - primeiro, ex) : 0
+
+  const maisReps = item ? ganhoDeReps(item) : 0
+  const cargaDoMelhor = item?.melhor.carga_kg ?? null
 
   const treinosFiltrados = filtrarPeriodo(dados.treinos, periodo)
   const metricaAtiva: MetricaGrafico = pesoDoCorpo ? 'carga' : metrica
@@ -275,6 +292,14 @@ function Detalhe({ id }: { id: number }) {
                 </span>
               )}
             </div>
+            {maisReps > 0 && (
+              <p className="mb-3 text-sm font-semibold text-riqueza">
+                +{formatarReps(maisReps, ex)}
+                {cargaDoMelhor !== null
+                  ? ` com os mesmos ${formatarNumero(cargaNaMao(cargaDoMelhor, ex))} kg`
+                  : ' desde a primeira vez'}
+              </p>
+            )}
 
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               {!pesoDoCorpo && (
@@ -331,6 +356,7 @@ function Detalhe({ id }: { id: number }) {
               <GraficoProgresso
                 pontos={pontosDoGrafico({ ...dados, treinos: treinosFiltrados }, pesoDoCorpo, metricaAtiva)}
                 unidade={unidadeGrafico}
+                tituloReps={ex.unidade_reps === 'segundos' ? 'Segundos com esse peso' : 'Repetições com esse peso'}
               />
             )}
           </Cartao>
@@ -358,7 +384,7 @@ function pontosDoGrafico(dados: ProgressoDoExercicio, pesoDoCorpo: boolean, metr
   return dados.treinos.map((t) => {
     let valor = pesoDoCorpo ? t.melhor.reps : cargaNaMao(t.melhor.carga_kg ?? 0, ex)
     if (!pesoDoCorpo && metrica === '1rm') {
-      valor = t.um_rm_estimado ?? Math.round((t.melhor.carga_kg ?? 0) * (1 + Math.min(t.melhor.reps, 15) / 30) * 10) / 10
+      valor = t.um_rm_estimado_kg ?? Math.round((t.melhor.carga_kg ?? 0) * (1 + Math.min(t.melhor.reps, 15) / 30) * 10) / 10
     } else if (!pesoDoCorpo && metrica === 'volume') {
       valor = t.volume_kg ?? t.series.reduce((s, x) => s + (x.carga_kg ?? 0) * x.reps, 0)
     }
@@ -367,6 +393,8 @@ function pontosDoGrafico(dados: ProgressoDoExercicio, pesoDoCorpo: boolean, metr
       valor,
       detalhe: resumirSerie(t.melhor, ex),
       recorde: t.recorde !== null,
+      // Só na aba de peso: nas outras as reps já entram na conta, e sem carga elas são a linha.
+      reps: !pesoDoCorpo && metrica === 'carga' ? t.melhor.reps : undefined,
     }
   })
 }

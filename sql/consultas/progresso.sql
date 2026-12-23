@@ -5,6 +5,8 @@
 -- Um item por exercício já feito, do feito mais recentemente para o mais antigo. "Melhor"
 -- é a série válida de maior carga; no empate, a de mais reps. "Primeira carga" é a maior
 -- carga válida do primeiro treino, para séries de aquecimento não distorcerem a subida.
+-- "Reps na estreia" são as da melhor série no primeiro treino com a melhor carga: a diferença
+-- para melhor_reps é o que evoluiu sem mudar o peso.
 SELECT e.id, e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_unit, e.reps_unit,
        e.load_step_kg AS load_step_kg, e.per_side, e.video_url, e.setup_notes, e.instructions,
        (e.photo_mime IS NOT NULL)::boolean AS has_photo,
@@ -12,7 +14,8 @@ SELECT e.id, e.name, e.muscle_group, e.secondary_muscles, e.equipment, e.load_un
        max(ws.started_at)::timestamptz AS ultima_vez,
        melhor.load_kg AS melhor_carga,
        melhor.reps    AS melhor_reps,
-       primeira.load_kg::numeric AS primeira_carga
+       primeira.load_kg::numeric AS primeira_carga,
+       estreia.reps   AS reps_na_estreia
 FROM exercises e
 JOIN session_exercises se ON se.exercise_id = e.id AND se.user_id = e.user_id
 JOIN workout_sessions ws  ON ws.id = se.session_id AND ws.user_id = se.user_id
@@ -40,8 +43,19 @@ CROSS JOIN LATERAL (
           ORDER BY w3.started_at
           LIMIT 1)
 ) primeira
+CROSS JOIN LATERAL (
+    SELECT s4.reps
+    FROM set_logs s4
+    JOIN session_exercises x4 ON x4.id = s4.session_exercise_id AND x4.user_id = s4.user_id
+    JOIN workout_sessions w4  ON w4.id = x4.session_id AND w4.user_id = x4.user_id
+    WHERE x4.exercise_id = e.id AND x4.user_id = e.user_id
+      AND w4.finished_at IS NOT NULL AND s4.reps IS NOT NULL AND NOT s4.warmup
+      AND s4.load_kg IS NOT DISTINCT FROM melhor.load_kg
+    ORDER BY w4.started_at, w4.id, s4.reps DESC
+    LIMIT 1
+) estreia
 WHERE e.user_id = $1 AND ws.finished_at IS NOT NULL AND sl.reps IS NOT NULL AND NOT sl.warmup
-GROUP BY e.id, melhor.load_kg, melhor.reps, primeira.load_kg
+GROUP BY e.id, melhor.load_kg, melhor.reps, primeira.load_kg, estreia.reps
 ORDER BY ultima_vez DESC, lower(e.name);
 
 -- name: BuscarExercicio :one

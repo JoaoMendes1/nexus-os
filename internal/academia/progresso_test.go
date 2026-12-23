@@ -123,3 +123,33 @@ func TestProgressoPelaAPI(t *testing.T) {
 		t.Fatalf("outra pessoa viu a lista: %+v", lista)
 	}
 }
+
+// Mesmo peso com mais reps é evolução: a lista traz as reps da primeira vez com o melhor peso.
+func TestRepsNaEstreiaDoMelhorPeso(t *testing.T) {
+	a := novoAmbiente(t)
+	uid := a.usuario("Teste")
+	ex := a.exercicio(uid, pedidoExercicio{Nome: "Desenvolvimento de teste"})
+
+	// Dados inventados. O primeiro treino é mais leve e tem mais reps: não conta como estreia.
+	for _, series := range [][]pedidoSerie{
+		{{CargaKg: f(30), Reps: n(12)}},
+		{{CargaKg: f(30), Reps: n(9)}, {CargaKg: f(40), Reps: n(4)}, {CargaKg: f(40), Reps: n(5)}},
+		{{CargaKg: f(40), Reps: n(10)}, {CargaKg: f(40), Reps: n(8)}},
+	} {
+		var e Estado
+		a.pedir(uid, "POST", "/sessoes", map[string]any{}, &e)
+		sessao := "/sessoes/" + itoa(e.Sessao.ID)
+		a.pedir(uid, "POST", sessao+"/exercicios", map[string]any{"exercicio_id": ex}, &e)
+		for _, s := range series {
+			s.SessaoExercicioID = e.Sessao.Exercicios[0].ID
+			a.pedir(uid, "POST", sessao+"/series", s, nil)
+		}
+		a.pedir(uid, "POST", sessao+"/concluir", map[string]any{}, nil)
+	}
+
+	var lista struct{ Exercicios []ItemDoProgresso }
+	a.pedir(uid, "GET", "/progresso", nil, &lista)
+	if len(lista.Exercicios) != 1 || lista.Exercicios[0].Melhor.Reps != 10 || lista.Exercicios[0].RepsNaEstreia != 5 {
+		t.Fatalf("lista: %+v", lista)
+	}
+}
