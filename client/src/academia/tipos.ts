@@ -83,7 +83,12 @@ export type ExercicioDaSessao = {
   progressao: Progressao | null
   parecido?: Parecido | null
   memorias?: MemoriaCurta[]
+  // Substitutos já aprovados; só enquanto não tem série.
+  trocas?: Troca[]
 }
+
+// exercicio_id null: ainda não está no catálogo, e escolher cadastra.
+export type Troca = { exercicio_id: number | null; nome: string; motivo: string }
 
 export type SessaoAtual = {
   id: number

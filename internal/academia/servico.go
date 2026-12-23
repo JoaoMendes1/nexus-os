@@ -262,6 +262,12 @@ func (s *Servico) adicionarExercicio(w http.ResponseWriter, r *http.Request) {
 	s.responderEstado(w, r, uid, http.StatusOK)
 }
 
+type pedidoTroca struct {
+	ExercicioID int64 `json:"exercicio_id"`
+	// Aprovado é o nome de um substituto da lista que ainda não está no catálogo.
+	Aprovado string `json:"aprovado"`
+}
+
 // trocarExercicio põe um substituto no lugar (aparelho ocupado, dor). Só antes da primeira
 // série: depois disso as séries já feitas são do exercício original, e trocar mentiria
 // sobre elas. Nesse caso o caminho é adicionar o substituto como exercício novo.
@@ -274,9 +280,20 @@ func (s *Servico) trocarExercicio(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var p pedidoExercicioNaSessao
+	var p pedidoTroca
 	if !jsonhttp.Ler(w, r, &p) {
 		return
+	}
+	if p.ExercicioID == 0 && p.Aprovado != "" {
+		novo, ok, err := s.ExercicioAprovado(r.Context(), uid, p.Aprovado)
+		if err == nil && !ok {
+			err = naoEncontrado("esse substituto não está na lista de trocas aprovadas")
+		}
+		if err != nil {
+			responderErro(w, err, "cadastrar substituto")
+			return
+		}
+		p.ExercicioID = novo.ID
 	}
 	if err := s.TrocarNoTreinoAberto(r.Context(), uid, sessao, item, p.ExercicioID); err != nil {
 		responderErro(w, err, "trocar exercício")

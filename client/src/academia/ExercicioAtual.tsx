@@ -301,7 +301,7 @@ export function ExercicioAtual({
       ) : (
         <div className="flex flex-col items-start gap-1">
           {item.series.length === 0 && (
-            <button type="button" onClick={aoTrocar} className="flex items-center gap-2 py-1.5 text-sm font-semibold text-text-muted">
+            <button type="button" onClick={aoTrocar} className="flex items-center gap-2 py-1.5 text-left text-sm font-semibold text-text-muted">
               <Replace aria-hidden="true" className="size-4" />
               Aparelho ocupado? Trocar por outro exercício
             </button>

@@ -427,3 +427,32 @@ it('com o treino aberto, a sugestão de tirar é aceita num toque', async () => 
   expect(await screen.findByText('Tirado pelo app: tríceps')).toBeInTheDocument()
   expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/excesso', metodo: 'PUT', corpo: { tirar: true } })
 })
+
+it('trocar mostra os aprovados com o motivo, cadastra o que falta e deixa o catálogo atrás de um botão', async () => {
+  const estado = comTreino([])
+  estado.sessao!.exercicios[0].trocas = [
+    { exercicio_id: null, nome: 'Hack de teste', motivo: 'Mesmos músculos.' },
+    { exercicio_id: 9, nome: 'Afundo de teste', motivo: 'Só com halteres.' },
+  ]
+  const trocado = comTreino([])
+  trocado.sessao!.exercicios[0].exercicio = { ...exercicio, id: 20, nome: 'Hack de teste' }
+  respostas = [estado, trocado]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /Trocar por outro exercício/ }))
+  expect(screen.getByText('Só com halteres.')).toBeInTheDocument()
+  expect(screen.getByText(/O plano não muda/)).toBeInTheDocument()
+  // Abrir o painel não carrega o catálogo.
+  expect(chamadas).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: /Hack de teste/ }))
+  await screen.findByRole('heading', { name: 'Hack de teste' })
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/trocar', metodo: 'POST', corpo: { aprovado: 'Hack de teste' } })
+
+  // Sem lista aprovada, abre direto o catálogo.
+  respostas = [{ exercicios: [] } as unknown as Estado]
+  fireEvent.click(screen.getByRole('button', { name: /Trocar por outro exercício/ }))
+  expect(await screen.findByPlaceholderText('Buscar exercício')).toBeInTheDocument()
+})

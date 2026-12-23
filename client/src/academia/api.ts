@@ -44,6 +44,9 @@ export const academia = {
       metodo: 'POST',
       corpo: { exercicio_id: exercicioId },
     }),
+  // Substituto aprovado que ainda não está no catálogo: o servidor cadastra e troca.
+  trocarPorAprovado: (sessao: number, item: number, nome: string) =>
+    api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/trocar`, { metodo: 'POST', corpo: { aprovado: nome } }),
   pular: (sessao: number, item: number, motivo: string) =>
     api<Estado>(`${base}/sessoes/${sessao}/exercicios/${item}/pulo`, { metodo: 'PUT', corpo: { motivo } }),
   desfazerPulo: (sessao: number, item: number) =>

@@ -12,6 +12,7 @@ import { OQueFaltou } from '../academia/OQueFaltou'
 import { PularExercicio } from '../academia/PularExercicio'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import { TimerDescanso } from '../academia/TimerDescanso'
+import { TrocasAprovadas } from '../academia/TrocasAprovadas'
 import { TreinoDoDia } from '../academia/TreinoDoDia'
 import type { Estado, Exercicio, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
@@ -119,6 +120,7 @@ function TreinoAoVivo({
 }) {
   const [focoId, setFocoId] = useState<number | null>(() => exercicioInicial(sessao))
   const [seletor, setSeletor] = useState<null | 'adicionar' | { trocar: ExercicioDaSessao }>(null)
+  const [verCatalogo, setVerCatalogo] = useState(false)
   const [pulando, setPulando] = useState<ExercicioDaSessao | null>(null)
   // `b` ainda não escolhido: a lista de exercícios abre antes.
   const [juntando, setJuntando] = useState<{ a: Exercicio; b?: Exercicio } | null>(null)
@@ -225,6 +227,9 @@ function TreinoAoVivo({
       return false
     }
   }
+
+  // Só quem tem substitutos aprovados passa pelo painel curto; os outros vão direto ao catálogo.
+  const trocando = seletor && seletor !== 'adicionar' && seletor.trocar.trocas?.length ? seletor.trocar : null
 
   const grupos = gruposDe(sessao.exercicios.map((e) => e.exercicio))
   const titulo = grupos.length > 0 ? capitalizar(listarGrupos(grupos)) : (sessao.treino ?? 'Treino livre')
@@ -409,7 +414,10 @@ function TreinoAoVivo({
               aoRegistrar={registrar}
               aoCorrigir={(s, v) => executar(() => academia.corrigir(s.id, v))}
               aoApagar={(s) => void executar(() => academia.apagar(s.id))}
-              aoTrocar={() => setSeletor({ trocar: item })}
+              aoTrocar={() => {
+                setVerCatalogo(false)
+                setSeletor({ trocar: item })
+              }}
               aoTrocarPor={(id) => void executar(() => academia.trocar(sessao.id, item.id, id))}
               aoPular={() => setPulando(item)}
               aoDesfazerPulo={() => void executar(() => academia.desfazerPulo(sessao.id, item.id))}
@@ -480,7 +488,24 @@ function TreinoAoVivo({
       </div>
 
       <AnimatePresence>
-      {seletor && (
+      {trocando && !verCatalogo && (
+        <TrocasAprovadas
+          nome={trocando.exercicio.nome}
+          trocas={trocando.trocas ?? []}
+          ocupado={ocupado}
+          aoEscolher={(t) => {
+            setSeletor(null)
+            void executar(() =>
+              t.exercicio_id === null
+                ? academia.trocarPorAprovado(sessao.id, trocando.id, t.nome)
+                : academia.trocar(sessao.id, trocando.id, t.exercicio_id),
+            )
+          }}
+          aoVerTodos={() => setVerCatalogo(true)}
+          aoFechar={() => setSeletor(null)}
+        />
+      )}
+      {seletor && (!trocando || verCatalogo) && (
         <SeletorExercicio
           titulo={seletor === 'adicionar' ? 'Adicionar exercício' : `Trocar ${seletor.trocar.exercicio.nome}`}
           ignorar={seletor === 'adicionar' ? [] : [seletor.trocar.exercicio.id]}
