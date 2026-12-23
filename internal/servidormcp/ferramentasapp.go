@@ -58,7 +58,7 @@ type entradaCorrigirSerie struct {
 
 type entradaTrocar struct {
 	Exercicio string `json:"exercicio" jsonschema:"exercício do treino em andamento que sai"`
-	Por       string `json:"por" jsonschema:"exercício do catálogo que entra no lugar"`
+	Por       string `json:"por" jsonschema:"exercício que entra no lugar: um nome de trocas (treino_do_dia) ou outro do catálogo"`
 }
 
 type entradaPular struct {
@@ -501,7 +501,8 @@ func (s *Servidor) registrarFerramentasDoApp() {
 	ferramenta(s, "trocar_exercicio", EscopoRegistrar,
 		"No treino em andamento, põe outro exercício no lugar de um que ainda não teve série (aparelho ocupado, dor). "+
 			"Muda só o treino de hoje; para mudar o plano, use editar_treino_do_plano. Se o exercício já tem séries, "+
-			"registre o substituto com registrar_serie, que o põe no fim.",
+			"registre o substituto com registrar_serie, que o põe no fim. Prefira os substitutos de \"trocas\" no treino_do_dia, "+
+			"já aprovados e com o motivo; o que ainda não estiver no catálogo é cadastrado sozinho.",
 		func(ctx context.Context, c chamador, in entradaTrocar) (string, error) {
 			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
 			if err != nil {
@@ -511,7 +512,12 @@ func (s *Servidor) registrarFerramentasDoApp() {
 			if err != nil {
 				return "", err
 			}
-			novo, err := s.academia.ExercicioPorNome(ctx, c.uid, in.Por)
+			novo, aprovado, err := s.academia.ExercicioAprovado(ctx, c.uid, in.Por)
+			if err == nil && !aprovado {
+				var ex academia.Exercicio
+				ex, err = s.academia.ExercicioPorNome(ctx, c.uid, in.Por)
+				novo = academia.Referencia{ID: ex.ID, Nome: ex.Nome}
+			}
 			if err != nil {
 				return "", err
 			}

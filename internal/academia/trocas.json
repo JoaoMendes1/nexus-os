@@ -1,0 +1,159 @@
+{
+  "exercicios": [
+    {"nome": "Supino reto com barra", "grupo": "Peito", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Supino reto com halteres", "grupo": "Peito", "equipamento": "Halteres", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Supino inclinado no Smith", "grupo": "Peito", "equipamento": "Smith", "unidade_carga": "kg"},
+    {"nome": "Chest press na máquina", "grupo": "Peito", "equipamento": "Máquina", "unidade_carga": "kg"},
+    {"nome": "Crucifixo com halteres", "grupo": "Peito", "equipamento": "Halteres", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Crossover na polia", "grupo": "Peito", "equipamento": "Polia", "unidade_carga": "kg"},
+    {"nome": "Desenvolvimento na máquina", "grupo": "Ombros", "equipamento": "Máquina", "unidade_carga": "kg"},
+    {"nome": "Desenvolvimento no Smith", "grupo": "Ombros", "equipamento": "Smith", "unidade_carga": "kg"},
+    {"nome": "Elevação lateral com halteres", "grupo": "Ombros", "equipamento": "Halteres", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Elevação lateral no cabo", "grupo": "Ombros", "equipamento": "Polia", "unidade_carga": "kg"},
+    {"nome": "Face pull", "grupo": "Ombros", "equipamento": "Polia", "unidade_carga": "kg"},
+    {"nome": "Crucifixo invertido com halteres", "grupo": "Ombros", "equipamento": "Halteres", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Dorsal voador", "grupo": "Costas", "equipamento": "Máquina", "unidade_carga": "kg"},
+    {"nome": "Tríceps corda", "grupo": "Tríceps", "equipamento": "Polia", "unidade_carga": "kg"},
+    {"nome": "Tríceps barra na polia", "grupo": "Tríceps", "equipamento": "Polia", "unidade_carga": "kg"},
+    {"nome": "Tríceps francês com halter", "grupo": "Tríceps", "equipamento": "Halter", "unidade_carga": "kg"},
+    {"nome": "Tríceps testa com barra W", "grupo": "Tríceps", "equipamento": "Barra W", "unidade_carga": "kg"},
+    {"nome": "Barra fixa", "grupo": "Costas", "unidade_carga": "peso_corporal"},
+    {"nome": "Puxada frente", "grupo": "Costas", "equipamento": "Polia", "unidade_carga": "kg"},
+    {"nome": "Puxada articulada", "grupo": "Costas", "equipamento": "Anilhas", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Remada baixa na polia", "grupo": "Costas", "equipamento": "Polia", "unidade_carga": "kg"},
+    {"nome": "Remada sentada articulada", "grupo": "Costas", "equipamento": "Anilhas", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Remada unilateral com halter", "grupo": "Costas", "equipamento": "Halter", "unidade_carga": "kg"},
+    {"nome": "Pullover com halter", "grupo": "Costas", "equipamento": "Halter", "unidade_carga": "kg"},
+    {"nome": "Rosca Scott com halter", "grupo": "Bíceps", "equipamento": "Halter", "unidade_carga": "kg"},
+    {"nome": "Rosca Scott na máquina", "grupo": "Bíceps", "equipamento": "Máquina", "unidade_carga": "kg"},
+    {"nome": "Agachamento", "grupo": "Pernas", "equipamento": "Barra", "unidade_carga": "kg"},
+    {"nome": "Agachamento no Smith", "grupo": "Pernas", "equipamento": "Smith", "unidade_carga": "kg"},
+    {"nome": "Agachamento no hack", "grupo": "Pernas", "equipamento": "Anilhas", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Afundo com halteres", "grupo": "Pernas", "equipamento": "Halteres", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Leg press", "grupo": "Pernas", "equipamento": "Anilhas", "unidade_carga": "kg"},
+    {"nome": "Mesa flexora", "grupo": "Pernas", "equipamento": "Máquina", "unidade_carga": "kg"},
+    {"nome": "Cadeira flexora", "grupo": "Pernas", "equipamento": "Máquina", "unidade_carga": "kg"},
+    {"nome": "Abdutora na polia", "grupo": "Pernas", "equipamento": "Polia", "unidade_carga": "kg"},
+    {"nome": "Panturrilha em pé no Smith", "grupo": "Panturrilha", "equipamento": "Smith", "unidade_carga": "kg"},
+    {"nome": "Panturrilha na máquina", "grupo": "Panturrilha", "equipamento": "Máquina", "unidade_carga": "kg"},
+    {"nome": "Panturrilha no leg press", "grupo": "Panturrilha", "equipamento": "Leg press", "unidade_carga": "kg"},
+    {"nome": "Panturrilha sentada com halteres", "grupo": "Panturrilha", "equipamento": "Halteres", "unidade_carga": "kg", "por_lado": true},
+    {"nome": "Abdominal na polia", "grupo": "Abdômen", "equipamento": "Polia", "unidade_carga": "kg"}
+  ],
+  "trocas": [
+    {"de": "Supino reto com barra", "por": [
+      {"nome": "Supino reto com halteres", "motivo": "Mesmo movimento, sem depender do banco de supino."},
+      {"nome": "Chest press na máquina", "motivo": "Empurra na mesma direção, com as costas apoiadas."}
+    ]},
+    {"de": "Supino inclinado com halteres", "por": [
+      {"nome": "Supino inclinado no Smith", "motivo": "Mesma inclinação do banco, com a barra guiada."}
+    ]},
+    {"de": "Voador", "por": [
+      {"nome": "Crossover na polia", "motivo": "Mesmo movimento de fechar os braços, na polia."},
+      {"nome": "Crucifixo com halteres", "motivo": "Mesmo movimento, só com banco e halteres."}
+    ]},
+    {"de": "Chest press na máquina", "por": [
+      {"nome": "Supino reto com halteres", "motivo": "Mesmo movimento, só com banco e halteres."},
+      {"nome": "Supino reto com barra", "motivo": "Mesmo movimento, com a barra livre."}
+    ]},
+    {"de": "Desenvolvimento com halteres, sentado", "por": [
+      {"nome": "Desenvolvimento na máquina", "motivo": "Mesmo movimento, com o caminho guiado."},
+      {"nome": "Desenvolvimento no Smith", "motivo": "Mesmo movimento, com a barra guiada."}
+    ]},
+    {"de": "Elevação lateral no cabo", "por": [
+      {"nome": "Elevação lateral com halteres", "motivo": "Mesmo movimento, sem esperar a polia."}
+    ]},
+    {"de": "Elevação lateral com halteres", "por": [
+      {"nome": "Elevação lateral no cabo", "motivo": "Mesmo movimento, na polia."}
+    ]},
+    {"de": "Face pull", "por": [
+      {"nome": "Crucifixo invertido com halteres", "motivo": "Mesma parte de trás do ombro, sem polia."},
+      {"nome": "Dorsal voador", "motivo": "Mesma parte de trás do ombro, com o peito apoiado."}
+    ]},
+    {"de": "Dorsal voador", "por": [
+      {"nome": "Crucifixo invertido com halteres", "motivo": "Mesmo movimento, com o tronco inclinado."},
+      {"nome": "Face pull", "motivo": "Mesma parte de trás do ombro, na polia."}
+    ]},
+    {"de": "Tríceps corda", "por": [
+      {"nome": "Tríceps barra na polia", "motivo": "Mesmo movimento, com a barra no lugar da corda."},
+      {"nome": "Tríceps francês com halter", "motivo": "Trabalha o tríceps sem esperar a polia."}
+    ]},
+    {"de": "Tríceps barra na polia", "por": [
+      {"nome": "Tríceps corda", "motivo": "Mesmo movimento, com a corda no lugar da barra."},
+      {"nome": "Tríceps francês com halter", "motivo": "Trabalha o tríceps sem esperar a polia."}
+    ]},
+    {"de": "Tríceps testa na polia", "por": [
+      {"nome": "Tríceps testa com barra W", "motivo": "Mesmo movimento, sem esperar a polia."},
+      {"nome": "Tríceps francês com halter", "motivo": "Também estica bem o tríceps, só com um halter."}
+    ]},
+    {"de": "Barra fixa", "por": [
+      {"nome": "Puxada frente", "motivo": "Mesmo movimento, com o peso que você escolher."},
+      {"nome": "Puxada articulada", "motivo": "Mesma puxada de cima para baixo, na máquina."}
+    ]},
+    {"de": "Puxada frente", "por": [
+      {"nome": "Puxada articulada", "motivo": "Mesma puxada de cima para baixo, na máquina."},
+      {"nome": "Barra fixa", "motivo": "Mesmo movimento, com o peso do corpo."}
+    ]},
+    {"de": "Puxada articulada", "por": [
+      {"nome": "Puxada frente", "motivo": "Mesma puxada de cima para baixo, na polia."},
+      {"nome": "Barra fixa", "motivo": "Mesmo movimento, com o peso do corpo."}
+    ]},
+    {"de": "Remada sentada articulada", "por": [
+      {"nome": "Remada baixa na polia", "motivo": "Mesma remada sentada, na polia."},
+      {"nome": "Remada unilateral com halter", "motivo": "Mesmo músculo, um braço por vez, só com halter."}
+    ]},
+    {"de": "Remada curvada com barra", "por": [
+      {"nome": "Remada sentada articulada", "motivo": "Mesma puxada, sem segurar o tronco: poupa a lombar."},
+      {"nome": "Remada baixa na polia", "motivo": "Mesma puxada, sentado: poupa a lombar."}
+    ]},
+    {"de": "Remada unilateral com halter", "por": [
+      {"nome": "Remada baixa na polia", "motivo": "Mesmo músculo, com os dois braços juntos."},
+      {"nome": "Remada sentada articulada", "motivo": "Mesmo músculo, na máquina."}
+    ]},
+    {"de": "Pullover na polia", "por": [
+      {"nome": "Pullover com halter", "motivo": "Mesmo movimento, deitado no banco, sem polia."}
+    ]},
+    {"de": "Rosca Scott com barra", "por": [
+      {"nome": "Rosca Scott na máquina", "motivo": "Mesma posição do braço, com o caminho guiado."},
+      {"nome": "Rosca Scott com halter", "motivo": "Mesmo banco, um braço por vez."}
+    ]},
+    {"de": "Agachamento", "por": [
+      {"nome": "Agachamento no Smith", "motivo": "Mesmo movimento, com a barra guiada."},
+      {"nome": "Agachamento no hack", "motivo": "Mesmo movimento, com as costas apoiadas."},
+      {"nome": "Leg press", "motivo": "Mesmos músculos, sem peso sobre as costas."}
+    ]},
+    {"de": "Agachamento no Smith", "por": [
+      {"nome": "Agachamento no hack", "motivo": "Mesmo movimento, com as costas apoiadas."},
+      {"nome": "Agachamento", "motivo": "Mesmo movimento, com a barra livre."},
+      {"nome": "Afundo com halteres", "motivo": "Mesmos músculos, uma perna por vez, só com halteres."}
+    ]},
+    {"de": "Leg press", "por": [
+      {"nome": "Agachamento no hack", "motivo": "Mesmos músculos, também com as costas apoiadas."},
+      {"nome": "Agachamento no Smith", "motivo": "Mesmos músculos, com a barra guiada."},
+      {"nome": "Afundo com halteres", "motivo": "Mesmos músculos, uma perna por vez, só com halteres."}
+    ]},
+    {"de": "Mesa flexora", "por": [
+      {"nome": "Cadeira flexora", "motivo": "Mesmo movimento, sentado."}
+    ]},
+    {"de": "Cadeira flexora", "por": [
+      {"nome": "Mesa flexora", "motivo": "Mesmo movimento, deitado."}
+    ]},
+    {"de": "Abdutora", "por": [
+      {"nome": "Abdutora na polia", "motivo": "Mesmo movimento, em pé, uma perna por vez."}
+    ]},
+    {"de": "Panturrilha na máquina", "por": [
+      {"nome": "Panturrilha em pé no Smith", "motivo": "Com um step embaixo, dá para fazer em quase toda academia."},
+      {"nome": "Panturrilha no leg press", "motivo": "Também com o joelho esticado, empurrando com a ponta dos pés."}
+    ]},
+    {"de": "Panturrilha em pé no Smith", "por": [
+      {"nome": "Panturrilha no leg press", "motivo": "Também com o joelho esticado, empurrando com a ponta dos pés."},
+      {"nome": "Panturrilha na máquina", "motivo": "Mesmo movimento, no aparelho próprio."}
+    ]},
+    {"de": "Panturrilha sentada", "por": [
+      {"nome": "Panturrilha sentada com halteres", "motivo": "Mesma posição, com os halteres sobre os joelhos."}
+    ]},
+    {"de": "Abdominal na máquina", "por": [
+      {"nome": "Abdominal na polia", "motivo": "Mesmo movimento com carga, ajoelhado na polia."}
+    ]}
+  ]
+}

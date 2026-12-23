@@ -156,7 +156,7 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 		if it.TargetSets.Valid {
 			e.Alvo = &Alvo{
 				Series: it.TargetSets.Int32, RepsMin: it.TargetRepsMin.Int32, RepsMax: it.TargetRepsMax.Int32,
-				DescansoS: inteiro(it.TargetRestSeconds), Notas: texto(it.TargetNotes),
+				DescansoS: inteiro(it.TargetRestSeconds),
 			}
 			if it.MakeupSets.Valid {
 				e.Alvo.Series = int32(it.MakeupSets.Int16)
@@ -164,9 +164,10 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 			if it.OwnTargetSets.Valid {
 				e.Alvo.Series = int32(it.OwnTargetSets.Int16)
 			}
-			// A carga alvo é do exercício original: com substituto, ela não vale.
+			// A carga alvo e a nota ("banco a 30°") são do exercício original: com substituto, não valem.
 			if !it.SubstitutedFromExerciseID.Valid {
 				e.Alvo.CargaKg = decimal(it.TargetLoadKg)
+				e.Alvo.Notas = texto(it.TargetNotes)
 			}
 			// Com substituto, o histórico é de outro exercício e a faixa do plano pode não servir.
 			if it.TargetSuggestProgression.Valid && it.TargetSuggestProgression.Bool && !it.SubstitutedFromExerciseID.Valid {
@@ -180,6 +181,10 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 	}
 
 	if err := s.avaliarSessao(ctx, uid, sessao.Exercicios); err != nil {
+		return sessao, err
+	}
+
+	if err := s.porTrocas(ctx, uid, sessao.Exercicios); err != nil {
 		return sessao, err
 	}
 

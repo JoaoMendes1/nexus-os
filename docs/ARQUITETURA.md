@@ -155,8 +155,13 @@ nunca altera o histórico.
   Corrigir vale para qualquer série do treino aberto; apagar, só a última de cada exercício
   (apagar uma do meio deixaria um buraco na numeração).
 - **Trocar por substituto** só antes da primeira série; depois, o substituto entra como
-  exercício novo. A carga alvo do plano some no substituto (era do original); séries e reps
-  ficam.
+  exercício novo. A carga alvo e a nota do plano somem no substituto (eram do original); séries e
+  reps ficam.
+- **Trocas aprovadas** (`trocas.go`, lista em `trocas.json`): cada exercício sem série traz em `trocas`
+  até 3 substitutos com o motivo, fora o que já está no treino e o que uma dor em andamento manda
+  evitar. Só tem lista quem depende de aparelho, banco ou polia; os outros abrem o catálogo. O
+  substituto é achado pelo nome (ou pelo nome juntado) e cadastrado no toque se não existir. Depois da
+  troca, a primeira opção desfaz.
 - **"Última vez":** as séries do mesmo exercício no treino concluído mais recente em que ele
   teve série, importado ou não.
 - **Sem peso no histórico,** a carga alvo aparece como "meta do plano", não como peso já feito, e
@@ -325,7 +330,7 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), recomendação do dia (sem treino aberto), treinos da semana e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
-| POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto; com série: `409` |
+| POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto (`exercicio_id`, ou `aprovado` com o nome de um da lista, que cadastra se faltar); com série: `409`; nome fora da lista: `404` |
 | PUT | `/api/academia/sessoes/{id}/exercicios/{item}/excesso` | Sessão | `{"tirar": true}` tira de hoje por excesso; `false` mantém |
 | PUT | `/api/academia/sessoes/{id}/exercicios/{item}/observacao` | Sessão | Anota a observação do exercício (até 500 letras); vazia apaga |
 | POST | `/api/academia/sessoes/{id}/series` | Sessão | Registra série: `201` |
