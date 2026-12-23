@@ -29,8 +29,10 @@ const (
 type Analise struct {
 	Semana ResumoDaSemana  `json:"semana"`
 	Volume []VolumeDoGrupo `json:"volume"`
-	Platos []Plato         `json:"platos"`
-	Mapa   MapaAnual       `json:"mapa"`
+	// Excessos são os músculos que passaram do ponto num dia ou na semana.
+	Excessos []Excesso `json:"excessos"`
+	Platos   []Plato   `json:"platos"`
+	Mapa     MapaAnual `json:"mapa"`
 }
 
 type ResumoDaSemana struct {
@@ -115,6 +117,7 @@ func (s *Servico) Analise(ctx context.Context, uid pgtype.UUID, agora time.Time)
 	if err != nil {
 		return a, err
 	}
+	a.Excessos = excessosDaSemana(semana, segunda, fuso)
 	a.Volume = volumeDaSemana(semana, planos, meta, segunda, &a.Semana)
 
 	janela, err := s.q.SeriesValidasNoPeriodo(ctx, db.SeriesValidasNoPeriodoParams{UserID: uid, De: ts(hoje.AddDate(0, 0, -diasJanelaPlato)), Ate: ts(amanha)})

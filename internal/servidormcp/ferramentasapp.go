@@ -63,7 +63,8 @@ type entradaTrocar struct {
 
 type entradaPular struct {
 	Exercicio string `json:"exercicio" jsonschema:"exercício do treino em andamento que o usuário vai pular"`
-	Motivo    string `json:"motivo,omitempty" jsonschema:"o motivo, com as palavras do usuário (até 200 letras); obrigatório, menos para desfazer"`
+	Motivo    string `json:"motivo,omitempty" jsonschema:"o motivo, com as palavras do usuário (até 200 letras); obrigatório, menos para desfazer ou com sugestao"`
+	Sugestao  bool   `json:"sugestao,omitempty" jsonschema:"true aceita a sugestão do app de tirar este exercício por excesso (o tirar em treino_do_dia); não precisa de motivo"`
 	Desfazer  bool   `json:"desfazer,omitempty" jsonschema:"true volta o exercício para a lista do que falta"`
 }
 
@@ -538,6 +539,12 @@ func (s *Servidor) registrarFerramentasDoApp() {
 					return "", err
 				}
 				return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "pulado": false})
+			}
+			if in.Sugestao {
+				if err := s.academia.DecidirExcesso(ctx, c.uid, e.Sessao.ID, it.ID, true); err != nil {
+					return "", err
+				}
+				return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "tirado": true})
 			}
 			if err := s.academia.PularNoTreinoAberto(ctx, c.uid, e.Sessao.ID, it.ID, in.Motivo); err != nil {
 				return "", err

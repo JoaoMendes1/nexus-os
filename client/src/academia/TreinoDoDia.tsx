@@ -1,11 +1,11 @@
-import { CalendarPlus, ClipboardList, Feather, Info, Play, Plus, Timer } from 'lucide-react'
+import { CalendarPlus, ClipboardList, Feather, Gauge, Info, Play, Plus, Scissors, Timer } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { botao, botaoSecundario } from '../components/ui/classes'
 import { Cartao } from '../components/ui/Cartao'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
 import { duracaoEstimada, formatarCarga, formatarMeta, resumirSerie, tituloDoTreino } from './formato'
-import type { ComoComecar, Estado, ItemDoDia } from './tipos'
+import type { ComoComecar, Estado, Excesso, ItemDoDia } from './tipos'
 
 // "O que fazer hoje": o treino recomendado, o porquê e cada exercício com a meta. Responde
 // à pergunta da tela inicial sem precisar abrir outra.
@@ -21,6 +21,7 @@ export function TreinoDoDia({
   const [escolhendo, setEscolhendo] = useState(false)
   const [querCurta, setQuerCurta] = useState(false)
   const [semReposicao, setSemReposicao] = useState(false)
+  const [semEnxugar, setSemEnxugar] = useState(false)
   // null: ainda não escolheu, vale o que o dia pede.
   const [querLeve, setQuerLeve] = useState<boolean | null>(null)
 
@@ -64,9 +65,13 @@ export function TreinoDoDia({
   const curta = querCurta && minutosCurta !== null
   const leve = querLeve ?? (rec.prontidao !== undefined && rec.prontidao.nivel !== 'normal')
   const reposto = rec.exercicios.find((e) => e.repor)
-  const exercicios = rec.exercicios.filter((e) => (curta ? e.na_curta : !((semReposicao || leve) && e.repor)))
+  // Na versão curta ou leve não sobra excesso para tirar.
+  const inteiro = !curta && !leve
+  const tirados = inteiro ? rec.exercicios.filter((e) => e.tirar) : []
+  const exercicios = rec.exercicios
+    .filter((e) => (curta ? e.na_curta : !((semReposicao || leve) && e.repor) && (leve || semEnxugar || !e.tirar)))
     .map((e) => (leve ? aliviado(e) : e))
-  const como: ComoComecar = { curto: curta, semReposicao, leve }
+  const como: ComoComecar = { curto: curta, semReposicao, leve, semEnxugar }
   const cortados = rec.cortados ?? []
   const n = exercicios.length
   return (
@@ -95,6 +100,24 @@ export function TreinoDoDia({
       {cortados.length > 0 && (
         <p className="mt-2 px-3 text-sm text-text-muted">Fora hoje, por causa da pausa: {cortados.join(', ')}.</p>
       )}
+      {tirados.length > 0 && (
+        <div className="mt-2 flex items-start gap-2 rounded-xl border border-xp/40 px-3 py-2.5 text-sm">
+          <Scissors aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            {tirados.map((e) => (
+              <p key={e.exercicio.id}>
+                {semEnxugar ? 'De volta: ' : 'Tirei '}
+                <strong>{e.exercicio.nome}</strong>
+                {semEnxugar ? '.' : ' de hoje.'} <span className="text-text-muted">{e.tirar?.porque}</span>
+              </p>
+            ))}
+            <button type="button" className="self-start py-1 font-semibold underline" onClick={() => setSemEnxugar((v) => !v)}>
+              {semEnxugar ? 'Tirar de novo' : 'Fazer mesmo assim'}
+            </button>
+          </div>
+        </div>
+      )}
+      {inteiro && (rec.excessos ?? []).map((e) => <AvisoDeExcesso key={e.musculo} excesso={e} />)}
       {reposto?.repor && !curta && !leve && (
         <div className="mt-2 flex items-start gap-2 rounded-xl border border-xp/40 px-3 py-2.5 text-sm">
           <CalendarPlus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
@@ -169,6 +192,16 @@ export function TreinoDoDia({
         </div>
       )}
     </Cartao>
+  )
+}
+
+// O músculo passou do ponto e nada saiu do treino: só avisa.
+export function AvisoDeExcesso({ excesso }: { excesso: Excesso }) {
+  return (
+    <p className="mt-2 flex items-start gap-2 rounded-xl border border-forca/40 px-3 py-2.5 text-sm">
+      <Gauge aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-forca" />
+      <span>{excesso.texto}</span>
+    </p>
   )
 }
 

@@ -56,6 +56,8 @@ type ComoComecar struct {
 	SemReposicao bool
 	// Leve faz menos séries de cada exercício e segura a carga, sem reposição.
 	Leve bool
+	// SemEnxugar faz também o que o app tirou por excesso de séries do músculo.
+	SemEnxugar bool
 }
 
 // Comecar abre a sessão e copia para ela os exercícios do treino do plano, na ordem. Daqui
@@ -72,6 +74,9 @@ func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64,
 		}
 		variacao = pgtype.Text{String: t.nome, Valid: true}
 		itens, _ = cortarPausados(f, t.itens)
+		if _, err := s.enxugarItens(ctx, uid, f, itens); err != nil {
+			return err
+		}
 		itens = versaoEscolhida(itens, como)
 	} else if treinoID != nil {
 		existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: *treinoID, UserID: uid})
@@ -113,8 +118,15 @@ func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64,
 			if item.SegurarCarga || variacao.Valid {
 				alvo = pgtype.Int2{Int16: int16(item.Alvo.Series), Valid: true}
 			}
+			var motivo, decisao pgtype.Text
+			if item.Tirar != nil {
+				motivo, decisao = pgtype.Text{String: item.Tirar.resumo, Valid: true}, pgtype.Text{String: enxugoTirado, Valid: true}
+			} else if item.mantido {
+				decisao = pgtype.Text{String: enxugoMantido, Valid: true}
+			}
 			if _, err := q.AdicionarExercicioNaSessao(ctx, db.AdicionarExercicioNaSessaoParams{
 				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID, MakeupSets: repor, TargetSets: alvo, HoldLoad: item.SegurarCarga,
+				SkipReason: motivo, TrimChoice: decisao,
 			}); err != nil {
 				return err
 			}

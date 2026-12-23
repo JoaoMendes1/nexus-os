@@ -181,7 +181,7 @@ it('com pouco tempo, mostra e começa só a versão curta', async () => {
   fireEvent.click(screen.getByRole('button', { name: /pouco tempo/ }))
   expect(screen.queryByText('Extensora de teste')).toBeNull()
   fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
-  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: true, sem_reposicao: false, leve: false } }))
+  await waitFor(() => expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: true, sem_reposicao: false, leve: false, sem_enxugar: false } }))
   estado.recomendacao = rec
 })
 
@@ -237,7 +237,7 @@ it('em dia leve, já mostra menos séries e sem subir o peso; dá para fazer com
   fireEvent.click(screen.getByRole('button', { name: 'Quero mais leve' }))
   fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
   await waitFor(() =>
-    expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: false, sem_reposicao: false, leve: true } }),
+    expect(chamadas).toContainEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 3, curto: false, sem_reposicao: false, leve: true, sem_enxugar: false } }),
   )
   estado.recomendacao = rec
 })

@@ -76,3 +76,14 @@
   responde certo sobre o próprio cadastro.
 - **Pergunta obrigatória:** todo número preenchido pelo app diz se veio do plano ou do que foi feito?
 - **Conferência:** `go test -p 1 ./internal/academia/ -run Parecido` e `npm test -- Treino`.
+
+## Texto só para leitor de tela que alarga a página no celular
+
+- **Resolvida em 23/12/2026**, no commit da issue #79.
+- **Incidente (23/12/2026):** com um exercício pulado no fim do treino, a página ficava com 751 px num
+  celular de 390 px, e a barra de navegação saía da tela.
+- **Causa:** `sr-only` usa `position: absolute`. Dentro de uma faixa com rolagem sem `relative`, o texto
+  escapa do corte da faixa e conta na largura da página.
+- **O que torna isso silencioso:** o texto é invisível, e sem exercício pulado a tela fica certa.
+- **Pergunta obrigatória:** a faixa com `overflow-x-auto` que recebe um `sr-only` tem `relative`?
+- **Conferência:** no celular, `document.documentElement.scrollWidth` igual à largura da tela.

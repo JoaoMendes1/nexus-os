@@ -33,6 +33,8 @@ type TreinoComExercicios struct {
 	Nome       string        `json:"nome"`
 	Sequencia  int32         `json:"sequencia"`
 	Exercicios []ItemDoPlano `json:"exercicios"`
+	// Excessos são os músculos com séries demais neste treino.
+	Excessos []Excesso `json:"excessos"`
 }
 
 type Plano struct {
@@ -396,6 +398,9 @@ func (s *Servico) montarPlanos(ctx context.Context, uid pgtype.UUID) ([]Plano, e
 				Series: it.Sets, RepsMin: it.RepsMin, RepsMax: it.RepsMax, CargaKg: decimal(it.TargetLoadKg),
 				DescansoS: inteiro(it.RestSeconds), SugerirProgressao: it.SuggestProgression, Notas: texto(it.Notes),
 			})
+		}
+		for i := range p.Treinos {
+			p.Treinos[i].Excessos = excessosDoPlano(p.Treinos[i].Exercicios, p.Prioridades)
 		}
 		planos = append(planos, p)
 	}

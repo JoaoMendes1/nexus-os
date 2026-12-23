@@ -1,4 +1,4 @@
-import { AlertTriangle, RefreshCw, Sparkles, Star } from 'lucide-react'
+import { AlertTriangle, Gauge, RefreshCw, Sparkles, Star } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Cartao } from '../components/ui/Cartao'
@@ -62,6 +62,23 @@ export function PainelAnalise() {
           <span className="text-xs text-text-muted md:text-sm">tonelagem da semana</span>
         </Cartao>
       </div>
+
+      {dados.excessos && dados.excessos.length > 0 && (
+        <Cartao className="space-y-2">
+          <h2 className="flex items-center gap-2 font-display text-lg font-bold">
+            <Gauge aria-hidden="true" className="size-4 text-forca" />
+            Músculo com séries demais
+          </h2>
+          <ul className="space-y-2 text-sm">
+            {dados.excessos.map((e) => (
+              <li key={e.musculo}>
+                <strong className="inline-block first-letter:uppercase">{e.musculo}</strong>: {e.texto}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-text-muted">Quando o exercício usa o músculo só de ajuda, cada série conta meia.</p>
+        </Cartao>
+      )}
 
       {/* Revisão semanal por IA (em cache por semana) */}
       <Cartao className="space-y-3">

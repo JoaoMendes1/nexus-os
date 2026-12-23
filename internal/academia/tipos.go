@@ -89,6 +89,13 @@ type ExercicioDaSessao struct {
 	Leve bool `json:"leve,omitempty"`
 	// Pulado é o motivo de não fazer (ou de parar no meio); nil quando não foi pulado.
 	Pulado *string `json:"pulado"`
+	// Tirado: quem pulou foi o app, porque o músculo já tinha séries demais.
+	Tirado bool `json:"tirado,omitempty"`
+	// Tirar sugere deixar o exercício de fora: o músculo dele passou do ponto depois de começar.
+	Tirar *Corte `json:"tirar,omitempty"`
+	// Excesso avisa que o músculo passou do ponto, sem nada que valha tirar.
+	Excesso *Excesso `json:"excesso,omitempty"`
+	mantido bool
 	// Observacao é o que foi anotado neste exercício hoje; as de outros dias vêm em Memorias.
 	Observacao *string    `json:"observacao"`
 	Series     []Serie    `json:"series"`

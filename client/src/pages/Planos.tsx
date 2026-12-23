@@ -7,6 +7,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { formatarCarga, formatarDescanso, formatarMeta, gruposDe, listarGrupos } from '../academia/formato'
 import { ReferenciaExercicio } from '../academia/ReferenciaExercicio'
+import { AvisoDeExcesso } from '../academia/TreinoDoDia'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import type { Exercicio } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
@@ -333,6 +334,10 @@ export function Planos() {
                   Dica: no computador você também pode arrastar os exercícios pela alça para reordenar.
                 </p>
               )}
+
+              {(treino.excessos ?? []).map((e) => (
+                <AvisoDeExcesso key={e.musculo} excesso={e} />
+              ))}
 
               <ol className="mt-3 flex flex-col">
                 {treino.exercicios.map((it, i) => (
