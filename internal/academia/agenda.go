@@ -318,6 +318,9 @@ func treinarNoDia(f *fatos, c candidato, d time.Time) {
 		}
 	}
 	f.ultimoTreino[c.treino.ID] = d
+	for _, e := range c.exercicios {
+		f.ultimoExercicio[e.id] = d
+	}
 	f.sessoes = append([]sessaoRecente{{dia: d, treino: c.treino.Nome}}, f.sessoes...)
 }
 
@@ -331,6 +334,10 @@ func copiarFatos(f fatos) fatos {
 	c.ultimoTreino = make(map[int64]time.Time, len(f.ultimoTreino))
 	for k, v := range f.ultimoTreino {
 		c.ultimoTreino[k] = v
+	}
+	c.ultimoExercicio = make(map[int64]time.Time, len(f.ultimoExercicio))
+	for k, v := range f.ultimoExercicio {
+		c.ultimoExercicio[k] = v
 	}
 	c.sessoes = append([]sessaoRecente(nil), f.sessoes...)
 	return c

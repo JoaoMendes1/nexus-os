@@ -20,7 +20,10 @@ import (
 // A nota de um treino, olhando os grupos musculares dele (pesados pelas séries do plano):
 //   - descanso: quantos dias, em média, esses grupos estão sem treino (até 14);
 //   - prioridade: bônus pela parte do treino que é grupo prioritário do plano;
-//   - recuperação: desconto pela parte do treino que foi treinada hoje ou ontem;
+//   - foco: bônus pelos dias sem o exercício principal do treino (foco.go). O peito treinado
+//     num dia de ombro conta para a recuperação, mas não faz o papel do supino;
+//   - recuperação: desconto pela parte do treino que foi treinada hoje ou ontem, e metade dele
+//     quando o grupo do foco foi treinado anteontem;
 //   - pausa: grupo em pausa por dor (corpododia.go) sai da conta, e o treino que depende dele
 //     perde pontos na proporção das séries que não vão acontecer;
 //   - esporte: o grupo que o futebol ou a corrida cansou conta como treinado ontem (cansaco.go),
@@ -36,6 +39,7 @@ const (
 	diasMaximos      = 14   // um grupo parado há 14 dias ou mais conta igual a "nunca"
 	pesoPrioridade   = 3.0  // dias de bônus para um treino todo de grupos prioritários
 	pesoRecuperacao  = 10.0 // dias de desconto para um treino todo de grupos de ontem
+	parteAnteontem   = 0.5  // parte do desconto que vale para o grupo do foco treinado anteontem
 	diasParaRetomada = 3    // a partir daqui, "você está há N dias sem treinar"
 	parteQueCansa    = 0.25 // até esta parte do treino treinada ontem, ainda "descansado"
 	// margemDoCiclo: notas a até 2 pontos (uns 2 dias de descanso) da melhor contam como
@@ -104,20 +108,25 @@ type candidato struct {
 	treino TreinoDoPlano
 	ordem  int
 	grupos map[string]int32 // grupo -> séries do plano
+	// exercicios do plano, na ordem; o principal sai deles (foco.go).
+	exercicios []exercicioDoPlano
 }
 
 type fatos struct {
 	hoje         time.Time // meia-noite local
+	lendo        time.Time // o dia de quem lê, quando hoje é um dia futuro; zero é o próprio hoje
 	candidatos   []candidato
 	ultimoGrupo  map[string]time.Time // dia local
 	ultimoTreino map[int64]time.Time  // dia local
-	sessoes      []sessaoRecente      // mais recente primeiro
-	prioridades  map[string]bool
-	pausas       map[string]time.Time // grupo normalizado -> último dia da pausa, incluído
-	voltando     map[string]time.Time // grupo normalizado -> último dia da volta aos poucos
-	evitar       []restricao          // exercícios que forçam uma região em pausa
-	aliviar      []restricao          // os mesmos, na volta aos poucos
-	cansacos     []cansaco
+	// ultimoExercicio: exercício do plano -> último dia em que ele, ou um substituto, foi feito.
+	ultimoExercicio map[int64]time.Time
+	sessoes         []sessaoRecente // mais recente primeiro
+	prioridades     map[string]bool
+	pausas          map[string]time.Time // grupo normalizado -> último dia da pausa, incluído
+	voltando        map[string]time.Time // grupo normalizado -> último dia da volta aos poucos
+	evitar          []restricao          // exercícios que forçam uma região em pausa
+	aliviar         []restricao          // os mesmos, na volta aos poucos
+	cansacos        []cansaco
 	// diasEscolhidos: segunda-feira -> treinos que a pessoa quer naquela semana.
 	diasEscolhidos map[string]int
 	adaptados      []treinoAdaptado // montados para esta semana, em ordem de data
@@ -196,6 +205,7 @@ func passouNaFrente(f fatos, c candidato) bool {
 
 func nota(f fatos, c candidato) float64 {
 	var total, pausado, descanso, prioridade, cansado float64
+	foco, _ := principal(c)
 	for g, series := range c.grupos {
 		s := float64(series)
 		if emPausa(f, g) {
@@ -203,26 +213,30 @@ func nota(f fatos, c candidato) float64 {
 			continue
 		}
 		total += s
-		dias := diasDesdeGrupo(f, g)
+		dias, vespera := diasDesdeGrupo(f, g), false
 		if k := cansacoDe(f, g); k != nil {
 			if !k.vespera {
 				dias = min(dias, 1)
 			} else if dias > 1 {
 				cansado += parteVespera * s
+				vespera = true
 			}
 		}
 		descanso += s * float64(dias)
 		if f.prioridades[normalizar(g)] {
 			prioridade += s
 		}
-		if dias <= 1 {
+		switch {
+		case dias <= 1:
 			cansado += s
+		case dias == 2 && g == foco.grupo && !vespera:
+			cansado += parteAnteontem * s
 		}
 	}
 	if total == 0 {
 		return -pesoPausa * pausado // todo em pausa: só se não houver mais nada
 	}
-	return descanso/total + pesoPrioridade*prioridade/total - pesoRecuperacao*cansado/total - pesoPausa*pausado/(total+pausado)
+	return descanso/total + pesoPrioridade*prioridade/total - pesoRecuperacao*cansado/total - pesoPausa*pausado/(total+pausado) + bonusDoFoco(f, c)
 }
 
 func diasDesdeGrupo(f fatos, grupo string) int {
@@ -323,6 +337,12 @@ func motivo(f fatos, c candidato) string {
 	var frases []string
 
 	esporte := fraseDoCansaco(f, c)
+	if foco := fraseDoFoco(f, c); foco != "" && esporte == "" {
+		if parado := diasEntre(f.sessoes[0].dia, f.hoje); parado >= diasParaRetomada {
+			foco += fmt.Sprintf(" Você está há %d dias sem treinar: aqueça bem antes.", parado)
+		}
+		return foco
+	}
 	if esporte != "" {
 		frases = append(frases, esporte)
 	}
@@ -380,6 +400,9 @@ func motivoDoProximo(f fatos, c candidato) string {
 	if len(c.grupos) == 0 {
 		return "É o próximo treino do plano."
 	}
+	if foco := fraseDoFoco(f, c); foco != "" {
+		return foco
+	}
 	grupos, dias := maisParados(f, c)
 	nome := listar(grupos)
 	if _, ok := f.ultimoGrupo[grupos[0]]; !ok {
@@ -425,6 +448,7 @@ func (s *Servico) Recomendar(ctx context.Context, uid pgtype.UUID, agora time.Ti
 	if len(f.sessoes) > 0 && f.sessoes[0].dia.Equal(f.hoje) {
 		// Olhar o histórico com os olhos de hoje escolheria outro treino que não o da Agenda: os
 		// músculos ainda não descansaram o que vão descansar até lá.
+		f.lendo = f.hoje
 		if f.hoje, err = s.proximoDiaDeTreino(ctx, uid, agora); err != nil {
 			return nil, nil, err
 		}
@@ -482,7 +506,7 @@ func (s *Servico) proximoDiaDeTreino(ctx context.Context, uid pgtype.UUID, agora
 func (s *Servico) carregarFatos(ctx context.Context, uid pgtype.UUID, agora time.Time) (fatos, []TreinoDaSemana, error) {
 	fuso := s.emissor.Fuso()
 	hoje := diaLocal(agora, fuso)
-	f := fatos{hoje: hoje, ultimoGrupo: map[string]time.Time{}, ultimoTreino: map[int64]time.Time{}, prioridades: map[string]bool{}}
+	f := fatos{hoje: hoje, ultimoGrupo: map[string]time.Time{}, ultimoTreino: map[int64]time.Time{}, ultimoExercicio: map[int64]time.Time{}, prioridades: map[string]bool{}}
 
 	pausas, err := s.q.PausasEmVigor(ctx, db.PausasEmVigorParams{UserID: uid, Hoje: dataDoBanco(hoje)})
 	if err != nil {
@@ -521,8 +545,19 @@ func (s *Servico) carregarFatos(ctx context.Context, uid pgtype.UUID, agora time
 		}
 		porTreino[g.PlanWorkoutID][g.Grupo] = g.Series
 	}
+	linhas, err := s.q.UltimaVezDosExerciciosDoPlanoAtivo(ctx, uid)
+	if err != nil {
+		return f, nil, err
+	}
+	exercicios := map[int64][]exercicioDoPlano{}
+	for _, l := range linhas {
+		exercicios[l.PlanWorkoutID] = append(exercicios[l.PlanWorkoutID], exercicioDoPlano{id: l.ExerciseID, nome: l.Name, grupo: l.Grupo})
+		if l.Ultima.Valid {
+			f.ultimoExercicio[l.ExerciseID] = diaLocal(l.Ultima.Time, fuso)
+		}
+	}
 	for i, t := range treinos {
-		c := candidato{treino: TreinoDoPlano{ID: t.ID, Nome: t.Name, Plano: t.PlanName}, ordem: i, grupos: porTreino[t.ID]}
+		c := candidato{exercicios: exercicios[t.ID], treino: TreinoDoPlano{ID: t.ID, Nome: t.Name, Plano: t.PlanName}, ordem: i, grupos: porTreino[t.ID]}
 		if c.grupos == nil {
 			c.grupos = map[string]int32{}
 		}
