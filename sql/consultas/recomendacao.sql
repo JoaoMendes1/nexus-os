@@ -33,9 +33,26 @@ FROM workout_sessions ws
 WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL AND ws.plan_workout_id IS NOT NULL
 GROUP BY ws.plan_workout_id;
 
+-- Os exercícios de cada treino do plano ativo, na ordem, e a última vez de cada um. O
+-- substituto conta como o exercício do plano: fez o papel dele. Aquecimento não conta.
+-- name: UltimaVezDosExerciciosDoPlanoAtivo :many
+SELECT pe.plan_workout_id, e.id AS exercise_id, e.name,
+       COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
+       (SELECT max(ws.started_at) FROM workout_sessions ws
+         JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
+         WHERE ws.user_id = pe.user_id AND ws.finished_at IS NOT NULL
+           AND e.id IN (se.exercise_id, se.substituted_from_exercise_id)
+           AND EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id AND NOT sl.warmup))::timestamptz AS ultima
+FROM plan_exercises pe
+JOIN plan_workouts pw ON pw.id = pe.plan_workout_id AND pw.user_id = pe.user_id
+JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
+JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
+WHERE pe.user_id = $1 AND wp.active
+ORDER BY pe.plan_workout_id, pe.position;
+
 -- Os treinos concluídos mais recentes, para "ontem foi..." e "dias parado".
 -- name: UltimasSessoesConcluidas :many
-SELECT ws.started_at, pw.name AS treino
+SELECT ws.started_at, pw.name AS treino, ws.variation
 FROM workout_sessions ws
 LEFT JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
 WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL
@@ -85,3 +102,33 @@ JOIN session_exercises se2 ON se2.session_id = ant.id AND se2.user_id = @user_id
      AND se2.exercise_id = atual.exercise_id
 JOIN set_logs sl ON sl.session_exercise_id = se2.id AND sl.user_id = @user_id
 ORDER BY atual.exercise_id, se2.position, sl.set_number;
+
+-- O que cada treino do plano ativo pedia e o que foi feito dele, nos treinos concluídos de um
+-- período. Parte do plano, não da sessão: exercício cortado pela versão curta também faltou.
+-- Vale o exercício feito ou o que ele substituiu: o plano pode ter adotado o substituto depois.
+-- name: PedidoEFeitoNoPeriodo :many
+SELECT ws.id AS sessao_id, ws.started_at, pw.id AS plan_workout_id, pw.name AS treino,
+       pe.exercise_id, e.name AS exercicio, COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
+       -- O treino leve e a volta de uma lesão pedem menos que o plano: vale o que foi pedido no dia.
+       COALESCE((SELECT min(se.target_sets) FROM session_exercises se
+         WHERE se.session_id = ws.id AND se.user_id = ws.user_id
+           AND pe.exercise_id IN (se.exercise_id, se.substituted_from_exercise_id)), pe.sets)::int AS pedidas,
+       (SELECT count(*) FROM set_logs sl
+         JOIN session_exercises se ON se.id = sl.session_exercise_id AND se.user_id = sl.user_id
+         WHERE se.session_id = ws.id AND se.user_id = ws.user_id AND NOT sl.warmup
+           AND pe.exercise_id IN (se.exercise_id, se.substituted_from_exercise_id))::int AS feitas,
+       COALESCE((SELECT max(se.skip_reason) FROM session_exercises se
+         WHERE se.session_id = ws.id AND se.user_id = ws.user_id
+           AND pe.exercise_id IN (se.exercise_id, se.substituted_from_exercise_id)), '')::text AS motivo
+FROM workout_sessions ws
+JOIN plan_workouts pw ON pw.id = ws.plan_workout_id AND pw.user_id = ws.user_id
+JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id AND wp.active
+JOIN plan_exercises pe ON pe.plan_workout_id = pw.id AND pe.user_id = pw.user_id
+JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
+WHERE ws.user_id = @user_id AND ws.finished_at IS NOT NULL
+  AND ws.started_at >= @de AND ws.started_at < @ate
+  -- O que o app tirou por excesso não faltou.
+  AND NOT EXISTS (SELECT 1 FROM session_exercises se
+                   WHERE se.session_id = ws.id AND se.user_id = ws.user_id AND se.trim_choice = 'tirado'
+                     AND pe.exercise_id IN (se.exercise_id, se.substituted_from_exercise_id))
+ORDER BY ws.started_at, ws.id, pe.position;

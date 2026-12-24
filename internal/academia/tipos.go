@@ -83,11 +83,30 @@ type ExercicioDaSessao struct {
 	Exercicio  Exercicio   `json:"exercicio"`
 	Substituiu *Referencia `json:"substituiu"`
 	Alvo       *Alvo       `json:"alvo"`
-	Series     []Serie     `json:"series"`
-	UltimaVez  *UltimaVez  `json:"ultima_vez"`
+	// Reposicao diz que o exercício veio de outro treino da semana, onde ficou faltando.
+	Reposicao bool `json:"reposicao,omitempty"`
+	// Leve: hoje tem menos séries que o plano, e a carga não sobe.
+	Leve bool `json:"leve,omitempty"`
+	// Pulado é o motivo de não fazer (ou de parar no meio); nil quando não foi pulado.
+	Pulado *string `json:"pulado"`
+	// Tirado: quem pulou foi o app, porque o músculo já tinha séries demais.
+	Tirado bool `json:"tirado,omitempty"`
+	// Tirar sugere deixar o exercício de fora: o músculo dele passou do ponto depois de começar.
+	Tirar *Corte `json:"tirar,omitempty"`
+	// Excesso avisa que o músculo passou do ponto, sem nada que valha tirar.
+	Excesso *Excesso `json:"excesso,omitempty"`
+	mantido bool
+	// Observacao é o que foi anotado neste exercício hoje; as de outros dias vêm em Memorias.
+	Observacao *string    `json:"observacao"`
+	Series     []Serie    `json:"series"`
+	UltimaVez  *UltimaVez `json:"ultima_vez"`
 	// Parecido só vem quando o exercício ainda não tem peso no histórico e há outro próximo que
 	// tem. É referência, não sugestão de carga.
 	Parecido *Parecido `json:"parecido,omitempty"`
+	// Trocas são os substitutos já aprovados; só enquanto o exercício não tem série.
+	Trocas []Troca `json:"trocas,omitempty"`
+	// Parado: não melhora há alguns treinos; diz o que tentar hoje.
+	Parado *Plato `json:"parado,omitempty"`
 	// Progressao é a sugestão da progressão dupla; null quando não se aplica.
 	Progressao *Progressao `json:"progressao"`
 	// Memorias traz observações recentes do exercício para alertar na hora da execução.
@@ -116,6 +135,12 @@ type Estado struct {
 	Proximo *TreinoDoPlano `json:"proximo"`
 	// Recomendacao é o treino do dia com o porquê e os exercícios; só sem treino aberto.
 	Recomendacao *Recomendacao `json:"recomendacao"`
+	// Feito resume o treino de hoje; nil enquanto não houver um concluído. Com ele, a
+	// Recomendacao é a do próximo dia de treino.
+	Feito *TreinoDeHoje `json:"feito"`
+	// Reposicao é o que ficou sem fazer nesta semana e o destino de cada exercício; só sem
+	// treino aberto, e nil quando nada faltou.
+	Reposicao *Reposicao `json:"reposicao"`
 	// Semana são os treinos concluídos desde segunda-feira.
 	Semana []TreinoDaSemana `json:"semana"`
 	// Treinos são todos os do plano ativo, para escolher outro que não o sugerido.

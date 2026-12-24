@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -31,6 +32,7 @@ type Usuario func(context.Context) (pgtype.UUID, bool)
 // aconteceu; quanto XP isso vale não é assunto dela.
 type Emissor interface {
 	Emitir(ctx context.Context, q *db.Queries, uid pgtype.UUID, tipo, chave string, quando time.Time, payload any) ([]xp.Credito, error)
+	CreditosDoDia(ctx context.Context, q *db.Queries, uid pgtype.UUID, quando time.Time) ([]xp.Credito, error)
 	Fuso() *time.Location
 	MetaDaSemana(metas []xp.Meta, inicio time.Time) int
 }
@@ -73,6 +75,7 @@ func (s *Servico) Rotas() http.Handler {
 	r.Get("/exercicios/{exercicio}/foto", s.lerFotoExercicio)
 	r.Put("/exercicios/{exercicio}/foto", s.salvarFotoExercicio)
 	r.Delete("/exercicios/{exercicio}/foto", s.apagarFotoExercicio)
+	r.Post("/exercicios/{exercicio}/juntar", s.juntarExercicio)
 	r.Post("/importacao", s.importar)
 	r.Get("/progresso", s.listarProgresso)
 	r.Get("/progresso/{exercicio}", s.progressoDoExercicio)
@@ -98,6 +101,12 @@ func (s *Servico) Rotas() http.Handler {
 	r.Put("/treinador/pausas", s.pausarGrupo)
 	r.Post("/treinador/retomar", s.retomarGrupo)
 
+	r.Put("/semana", s.adaptarSemana)
+	r.Put("/checkin", s.salvarCheckin)
+	r.Post("/atividades-marcadas", s.planejarAtividade)
+	r.Delete("/atividades-marcadas/{atividade}", s.apagarAtividadePlanejada)
+	r.Post("/atividades-marcadas/{atividade}/resposta", s.confirmarAtividade)
+
 	r.Get("/agenda", s.agenda)
 	r.Put("/descansos/{dia}", s.marcarDescanso)
 	r.Delete("/descansos/{dia}", s.desmarcarDescanso)
@@ -109,9 +118,15 @@ func (s *Servico) Rotas() http.Handler {
 	r.Post("/treinos-feitos", s.registrarTreinoFeito)
 	r.Get("/treinos-feitos/{sessao}", s.treinoParaEditar)
 	r.Put("/treinos-feitos/{sessao}", s.editarTreino)
+	r.Get("/treinos-feitos/{sessao}/sobras/{exercicio}", s.lerSobras)
+	r.Put("/treinos-feitos/{sessao}/sobras/{exercicio}", s.anotarSobras)
 	r.Post("/sessoes", s.comecar)
 	r.Post("/sessoes/{sessao}/exercicios", s.adicionarExercicio)
 	r.Post("/sessoes/{sessao}/exercicios/{exercicio}/trocar", s.trocarExercicio)
+	r.Put("/sessoes/{sessao}/exercicios/{exercicio}/pulo", s.pularExercicio)
+	r.Delete("/sessoes/{sessao}/exercicios/{exercicio}/pulo", s.desfazerPulo)
+	r.Put("/sessoes/{sessao}/exercicios/{exercicio}/excesso", s.decidirExcesso)
+	r.Put("/sessoes/{sessao}/exercicios/{exercicio}/observacao", s.anotarExercicio)
 	r.Post("/sessoes/{sessao}/series", s.registrarSerie)
 	r.Post("/sessoes/{sessao}/concluir", s.concluir)
 	r.Delete("/sessoes/{sessao}", s.descartar)
@@ -199,6 +214,12 @@ type pedidoComecar struct {
 	TreinoID *int64 `json:"treino_id"`
 	// Curto começa só com os exercícios da versão curta.
 	Curto bool `json:"curto"`
+	// SemReposicao deixa de fora o exercício que ficou faltando em outro treino da semana.
+	SemReposicao bool `json:"sem_reposicao"`
+	// Leve começa com menos séries, sem subir a carga.
+	Leve bool `json:"leve"`
+	// SemEnxugar faz também o que o app tirou por excesso.
+	SemEnxugar bool `json:"sem_enxugar"`
 }
 
 func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
@@ -210,7 +231,7 @@ func (s *Servico) comecar(w http.ResponseWriter, r *http.Request) {
 	if !jsonhttp.Ler(w, r, &p) {
 		return
 	}
-	if err := s.comecarTreino(r.Context(), uid, p.TreinoID, p.Curto); err != nil {
+	if err := s.Comecar(r.Context(), uid, p.TreinoID, ComoComecar{Curto: p.Curto, SemReposicao: p.SemReposicao, Leve: p.Leve, SemEnxugar: p.SemEnxugar}); err != nil {
 		responderErro(w, err, "começar treino")
 		return
 	}
@@ -244,6 +265,12 @@ func (s *Servico) adicionarExercicio(w http.ResponseWriter, r *http.Request) {
 	s.responderEstado(w, r, uid, http.StatusOK)
 }
 
+type pedidoTroca struct {
+	ExercicioID int64 `json:"exercicio_id"`
+	// Aprovado é o nome de um substituto da lista que ainda não está no catálogo.
+	Aprovado string `json:"aprovado"`
+}
+
 // trocarExercicio põe um substituto no lugar (aparelho ocupado, dor). Só antes da primeira
 // série: depois disso as séries já feitas são do exercício original, e trocar mentiria
 // sobre elas. Nesse caso o caminho é adicionar o substituto como exercício novo.
@@ -256,9 +283,20 @@ func (s *Servico) trocarExercicio(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var p pedidoExercicioNaSessao
+	var p pedidoTroca
 	if !jsonhttp.Ler(w, r, &p) {
 		return
+	}
+	if p.ExercicioID == 0 && p.Aprovado != "" {
+		novo, ok, err := s.ExercicioAprovado(r.Context(), uid, p.Aprovado)
+		if err == nil && !ok {
+			err = naoEncontrado("esse substituto não está na lista de trocas aprovadas")
+		}
+		if err != nil {
+			responderErro(w, err, "cadastrar substituto")
+			return
+		}
+		p.ExercicioID = novo.ID
 	}
 	if err := s.TrocarNoTreinoAberto(r.Context(), uid, sessao, item, p.ExercicioID); err != nil {
 		responderErro(w, err, "trocar exercício")
@@ -371,6 +409,27 @@ func (s *Servico) fecharTreino(ctx context.Context, q *db.Queries, uid pgtype.UU
 	return s.contabilizar(ctx, q, uid, sessao, inicio.Time)
 }
 
+// acharRecordes compara as séries válidas de um treino com as anteriores e põe o nome de cada
+// exercício.
+func acharRecordes(itens []db.ListarExerciciosDaSessaoRow, atuais []serieComparavel, anteriores []db.SeriesAnterioresDosExerciciosDaSessaoRow) []Recorde {
+	base := make([]serieComparavel, 0, len(anteriores))
+	for _, l := range anteriores {
+		if l.Warmup {
+			continue
+		}
+		base = append(base, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
+	}
+	nomes := map[int64]string{}
+	for _, it := range itens {
+		nomes[it.ExerciseID] = it.Name
+	}
+	lista := recordes(atuais, base)
+	for i := range lista {
+		lista[i].Exercicio = nomes[lista[i].ExercicioID]
+	}
+	return lista
+}
+
 // contabilizar procura os recordes de um treino já concluído e conta o fato ao motor de XP,
 // com a hora do treino (quando): um treino registrado depois rende no dia em que foi feito.
 func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessao int64, quando time.Time) (Conclusao, error) {
@@ -414,26 +473,16 @@ func (s *Servico) contabilizar(ctx context.Context, q *db.Queries, uid pgtype.UU
 		}
 		feitasPorExercicio[doPlano]++
 	}
-	base := make([]serieComparavel, 0, len(anteriores))
-	for _, l := range anteriores {
-		if l.Warmup {
-			continue
+	c.Recordes = acharRecordes(itens, atuais, anteriores)
+	for _, it := range itens {
+		if it.TrimChoice.String == enxugoTirado { // o app tirou: não deixa o treino incompleto
+			feitasPorExercicio[it.ExerciseID] = math.MaxInt32
 		}
-		base = append(base, serieComparavel{exercicio: l.ExerciseID, carga: decimal(l.LoadKg), reps: inteiro(l.Reps)})
 	}
-	c.Recordes = recordes(atuais, base)
 	fatos, err := fatosParaMissoes(ctx, q, uid, sessao, atuais, anteriores, grupos, feitasPorExercicio)
 	if err != nil {
 		return c, err
 	}
-	nomes := map[int64]string{}
-	for _, it := range itens {
-		nomes[it.ExerciseID] = it.Name
-	}
-	for i := range c.Recordes {
-		c.Recordes[i].Exercicio = nomes[c.Recordes[i].ExercicioID]
-	}
-
 	fatos.SessaoID, fatos.Series, fatos.RegistroExato, fatos.Recordes = sessao, len(series), exato, len(c.Recordes)
 	creditos, err := s.emissor.Emitir(ctx, q, uid, xp.TreinoConcluido, fmt.Sprintf("sessao:%d", sessao), quando, fatos)
 	if err != nil {
@@ -603,7 +652,15 @@ func fatosParaMissoes(ctx context.Context, q *db.Queries, uid pgtype.UUID, sessa
 	p.Melhorados = len(recordes(atuais, daUltimaVez))
 
 	treino, err := q.TreinoDoPlanoDaSessao(ctx, db.TreinoDoPlanoDaSessaoParams{ID: sessao, UserID: uid})
-	if err != nil || !treino.Valid {
+	if err != nil {
+		return p, err
+	}
+	if !treino.Valid {
+		pedidas, err := q.SeriesPedidasNoTreinoAdaptado(ctx, db.SeriesPedidasNoTreinoAdaptadoParams{ID: sessao, UserID: uid})
+		p.Completo = len(pedidas) > 0
+		for _, pr := range pedidas {
+			p.Completo = p.Completo && feitasPorExercicio[pr.ExerciseID] >= pr.Sets
+		}
 		return p, err
 	}
 	previstas, err := q.SeriesPrevistasDoTreinoDoPlano(ctx, db.SeriesPrevistasDoTreinoDoPlanoParams{PlanWorkoutID: treino.Int64, UserID: uid})

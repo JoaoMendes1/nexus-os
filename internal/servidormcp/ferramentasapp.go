@@ -58,7 +58,24 @@ type entradaCorrigirSerie struct {
 
 type entradaTrocar struct {
 	Exercicio string `json:"exercicio" jsonschema:"exercício do treino em andamento que sai"`
-	Por       string `json:"por" jsonschema:"exercício do catálogo que entra no lugar"`
+	Por       string `json:"por" jsonschema:"exercício que entra no lugar: um nome de trocas (treino_do_dia) ou outro do catálogo"`
+}
+
+type entradaPular struct {
+	Exercicio string `json:"exercicio" jsonschema:"exercício do treino em andamento que o usuário vai pular"`
+	Motivo    string `json:"motivo,omitempty" jsonschema:"o motivo, com as palavras do usuário (até 200 letras); obrigatório, menos para desfazer ou com sugestao"`
+	Sugestao  bool   `json:"sugestao,omitempty" jsonschema:"true aceita a sugestão do app de tirar este exercício por excesso (o tirar em treino_do_dia); não precisa de motivo"`
+	Desfazer  bool   `json:"desfazer,omitempty" jsonschema:"true volta o exercício para a lista do que falta"`
+}
+
+type entradaObservacao struct {
+	Exercicio  string `json:"exercicio" jsonschema:"exercício do treino em andamento"`
+	Observacao string `json:"observacao" jsonschema:"a observação inteira, com as palavras do usuário (até 500 letras); substitui a que já existia, e vazia apaga"`
+}
+
+type entradaJuntar struct {
+	Sai  string `json:"sai" jsonschema:"nome exato do exercício que deixa de existir (veja listar_exercicios)"`
+	Fica string `json:"fica" jsonschema:"nome exato do exercício que continua e recebe o histórico do outro"`
 }
 
 type entradaDescanso struct {
@@ -202,14 +219,36 @@ func exercicioDoTreinoAberto(e academia.Estado, nome string) (academia.Exercicio
 
 type entradaResposta struct {
 	Motivo string `json:"motivo" jsonschema:"descanso (foi folga), sem_tempo, cansaco (ou doença), dor, compromisso (viagem, evento) ou sem_vontade"`
-	Grupo  string `json:"grupo,omitempty" jsonschema:"só com motivo dor: o grupo muscular que dói (ex.: Ombros)"`
-	Dias   int    `json:"dias,omitempty" jsonschema:"só com motivo dor: quantos dias pausar, contando hoje; vazio é 7"`
+	Grupo  string `json:"grupo,omitempty" jsonschema:"só com motivo dor: o grupo muscular (ex.: Ombros) ou a região (Joelho, Quadril, Tornozelo, Lombar, Ombro, Cotovelo, Punho, Pescoço)"`
+	Tipo   string `json:"tipo,omitempty" jsonschema:"só com motivo dor: dor, dor_muscular, lesao_leve ou lesao; vazio é dor"`
+	Alerta bool   `json:"alerta,omitempty" jsonschema:"só com motivo dor: há sinal de alerta (veja pausar_grupo)"`
+	Dias   int    `json:"dias,omitempty" jsonschema:"só com motivo dor: quantos dias pausar, contando hoje; vazio usa o padrão do tipo"`
 }
 
 type entradaPausa struct {
-	Grupo   string `json:"grupo" jsonschema:"grupo muscular do catálogo (ex.: Ombros)"`
-	Dias    int    `json:"dias,omitempty" jsonschema:"quantos dias pausar, contando hoje (1 a 60); vazio é 7"`
-	Retomar bool   `json:"retomar,omitempty" jsonschema:"true acaba com a pausa antes da hora"`
+	Grupo   string `json:"grupo" jsonschema:"grupo muscular do catálogo (ex.: Ombros) ou região (Joelho, Quadril, Tornozelo, Lombar, Ombro, Cotovelo, Punho, Pescoço)"`
+	Tipo    string `json:"tipo,omitempty" jsonschema:"dor_muscular (dor de treino, 2 dias), dor (7), lesao_leve (7, e mais 7 voltando aos poucos) ou lesao (14, e mais 14 voltando); vazio é dor"`
+	Alerta  bool   `json:"alerta,omitempty" jsonschema:"true se houver sinal de alerta: dor muito forte ou piorando, inchaço grande, estalo na hora, deformação, dormência ou formigamento, perda de força, ou não conseguir apoiar o peso"`
+	Dias    int    `json:"dias,omitempty" jsonschema:"quantos dias pausar, contando hoje (1 a 60); vazio usa o padrão do tipo"`
+	Retomar bool   `json:"retomar,omitempty" jsonschema:"true acaba com a pausa antes da hora; lesão passa antes pela volta aos poucos"`
+}
+
+type entradaComoEstou struct {
+	Sono       int `json:"sono" jsonschema:"1 dormiu mal, 2 normal, 3 dormiu bem"`
+	Disposicao int `json:"disposicao" jsonschema:"1 baixa, 2 normal, 3 alta"`
+}
+
+type entradaSemana struct {
+	Dias int `json:"dias" jsonschema:"treinos nesta semana, contando os já feitos (1 a 7); 0 volta ao plano e à meta de sempre"`
+}
+
+type entradaMarcarEsporte struct {
+	Tipo        string `json:"tipo,omitempty" jsonschema:"futebol, futevolei, volei, volei_praia, corrida, corrida_praia, bicicleta, caminhada, natacao, basquete, tenis, beach_tennis, luta, eliptico ou remo"`
+	Data        string `json:"data,omitempty" jsonschema:"o dia, AAAA-MM-DD, para um jogo só; não use junto com dia_da_semana"`
+	DiaDaSemana int    `json:"dia_da_semana,omitempty" jsonschema:"1 (segunda) a 7 (domingo), para o que se repete toda semana"`
+	Minutos     int    `json:"minutos,omitempty" jsonschema:"duração prevista"`
+	Esforco     string `json:"esforco,omitempty" jsonschema:"leve, medio ou forte; vazio se o usuário não disse"`
+	Desmarcar   int64  `json:"desmarcar,omitempty" jsonschema:"id de um esporte marcado (\"marcadas\" do treinador) para tirar; os outros campos são ignorados"`
 }
 
 func (s *Servidor) registrarFerramentasDoApp() {
@@ -217,7 +256,9 @@ func (s *Servidor) registrarFerramentasDoApp() {
 		"Grava por que o usuário não treinou nos dias que o treinador perguntou (\"perguntar\" em treino_do_dia). Descanso tira "+
 			"os dias das faltas; dor põe o grupo em pausa, e os exercícios dele saem dos próximos treinos.",
 		func(ctx context.Context, c chamador, in entradaResposta) (string, error) {
-			t, err := s.academia.ResponderFalta(ctx, c.uid, academia.RespostaDaFalta{Motivo: in.Motivo, Grupo: in.Grupo, Dias: in.Dias}, time.Now())
+			t, err := s.academia.ResponderFalta(ctx, c.uid, academia.RespostaDaFalta{
+				Motivo: in.Motivo, Dor: academia.Dor{Onde: in.Grupo, Tipo: in.Tipo, Dias: in.Dias, Alerta: in.Alerta},
+			}, time.Now())
 			if err != nil {
 				return "", err
 			}
@@ -225,14 +266,58 @@ func (s *Servidor) registrarFerramentasDoApp() {
 		})
 
 	ferramenta(s, "pausar_grupo", EscopoRegistrar,
-		"Tira um grupo muscular dos treinos por alguns dias, por dor ou lesão, ou o traz de volta (retomar). O plano não muda.",
+		"Tira dos treinos, por alguns dias, o que usa um grupo muscular ou uma região com dor ou lesão, ou o traz de volta "+
+			"(retomar). O resto do treino continua e o plano não muda. Não dê diagnóstico: pergunte pelos sinais de alerta e, se "+
+			"houver algum, diga para procurar atendimento antes de voltar.",
 		func(ctx context.Context, c chamador, in entradaPausa) (string, error) {
 			var t academia.Treinador
 			var err error
 			if in.Retomar {
 				t, err = s.academia.RetomarGrupo(ctx, c.uid, in.Grupo, time.Now())
 			} else {
-				t, err = s.academia.PausarGrupo(ctx, c.uid, in.Grupo, in.Dias, time.Now())
+				t, err = s.academia.PausarGrupo(ctx, c.uid, academia.Dor{Onde: in.Grupo, Tipo: in.Tipo, Dias: in.Dias, Alerta: in.Alerta}, time.Now())
+			}
+			if err != nil {
+				return "", err
+			}
+			return emJSON(t)
+		})
+
+	ferramenta(s, "como_estou", EscopoRegistrar,
+		"Grava como o usuário acordou hoje (sono e disposição) e devolve o que o treinador recomenda: treino normal, leve ou "+
+			"descanso, com o porquê. Só com o que ele disse.",
+		func(ctx context.Context, c chamador, in entradaComoEstou) (string, error) {
+			t, err := s.academia.SalvarCheckin(ctx, c.uid, academia.Checkin{Sono: in.Sono, Disposicao: in.Disposicao}, time.Now())
+			if err != nil {
+				return "", err
+			}
+			return emJSON(t)
+		})
+
+	ferramenta(s, "adaptar_semana", EscopoRegistrar,
+		"Diz quantos treinos o usuário quer fazer nesta semana (ex.: 3, numa semana corrida). Com 4 ou menos, e menos do que o "+
+			"plano tem, o app monta treinos com os exercícios do próprio plano para nenhum músculo ficar de fora. Vale só até "+
+			"domingo: o plano e a meta de sempre não mudam. A \"sugestao\" em treinador.semana diz quando vale a pena oferecer.",
+		func(ctx context.Context, c chamador, in entradaSemana) (string, error) {
+			t, err := s.academia.AdaptarSemana(ctx, c.uid, in.Dias, time.Now())
+			if err != nil {
+				return "", err
+			}
+			return emJSON(t)
+		})
+
+	ferramenta(s, "marcar_esporte", EscopoRegistrar,
+		"Marca um esporte que ainda vai acontecer (um jogo no sábado, ou futebol toda quarta), para os treinos em volta pouparem "+
+			"os músculos dele, ou desmarca. O que já aconteceu vai em registrar_cardio.",
+		func(ctx context.Context, c chamador, in entradaMarcarEsporte) (string, error) {
+			var t academia.Treinador
+			var err error
+			if in.Desmarcar != 0 {
+				t, err = s.academia.ApagarAtividadePlanejada(ctx, c.uid, in.Desmarcar, time.Now())
+			} else {
+				t, err = s.academia.PlanejarAtividade(ctx, c.uid, academia.PlanoDeAtividade{
+					Data: in.Data, DiaDaSemana: in.DiaDaSemana, Tipo: in.Tipo, Minutos: in.Minutos, Esforco: &in.Esforco,
+				}, time.Now())
 			}
 			if err != nil {
 				return "", err
@@ -416,7 +501,8 @@ func (s *Servidor) registrarFerramentasDoApp() {
 	ferramenta(s, "trocar_exercicio", EscopoRegistrar,
 		"No treino em andamento, põe outro exercício no lugar de um que ainda não teve série (aparelho ocupado, dor). "+
 			"Muda só o treino de hoje; para mudar o plano, use editar_treino_do_plano. Se o exercício já tem séries, "+
-			"registre o substituto com registrar_serie, que o põe no fim.",
+			"registre o substituto com registrar_serie, que o põe no fim. Prefira os substitutos de \"trocas\" no treino_do_dia, "+
+			"já aprovados e com o motivo; o que ainda não estiver no catálogo é cadastrado sozinho.",
 		func(ctx context.Context, c chamador, in entradaTrocar) (string, error) {
 			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
 			if err != nil {
@@ -426,7 +512,12 @@ func (s *Servidor) registrarFerramentasDoApp() {
 			if err != nil {
 				return "", err
 			}
-			novo, err := s.academia.ExercicioPorNome(ctx, c.uid, in.Por)
+			novo, aprovado, err := s.academia.ExercicioAprovado(ctx, c.uid, in.Por)
+			if err == nil && !aprovado {
+				var ex academia.Exercicio
+				ex, err = s.academia.ExercicioPorNome(ctx, c.uid, in.Por)
+				novo = academia.Referencia{ID: ex.ID, Nome: ex.Nome}
+			}
 			if err != nil {
 				return "", err
 			}
@@ -434,6 +525,78 @@ func (s *Servidor) registrarFerramentasDoApp() {
 				return "", err
 			}
 			return emJSON(map[string]any{"saiu": it.Exercicio.Nome, "entrou": novo.Nome})
+		})
+
+	ferramenta(s, "pular_exercicio", EscopoRegistrar,
+		"No treino em andamento, marca um exercício como pulado, com o motivo (\"a academia fecha em 10 minutos\", dor, "+
+			"aparelho ocupado). O motivo aparece na agenda e no historico. Não apaga séries já feitas nem muda o plano. "+
+			"Pergunte o motivo se o usuário não disser. Registrar uma série depois desfaz o pulo; desfazer=true também.",
+		func(ctx context.Context, c chamador, in entradaPular) (string, error) {
+			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
+			if err != nil {
+				return "", err
+			}
+			it, err := exercicioDoTreinoAberto(e, in.Exercicio)
+			if err != nil {
+				return "", err
+			}
+			if in.Desfazer {
+				if err := s.academia.DesfazerPulo(ctx, c.uid, e.Sessao.ID, it.ID); err != nil {
+					return "", err
+				}
+				return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "pulado": false})
+			}
+			if in.Sugestao {
+				if err := s.academia.DecidirExcesso(ctx, c.uid, e.Sessao.ID, it.ID, true); err != nil {
+					return "", err
+				}
+				return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "tirado": true})
+			}
+			if err := s.academia.PularNoTreinoAberto(ctx, c.uid, e.Sessao.ID, it.ID, in.Motivo); err != nil {
+				return "", err
+			}
+			return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "pulado": true, "motivo": strings.TrimSpace(in.Motivo), "series_que_ficam": len(it.Series)})
+		})
+
+	ferramenta(s, "anotar_observacao", EscopoRegistrar,
+		"Anota uma observação num exercício do treino em andamento (dor, execução, regulagem, como foi). Ela volta como "+
+			"lembrete na próxima vez do exercício e aparece na agenda e no historico. Substitui a observação que já houver: "+
+			"veja a atual em treino_do_dia e mande o texto completo se for acrescentar. Para o treino inteiro, use as notas "+
+			"de concluir_treino.",
+		func(ctx context.Context, c chamador, in entradaObservacao) (string, error) {
+			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
+			if err != nil {
+				return "", err
+			}
+			it, err := exercicioDoTreinoAberto(e, in.Exercicio)
+			if err != nil {
+				return "", err
+			}
+			if err := s.academia.AnotarNoTreinoAberto(ctx, c.uid, e.Sessao.ID, it.ID, in.Observacao); err != nil {
+				return "", err
+			}
+			return emJSON(map[string]any{"exercicio": it.Exercicio.Nome, "observacao": strings.TrimSpace(in.Observacao), "antes": it.Observacao})
+		})
+
+	ferramenta(s, "juntar_exercicios", EscopoRegistrar,
+		"Junta dois cadastros do mesmo aparelho com nomes diferentes: tudo do que sai (séries, notas, plano, treino em "+
+			"andamento) passa para o que fica, sem regravar nada, e o que sai deixa de existir. Não dá para desfazer. "+
+			"Só use quando o usuário disser que é o mesmo aparelho; mostre qual nome fica e qual sai e peça confirmação "+
+			"antes de chamar. Se por_lado_diferente vier true, avise que a carga passa a aparecer do jeito do que ficou.",
+		func(ctx context.Context, c chamador, in entradaJuntar) (string, error) {
+			sai, err := s.exercicioPeloNomeExato(ctx, c, in.Sai)
+			if err != nil {
+				return "", err
+			}
+			fica, err := s.exercicioPeloNomeExato(ctx, c, in.Fica)
+			if err != nil {
+				return "", err
+			}
+			r, err := s.academia.JuntarExercicios(ctx, c.uid, sai.ID, fica.ID)
+			if err != nil {
+				return "", err
+			}
+			return emJSON(map[string]any{"juntado": r})
 		})
 
 	ferramenta(s, "marcar_descanso", EscopoRegistrar,
@@ -500,6 +663,21 @@ func (s *Servidor) registrarFerramentasDoApp() {
 			}
 			return emJSON(map[string]any{"meta_dias_por_semana": in.Dias})
 		})
+}
+
+// exercicioPeloNomeExato não aceita nome parcial: a junção não se desfaz, então um nome que só
+// combina em parte não pode escolher o exercício.
+func (s *Servidor) exercicioPeloNomeExato(ctx context.Context, c chamador, nome string) (academia.Exercicio, error) {
+	lista, err := s.academia.Exercicios(ctx, c.uid)
+	if err != nil {
+		return academia.Exercicio{}, err
+	}
+	for _, ex := range lista {
+		if academia.MesmoNome(ex.Nome, nome) {
+			return ex, nil
+		}
+	}
+	return academia.Exercicio{}, &academia.Erro{Status: http.StatusNotFound, Mensagem: fmt.Sprintf("nenhum exercício com o nome exato %q; veja listar_exercicios", nome)}
 }
 
 // diaDoDescanso entende o dia dito; "amanhã" vale aqui, porque descanso se marca adiantado.

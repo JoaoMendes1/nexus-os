@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -45,21 +47,38 @@ func (s *Servico) EstadoDoTreino(ctx context.Context, uid pgtype.UUID) (Estado, 
 	return s.montarEstado(ctx, uid)
 }
 
+// ComoComecar são as escolhas de quem começa um treino do plano. O valor zero é o treino inteiro,
+// com o que houver para repor hoje.
+type ComoComecar struct {
+	// Curto deixa só os exercícios da versão curta, sem reposição.
+	Curto bool
+	// SemReposicao deixa de fora o exercício que ficou faltando em outro treino da semana.
+	SemReposicao bool
+	// Leve faz menos séries de cada exercício e segura a carga, sem reposição.
+	Leve bool
+	// SemEnxugar faz também o que o app tirou por excesso de séries do músculo.
+	SemEnxugar bool
+}
+
 // Comecar abre a sessão e copia para ela os exercícios do treino do plano, na ordem. Daqui
-// em diante a sessão é independente: mudar o plano não mexe nela. treinoID nil é treino livre.
-func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64) error {
-	return s.comecarTreino(ctx, uid, treinoID, false)
-}
-
-// ComecarCurto abre a sessão só com os exercícios da versão curta do treino.
-func (s *Servico) ComecarCurto(ctx context.Context, uid pgtype.UUID, treinoID int64) error {
-	return s.comecarTreino(ctx, uid, &treinoID, true)
-}
-
-func (s *Servico) comecarTreino(ctx context.Context, uid pgtype.UUID, treinoID *int64, curto bool) error {
+// em diante a sessão é independente: mudar o plano não mexe nela. treinoID nil é treino livre, e
+// zero é o treino montado para a semana adaptada.
+func (s *Servico) Comecar(ctx context.Context, uid pgtype.UUID, treinoID *int64, como ComoComecar) error {
 	var treino pgtype.Int8
+	var variacao pgtype.Text
 	var itens []ItemDoDia
-	if treinoID != nil {
+	if treinoID != nil && *treinoID == idAdaptado {
+		t, f, err := s.treinoAdaptadoDeAgora(ctx, uid, time.Now())
+		if err != nil {
+			return err
+		}
+		variacao = pgtype.Text{String: t.nome, Valid: true}
+		itens, _ = cortarPausados(f, t.itens)
+		if _, err := s.enxugarItens(ctx, uid, f, itens); err != nil {
+			return err
+		}
+		itens = versaoEscolhida(itens, como)
+	} else if treinoID != nil {
 		existe, err := s.q.TreinoDoPlanoExiste(ctx, db.TreinoDoPlanoExisteParams{ID: *treinoID, UserID: uid})
 		if err != nil {
 			return err
@@ -68,7 +87,7 @@ func (s *Servico) comecarTreino(ctx context.Context, uid pgtype.UUID, treinoID *
 			return naoEncontrado("treino do plano não encontrado")
 		}
 		treino = pgtype.Int8{Int64: *treinoID, Valid: true}
-		if itens, err = s.itensParaComecar(ctx, uid, *treinoID, curto); err != nil {
+		if itens, err = s.itensParaComecar(ctx, uid, *treinoID, como); err != nil {
 			return err
 		}
 	}
@@ -86,13 +105,28 @@ func (s *Servico) comecarTreino(ctx context.Context, uid pgtype.UUID, treinoID *
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		sessao, err := q.CriarSessaoDeTreino(ctx, db.CriarSessaoDeTreinoParams{UserID: uid, PlanWorkoutID: treino})
+		sessao, err := q.CriarSessaoDeTreino(ctx, db.CriarSessaoDeTreinoParams{UserID: uid, PlanWorkoutID: treino, Variation: variacao})
 		if err != nil {
 			return err
 		}
 		for _, item := range itens {
+			var repor pgtype.Int2
+			if item.Repor != nil {
+				repor = pgtype.Int2{Int16: int16(item.Alvo.Series), Valid: true}
+			}
+			var alvo pgtype.Int2
+			if item.SegurarCarga || variacao.Valid {
+				alvo = pgtype.Int2{Int16: int16(item.Alvo.Series), Valid: true}
+			}
+			var motivo, decisao pgtype.Text
+			if item.Tirar != nil {
+				motivo, decisao = pgtype.Text{String: item.Tirar.resumo, Valid: true}, pgtype.Text{String: enxugoTirado, Valid: true}
+			} else if item.mantido {
+				decisao = pgtype.Text{String: enxugoMantido, Valid: true}
+			}
 			if _, err := q.AdicionarExercicioNaSessao(ctx, db.AdicionarExercicioNaSessaoParams{
-				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID,
+				UserID: uid, SessionID: sessao, ExerciseID: item.Exercicio.ID, MakeupSets: repor, TargetSets: alvo, HoldLoad: item.SegurarCarga,
+				SkipReason: motivo, TrimChoice: decisao,
 			}); err != nil {
 				return err
 			}
@@ -120,8 +154,15 @@ func (s *Servico) RegistrarSerie(ctx context.Context, uid pgtype.UUID, sessao in
 		return err
 	}
 	aquecimento := p.Aquecimento != nil && *p.Aquecimento
-	_, err = s.q.RegistrarSerie(ctx, db.RegistrarSerieParams{
-		UserID: uid, SessionExerciseID: p.SessaoExercicioID, LoadKg: carga, Reps: reps, Rir: rir, Warmup: aquecimento,
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if _, err := q.RegistrarSerie(ctx, db.RegistrarSerieParams{
+			UserID: uid, SessionExerciseID: p.SessaoExercicioID, LoadKg: carga, Reps: reps, Rir: rir, Warmup: aquecimento,
+		}); err != nil {
+			return err
+		}
+		// Fez uma série: o exercício não está mais pulado.
+		return q.LimparMotivoDePular(ctx, db.LimparMotivoDePularParams{ID: p.SessaoExercicioID, UserID: uid})
 	})
 	if violouUnico(err) {
 		// Dois envios quase juntos: o segundo perdeu a corrida pelo número da série.
@@ -194,6 +235,15 @@ func (s *Servico) ExercicioPorNome(ctx context.Context, uid pgtype.UUID, nome st
 	}
 	escolhido, ok := EscolherPorNome(nomes, nome)
 	if !ok {
+		// Nome de um cadastro que foi juntado a outro: vale o que ficou.
+		for _, l := range linhas {
+			if slices.ContainsFunc(l.MergedNames, func(n string) bool { return normalizarNome(n) == normalizarNome(nome) }) {
+				escolhido, ok = l.Name, true
+				break
+			}
+		}
+	}
+	if !ok {
 		return Exercicio{}, naoEncontrado(mensagemSemNome(nomes, nome))
 	}
 	for _, l := range linhas {
@@ -261,6 +311,9 @@ func normalizarNome(s string) string {
 	return strings.Join(strings.Fields(semAcento.Replace(strings.ToLower(s))), " ")
 }
 
+// MesmoNome compara dois nomes sem ligar para maiúsculas, acentos e espaços.
+func MesmoNome(a, b string) bool { return normalizarNome(a) == normalizarNome(b) }
+
 // HistoricoDoExercicio é o progresso de um exercício: treinos, recordes e quadro.
 func (s *Servico) HistoricoDoExercicio(ctx context.Context, uid pgtype.UUID, id int64) (ProgressoDoExercicio, error) {
 	ex, err := s.q.BuscarExercicio(ctx, db.BuscarExercicioParams{ID: id, UserID: uid})
@@ -278,7 +331,7 @@ func (s *Servico) HistoricoDoExercicio(ctx context.Context, uid pgtype.UUID, id 
 	series := make([]serieDoHistorico, 0, len(linhas))
 	for _, l := range linhas {
 		series = append(series, serieDoHistorico{
-			sessao: l.SessaoID, data: l.StartedAt.Time, importado: l.Imported, treino: texto(l.Treino),
+			sessao: l.SessaoID, data: l.StartedAt.Time, importado: l.Imported, treino: texto(nomeDaSessao(l.Treino, l.Variation)),
 			SerieFeita: SerieFeita{CargaKg: decimal(l.LoadKg), Reps: l.Reps.Int32, RIR: inteiro(l.Rir), Aquecimento: l.Warmup},
 		})
 	}

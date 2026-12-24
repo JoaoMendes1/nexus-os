@@ -78,7 +78,7 @@ it('sem treino aberto, mostra o recomendado com o porquê e começa por ele', as
   fireEvent.click((await screen.findAllByRole('button', { name: /Começar treino de pernas/ }))[0])
 
   await screen.findByRole('heading', { name: 'Leg press de teste' })
-  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 1, curto: false } })
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes', metodo: 'POST', corpo: { treino_id: 1, curto: false, sem_reposicao: false, leve: false, sem_enxugar: false } })
   // Alvo com carga por lado, e a última vez.
   expect(screen.getAllByText(/60 kg de cada lado \(120 kg no total\)/).length).toBeGreaterThan(0)
   expect(screen.getAllByText('55 kg × 12').length).toBeGreaterThan(0)
@@ -172,9 +172,9 @@ it('depois de concluir, mostra o XP e os recordes do treino', async () => {
   fireEvent.click((await screen.findAllByRole('button', { name: /Terminar treino/ }))[0])
   fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
   const resumo = await screen.findByRole('status', { name: 'Treino concluído' })
-  expect(resumo).toHaveTextContent('+150 XP')
-  expect(resumo).toHaveTextContent('Recorde pessoal: +50')
-  expect(resumo).toHaveTextContent('Leg press de teste: 125 kg × 11')
+  expect(resumo).toHaveTextContent('+150')
+  expect(resumo).toHaveTextContent('Recorde pessoal +50')
+  expect(resumo).toHaveTextContent('Leg press de teste125 kg × 11')
 })
 
 it('segundo treino do dia: diz que não rende XP', async () => {
@@ -228,4 +228,277 @@ it('subir sem saber o próximo peso parte do que foi feito, não da meta do plan
   await screen.findByRole('heading', { name: 'Leg press de teste' })
   expect((screen.getByLabelText('Peso de cada lado (kg)') as HTMLInputElement).value).toBe('70')
   expect(screen.getByText(/mais de/)).toBeInTheDocument()
+})
+
+// Dois exercícios, para conferir para onde a tela vai depois de pular.
+function comDois(pulado: string | null, parecido = false): Estado {
+  const base = comTreino([])
+  const [leg] = base.sessao!.exercicios
+  const cadeira = { ...exercicio, id: 8, nome: 'Cadeira de teste', por_lado: false }
+  return {
+    ...base,
+    sessao: {
+      ...base.sessao!,
+      exercicios: [
+        { ...leg, pulado, ...(parecido ? { ultima_vez: null, parecido: { exercicio: cadeira, ultima_vez: { data: '2026-12-08T18:00:00Z', series: [{ numero: 1, carga_kg: 66, reps: 12, rir: null }] } } } : {}) },
+        { ...leg, id: 12, posicao: 2, exercicio: { ...cadeira, id: 9, nome: 'Flexora de teste' } },
+      ],
+    },
+  }
+}
+
+it('pular pede o motivo, vai para o próximo e dá para desfazer', async () => {
+  respostas = [comDois(null), comDois('A academia vai fechar'), comDois(null)]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Pular este exercício' }))
+  fireEvent.click(screen.getByRole('button', { name: 'A academia vai fechar' }))
+  await screen.findByRole('heading', { name: 'Flexora de teste' })
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/pulo', metodo: 'PUT', corpo: { motivo: 'A academia vai fechar' } })
+
+  fireEvent.click(screen.getAllByRole('button', { name: /Leg press de teste/ })[0])
+  expect(await screen.findByText('Pulado')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Salvar série/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Vou fazer' }))
+  await screen.findByRole('button', { name: 'Salvar série 1' })
+  expect(chamadas[2]).toMatchObject({ url: '/api/academia/sessoes/3/exercicios/11/pulo', metodo: 'DELETE' })
+})
+
+it('juntar passa o parecido para o nome que fica, segurando para confirmar', async () => {
+  const semMeta = (e: Estado): Estado => ({
+    ...e,
+    sessao: { ...e.sessao!, exercicios: e.sessao!.exercicios.map((x) => ({ ...x, alvo: { ...alvoA, carga_kg: null } })) },
+  })
+  respostas = [semMeta(comDois(null, true)), semMeta(comDois(null))]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'É o mesmo aparelho: juntar' }))
+  // O nome do treino já vem escolhido para ficar.
+  expect(screen.getByRole('radio', { name: 'Leg press de teste' })).toBeChecked()
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Juntar em Leg press de teste' }))
+  await waitFor(() => expect(chamadas).toHaveLength(2))
+  expect(chamadas[1]).toEqual({ url: '/api/academia/exercicios/8/juntar', metodo: 'POST', corpo: { fica_id: 7 } })
+  // O peso que veio junto já aparece preenchido: 110 kg no total são 55 de cada lado.
+  await waitFor(() => expect(screen.getByLabelText('Peso de cada lado (kg)')).toHaveValue('55'))
+})
+
+it('mostra o que ficou faltando, quando volta e deixa começar sem a reposição', async () => {
+  const rosca = { ...exercicio, id: 8, nome: 'Rosca de teste', por_lado: false }
+  const falta = { grupo: 'Bíceps', treino: 'Treino B', data: '2026-12-14', series_do_plano: 3, series_que_faltaram: 3 }
+  respostas = [
+    {
+      ...semTreino,
+      recomendacao: {
+        ...semTreino.recomendacao!,
+        exercicios: [
+          ...semTreino.recomendacao!.exercicios,
+          { exercicio: rosca, alvo: { ...alvoA, series: 2 }, ultima_vez: null, progressao: null, repor: { treino: 'Treino B', data: '2026-12-14' } },
+        ],
+      },
+      reposicao: {
+        frase: '1 volta nesta semana.',
+        exercicios: [
+          { ...falta, exercicio_id: 9, nome: 'Remada de teste', destino: 'coberto', porque: 'Não faz falta.', em: null },
+          { ...falta, exercicio_id: 8, nome: 'Rosca de teste', destino: 'repor', porque: 'É prioridade sua.', em: { data: '2026-01-01', treino: 'Treino A', series: 2 } },
+        ],
+      },
+    },
+    comTreino([]),
+  ]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  const cartao = await screen.findByRole('region', { name: 'O que ficou faltando' })
+  const linhas = [...cartao.querySelectorAll('li')].map((l) => l.textContent)
+  expect(linhas[0]).toContain('Rosca de teste2 séries na quinta, junto com o Treino A')
+  expect(linhas[1]).toContain('Remada de teste')
+  expect(screen.getByText('Faltou no Treino B')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Hoje não' }))
+  expect(screen.queryByText('Faltou no Treino B')).not.toBeInTheDocument()
+  fireEvent.click(screen.getAllByRole('button', { name: /Começar/ })[0])
+  await waitFor(() => expect(chamadas.at(-1)?.corpo).toEqual({ treino_id: 1, curto: false, sem_reposicao: true, leve: false, sem_enxugar: false }))
+})
+
+it('com o treino de hoje feito, mostra o resultado e o próximo dia, sem mandar treinar de novo', async () => {
+  const amanha = new Date()
+  amanha.setDate(amanha.getDate() + 1)
+  const data = `${amanha.getFullYear()}-${String(amanha.getMonth() + 1).padStart(2, '0')}-${String(amanha.getDate()).padStart(2, '0')}`
+  respostas = [
+    {
+      ...semTreino,
+      recomendacao: { ...semTreino.recomendacao!, data, motivo: 'Até lá, 2 dias de descanso para pernas.' },
+      feito: { treinos: ['Treino B'], grupos: ['Costas'], minutos: 100, series: 24, creditos: [{ atributo: 'forca', xp: 100, motivo: 'treino_concluido' }], recordes: [] },
+    },
+    comTreino([]),
+  ]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  const resultado = await screen.findByRole('region', { name: 'Treino concluído' })
+  expect(resultado).toHaveTextContent('Treino de costas feito')
+  expect(resultado).toHaveTextContent('1h40')
+  const proximo = screen.getByRole('region', { name: 'Próximo treino' })
+  expect(proximo).toHaveTextContent('amanhãTreino de pernas')
+  expect(screen.queryByText('O que fazer hoje')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Começar/ })).not.toBeInTheDocument()
+  // Quem quiser treinar outra vez ainda consegue.
+  fireEvent.click(screen.getByRole('button', { name: 'Treinar de novo hoje' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Treino A' }))
+  await waitFor(() => expect(chamadas.at(-1)).toMatchObject({ metodo: 'POST', corpo: { treino_id: 1 } }))
+})
+
+// O mesmo treino, com a observação de hoje e o lembrete de outro dia.
+function comObservacao(observacao: string | null): Estado {
+  const e = comTreino([{ id: 50, numero: 1, carga_kg: 125, reps: 11, rir: null }])
+  Object.assign(e.sessao!.exercicios[0], {
+    observacao,
+    memorias: [
+      { id: 2, tipo: 'regulagem', titulo: 'Regulagem', texto: 'Banco no furo 4', data: '2026-12-10' },
+      { id: 1, tipo: 'exercicio', titulo: 'Leg press', texto: 'Joelho estalou', data: '2026-12-08' },
+    ],
+  })
+  return e
+}
+
+it('anota a observação do exercício e mostra a de outro dia como lembrete', async () => {
+  respostas = [comObservacao(null), comObservacao('Pés mais altos')]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Joelho estalou')).toBeInTheDocument()
+  expect(screen.queryByText('Banco no furo 4')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Anotar observação' }))
+  fireEvent.change(screen.getByLabelText('Observação deste exercício'), { target: { value: ' Pés mais altos ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  expect(await screen.findByText('Sua observação de hoje')).toBeInTheDocument()
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/observacao', metodo: 'PUT', corpo: { observacao: 'Pés mais altos' } })
+  expect(localStorage.length).toBe(0)
+})
+
+it('observação sem salvar volta ao abrir a tela e entra antes de concluir', async () => {
+  localStorage.setItem('nexus.observacao.11', 'Doeu o joelho')
+  respostas = [comObservacao(null), comObservacao('Doeu o joelho'), semTreino]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByLabelText('Observação deste exercício')).toHaveValue('Doeu o joelho')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Terminar treino' })[0])
+  fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+  await waitFor(() => expect(chamadas).toHaveLength(3))
+  expect(chamadas[1]).toMatchObject({ url: '/api/academia/sessoes/3/exercicios/11/observacao', corpo: { observacao: 'Doeu o joelho' } })
+  expect(chamadas[2].url).toBe('/api/academia/sessoes/3/concluir')
+  expect(localStorage.length).toBe(0)
+})
+
+it('sem sinal, a observação não se perde', async () => {
+  respostas = [comObservacao(null)]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Anotar observação' }))
+  fireEvent.change(screen.getByLabelText('Observação deste exercício'), { target: { value: 'Ombro' } })
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  expect(await screen.findByText(/ficou guardado neste aparelho/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Observação deste exercício')).toHaveValue('Ombro')
+  expect(localStorage.getItem('nexus.observacao.11')).toBe('Ombro')
+})
+
+const corte = { musculo: 'tríceps', porque: 'O treino teria 12 séries de tríceps.' }
+
+it('o que o app tirou por excesso fica fora da lista, com o porquê e a volta', async () => {
+  const coice = { ...exercicio, id: 8, nome: 'Coice de teste' }
+  const rec = semTreino.recomendacao!
+  respostas = [
+    { ...semTreino, recomendacao: { ...rec, exercicios: [...rec.exercicios, { exercicio: coice, alvo: alvoA, ultima_vez: null, progressao: null, tirar: corte }] } },
+    comTreino([]),
+  ]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText(corte.porque)).toBeInTheDocument()
+  expect(screen.getByText(/· 1 exercício ·/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Fazer mesmo assim' }))
+  expect(screen.getByText(/· 2 exercícios ·/)).toBeInTheDocument()
+  fireEvent.click(screen.getAllByRole('button', { name: /Começar treino/ })[0])
+  await waitFor(() => expect(chamadas).toHaveLength(2))
+  expect(chamadas[1].corpo).toMatchObject({ sem_enxugar: true })
+})
+
+it('com o treino aberto, a sugestão de tirar é aceita num toque', async () => {
+  const aberto = comTreino([])
+  const item = aberto.sessao!.exercicios[0]
+  const com = (mais: object): Estado => ({ ...aberto, sessao: { ...aberto.sessao!, exercicios: [{ ...item, ...mais }] } })
+  respostas = [com({ tirar: corte }), com({ tirado: true, pulado: 'Tirado pelo app: tríceps' })]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Tirar de hoje' }))
+  expect(await screen.findByText('Tirado pelo app: tríceps')).toBeInTheDocument()
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/excesso', metodo: 'PUT', corpo: { tirar: true } })
+})
+
+it('trocar mostra os aprovados com o motivo, cadastra o que falta e deixa o catálogo atrás de um botão', async () => {
+  const estado = comTreino([])
+  estado.sessao!.exercicios[0].trocas = [
+    { exercicio_id: null, nome: 'Hack de teste', motivo: 'Mesmos músculos.' },
+    { exercicio_id: 9, nome: 'Afundo de teste', motivo: 'Só com halteres.' },
+  ]
+  const trocado = comTreino([])
+  trocado.sessao!.exercicios[0].exercicio = { ...exercicio, id: 20, nome: 'Hack de teste' }
+  respostas = [estado, trocado]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /Trocar por outro exercício/ }))
+  expect(screen.getByText('Só com halteres.')).toBeInTheDocument()
+  expect(screen.getByText(/O plano não muda/)).toBeInTheDocument()
+  // Abrir o painel não carrega o catálogo.
+  expect(chamadas).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: /Hack de teste/ }))
+  await screen.findByRole('heading', { name: 'Hack de teste' })
+  expect(chamadas[1]).toEqual({ url: '/api/academia/sessoes/3/exercicios/11/trocar', metodo: 'POST', corpo: { aprovado: 'Hack de teste' } })
+
+  // Sem lista aprovada, abre direto o catálogo.
+  respostas = [{ exercicios: [] } as unknown as Estado]
+  fireEvent.click(screen.getByRole('button', { name: /Trocar por outro exercício/ }))
+  expect(await screen.findByPlaceholderText('Buscar exercício')).toBeInTheDocument()
+})
+
+it('vindo do Progresso, abre no exercício pedido e já pergunta quanto sobrava', async () => {
+  const estado = comTreino([])
+  const primeiro = estado.sessao!.exercicios[0]
+  estado.sessao!.exercicios.push({
+    ...primeiro, id: 12, posicao: 2, exercicio: { ...exercicio, id: 8, nome: 'Tríceps de teste' }, parado: { causa: 'sem_sobra', sugestao: '' },
+  })
+  respostas = [estado]
+  render(
+    <MemoryRouter initialEntries={['/treino?exercicio=8']}>
+      <Treino />
+    </MemoryRouter>,
+  )
+  expect(await screen.findByRole('region', { name: 'Tríceps de teste' })).toHaveTextContent('Este exercício parou de evoluir.')
+  expect(screen.getByRole('button', { name: '4+' })).toBeInTheDocument()
 })

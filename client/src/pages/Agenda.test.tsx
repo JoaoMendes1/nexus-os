@@ -112,11 +112,12 @@ it('registra cardio num dia que faltou', async () => {
   fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro/ }))
   fireEvent.change(screen.getByLabelText('Tipo de atividade'), { target: { value: 'corrida' } })
   fireEvent.change(screen.getByLabelText('Duração em minutos'), { target: { value: '45' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Forte' }))
   fireEvent.click(screen.getByRole('button', { name: 'Registrar atividade' }))
   await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
   const post = chamadas.find((c) => c.metodo === 'POST')!
   expect(post.url).toBe('/api/academia/cardio')
-  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-15', tipo: 'corrida', minutos: 45, notas: null })
+  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-15', tipo: 'corrida', minutos: 45, esforco: 'forte', notas: null })
 })
 
 // #39: atividade livre (ex.: abdominal) num dia que já tem treino feito.
@@ -133,7 +134,7 @@ it('registra atividade escrita num dia com treino feito', async () => {
   fireEvent.click(botao)
   await waitFor(() => expect(chamadas.some((c) => c.metodo === 'POST')).toBe(true))
   const post = chamadas.find((c) => c.metodo === 'POST')!
-  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-14', tipo: 'outro', minutos: 15, notas: 'Abdominal' })
+  expect(JSON.parse(post.corpo!)).toEqual({ data: '2026-12-14', tipo: 'outro', minutos: 15, esforco: null, notas: 'Abdominal' })
 })
 
 it('dia com treino feito oferece exercícios avulsos', async () => {
@@ -197,21 +198,22 @@ it('outroMes atravessa a virada do ano', () => {
   expect(outroMes('2026-05', -14)).toBe('2025-03')
 })
 
-it('mostra descanso compensado pela meta da semana quando a falta foi compensada', async () => {
-  const comCompensado: TipoAgenda = {
+it('folga da semana aparece como descanso e ainda deixa registrar treino ou dar um motivo', async () => {
+  const comFolga: TipoAgenda = {
     ...agenda,
     dias: agenda.dias.map((d) =>
       d.data === '2026-12-15'
-        ? { ...d, estado: 'descanso', descanso: { motivo: null, automatico: true, marcado: false, compensado: true } }
+        ? { ...d, estado: 'descanso', descanso: { motivo: null, automatico: true, marcado: false, da_semana: true } }
         : d,
     ),
   }
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify(comCompensado), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+    vi.fn(async () => new Response(JSON.stringify(comFolga), { status: 200, headers: { 'Content-Type': 'application/json' } })),
   )
   abrir()
   fireEvent.click(await screen.findByRole('gridcell', { name: /15 de dezembro: Descanso/ }))
-  expect(screen.getByText(/Descanso compensado pela meta da semana/)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Marcar descanso' })).not.toBeInTheDocument()
+  expect(screen.getByText(/Descanso: folga da semana/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Treinei nesse dia/ })).toHaveAttribute('href', '/treino/registrar?data=2026-12-15')
+  expect(screen.getByRole('button', { name: 'Marcar descanso' })).toBeInTheDocument()
 })

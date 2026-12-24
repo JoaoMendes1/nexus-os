@@ -11,15 +11,15 @@ import (
 func TestTipoDeCardio(t *testing.T) {
 	casos := map[string]string{
 		"Bicicleta": "bicicleta", "bike": "bicicleta", " Spinning ": "bicicleta", "natação": "natacao",
-		"ELÍPTICO": "eliptico", "esteira": "corrida", "outro": "outro",
+		"ELÍPTICO": "eliptico", "esteira": "corrida", "pelada": "futebol", "Correr na praia": "corrida_praia", "vôlei de praia": "volei_praia", "outro": "outro",
 	}
 	for dito, tipo := range casos {
 		if got, ok := TipoDeCardio(dito); !ok || got != tipo {
 			t.Errorf("%q: %q %v, esperado %q", dito, got, ok, tipo)
 		}
 	}
-	if _, ok := TipoDeCardio("futebol"); ok {
-		t.Fatal("futebol aceito como tipo")
+	if _, ok := TipoDeCardio("xadrez"); ok {
+		t.Fatal("xadrez aceito como tipo")
 	}
 }
 
@@ -66,7 +66,8 @@ func TestCardioNaAgendaEDescansoAtivo(t *testing.T) {
 	if d := diaNaAgenda(t, a, "2026-12-11"); len(d.Cardio) != 0 || d.Cardio == nil {
 		t.Fatalf("dia sem cardio deve ter lista vazia: %+v", d)
 	}
-	if a.Resumo.Atividades != 1 || a.Resumo.Faltas != 4 {
+	// Meta de 6: os dias 6 e 7 são as folgas das suas semanas; 11 e 12 passam delas.
+	if a.Resumo.Atividades != 1 || a.Resumo.Faltas != 2 {
 		t.Fatalf("resumo: %+v", a.Resumo)
 	}
 
@@ -134,7 +135,7 @@ func TestCardioPelaAPI(t *testing.T) {
 		notas  string
 	}{
 		{map[string]any{"data": ontem, "tipo": "outro", "minutos": 15, "notas": " Abdominal "}, "Abdominal"},
-		{map[string]any{"data": ontem, "tipo": "futebol", "minutos": 90}, "futebol"},
+		{map[string]any{"data": ontem, "tipo": "escalada", "minutos": 90}, "escalada"},
 		{map[string]any{"data": ontem, "tipo": "Alongamento", "minutos": 10, "notas": "de manhã"}, "Alongamento · de manhã"},
 	}
 	for _, l := range livres {

@@ -25,7 +25,7 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/corpo/` | Medidas do corpo por dia (peso, altura, contornos): ler, salvar, apagar. Mesmas regras para a tela e o MCP |
 | `internal/ia/` | Cascata gratuita de IA (`Groq` → `OpenRouter` → `Gemini`) + parser local, comandos por voz/texto, RAG híbrido (RRF), revisão semanal em cache e AI Evals |
 | `internal/avisos/` | Web Push: aparelhos cadastrados, hora do aviso e a goroutine que manda no máximo um por dia |
-| `internal/servidormcp/` | Servidor MCP (29 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
+| `internal/servidormcp/` | Servidor MCP (35 ferramentas, 3 Resources, 2 Prompts), tokens e servidor OAuth do app do Claude |
 | `internal/auth/` | Login com passkey, sessões e o middleware que exige sessão |
 | `internal/db/` | Código gerado pelo `sqlc` a partir de `sql/consultas/`. Não se edita à mão |
 | `internal/migracoes/` | Regra das migrations, usada pelo `cmd/migrate` e pelos testes |
@@ -145,24 +145,62 @@ nunca altera o histórico.
   mais do plano.
 - **Treino do dia (recomendação):** cada treino do plano ativo ganha uma nota pelos grupos
   musculares dele, pesados pelas séries do plano: dias que esses grupos estão sem treino (até
-  14), bônus pelos grupos prioritários do plano (`priority_groups`) e desconto pelos grupos
-  treinados hoje ou ontem. Quase empate (notas a até 2 pontos da melhor) vai para o treino
+  14), bônus pelos grupos prioritários do plano (`priority_groups`), bônus pelos dias sem o
+  exercício principal (`foco.go`: o primeiro do grupo com mais séries; substituto conta) e
+  desconto pelos grupos treinados hoje ou ontem, com meio desconto se o grupo do foco foi
+  anteontem. Quase empate (notas a até 2 pontos da melhor) vai para o treino
   feito há mais tempo, com "nunca feito" primeiro, para o ciclo A/B se completar; depois a
   nota, depois a ordem do plano. A regra fica em `internal/academia/recomendacao.go`, testada sem banco; a
   resposta traz o motivo em uma ou duas frases e os exercícios com meta, última vez e
   sugestão de carga, antes de o treino começar. O usuário sempre pode escolher outro.
+- **Depois do treino de hoje:** a recomendação passa a ser a do próximo dia que a Agenda prevê
+  como treino (`data`), calculada com os fatos daquele dia, e o estado traz `feito`: o resumo
+  de hoje, lido do banco (`feitohoje.go`), igual ao fechar e abrir o app.
 - **Cada série guarda a sua carga e as suas reps.** O número da série é calculado no banco.
   Corrigir vale para qualquer série do treino aberto; apagar, só a última de cada exercício
   (apagar uma do meio deixaria um buraco na numeração).
 - **Trocar por substituto** só antes da primeira série; depois, o substituto entra como
-  exercício novo. A carga alvo do plano some no substituto (era do original); séries e reps
-  ficam.
+  exercício novo. A carga alvo e a nota do plano somem no substituto (eram do original); séries e
+  reps ficam.
+- **Trocas aprovadas** (`trocas.go`, lista em `trocas.json`): cada exercício sem série traz em `trocas`
+  até 3 substitutos com o motivo, fora o que já está no treino e o que uma dor em andamento manda
+  evitar. Só tem lista quem depende de aparelho, banco ou polia; os outros abrem o catálogo. O
+  substituto é achado pelo nome (ou pelo nome juntado) e cadastrado no toque se não existir. Depois da
+  troca, a primeira opção desfaz.
 - **"Última vez":** as séries do mesmo exercício no treino concluído mais recente em que ele
   teve série, importado ou não.
 - **Sem peso no histórico,** a carga alvo aparece como "meta do plano", não como peso já feito, e
   a resposta traz `parecido` (`parecido.go`): o exercício do mesmo grupo cujo nome começa com as
   mesmas palavras, fora os que já estão no treino. É só referência: não preenche a carga nem entra
   na progressão, porque o peso muda de um aparelho para outro. A tela oferece trocar por ele.
+- **Pular com motivo** (`pular.go`): o motivo fica em `session_exercises.skip_reason` e aparece na
+  agenda e no `historico`. O item continua no treino, sem série inventada, então não conta como
+  treino do grupo muscular nem completa o treino do plano. Vale também para quem parou no meio: as
+  séries feitas ficam. Registrar uma série desfaz o pulo. A edição do treino concluído não mostra o
+  pulado sem séries, mas o mantém.
+- **Observação do exercício** (`observacao.go`): fica em `session_exercises.notes`, gravada na hora, só com
+  o treino aberto. Ao concluir vira memória (`training_memories`) e volta como lembrete na próxima vez do
+  exercício; a agenda também mostra. Nota de treino importado não vira lembrete: ela explica a
+  transcrição. Texto ainda não salvo fica no aparelho e entra antes de o treino ser concluído.
+- **Repor o que faltou** (`reposicao.go`): compara o que cada treino concluído da semana pedia com o que
+  foi feito, partindo do plano (a versão curta também conta). Para cada grupo, meta da semana menos
+  feitas menos previstas nos dias que a meta ainda usa (os mesmos do treinador). Cada exercício ganha um
+  destino: `repor` (dia e séries), `coberto`, `passar` ou `dor`. Nada é gravado: o plano é refeito a cada
+  leitura, então faltar ou treinar muda o resto sozinho. Só ao começar o treino do dia o exercício entra na
+  sessão, com as séries em `session_exercises.makeup_sets`; `sem_reposicao` o deixa de fora.
+- **Tirar o que passa do ponto** (`excesso.go`): soma as séries por músculo (1 no principal, meia em quem
+  ajuda) e, acima de 11 no treino ou de 30 na semana, tira um exercício do treino de hoje, primeiro o que
+  repete um movimento. Ele entra na sessão como pulado, com o motivo, e `session_exercises.trim_choice`
+  guarda a decisão (`tirado` ou `mantido`). Treino concluído com `mantido` vale por 28 dias: o app avisa,
+  mas não tira. Prioridade do plano só recebe aviso, treino leve não corta, reposição que passaria do
+  ponto vira `passar`, e exercício tirado não conta como falta. `sem_enxugar` começa com tudo.
+- **A meta do exercício na sessão** é achada pelo exercício no treino do plano, não pela posição, que
+  muda quando a versão curta ou uma pausa tira alguém da lista.
+- **Juntar dois cadastros do mesmo aparelho** (`juntar.go`): treinos, plano, treino aberto e memórias
+  passam a apontar para o exercício que fica; nenhuma série é regravada, então séries e notas não
+  mudam. O nome que sai vai para `exercises.merged_names`: a conversa ainda o entende e a importação
+  não o recria. Recusa quando a unidade é diferente ou quando os dois estão no mesmo treino do plano.
+  Não tem volta: a tela pede para segurar o botão, e o MCP exige o nome exato.
 - **Descartar** só vale para treino sem série. Com série, o caminho é concluir. Treino sem
   série tem atalho "Cancelar treino" no topo, e começar outro treino descarta o vazio sozinho
   (inclusive pelo MCP), em vez de travar com "já existe um treino em andamento".
@@ -209,6 +247,11 @@ nunca altera o histórico.
   que nenhuma outra supera nas duas coisas (mais carga e mais reps). Sobra uma escada.
 - O gráfico é SVG feito à mão (`client/src/progresso/`), sem biblioteca: é uma linha só, e
   uma biblioteca de gráficos pesaria mais que a tela inteira.
+- A evolução (`evolucao.go`) junta peso e reps num número só: a melhor série do treino por
+  carga x (1 + reps/30), em % sobre o primeiro treino medido. Sem carga, contam as reps.
+  Treino sem a carga anotada, em exercício com carga, não vira ponto.
+- A evolução geral é a média simples dos exercícios com ao menos dois treinos medidos. Todos
+  contam desde o início, com 0% até o segundo treino: exercício novo não derruba a média.
 
 ## Agenda
 
@@ -217,6 +260,10 @@ nunca altera o histórico.
   (`montarAgenda`), testada sem banco.
 - Faltou só conta a partir do primeiro treino registrado. Treino feito vence um descanso
   marcado no mesmo dia.
+- Folgas da semana: sete dias menos a meta daquela semana. De segunda a domingo, cada dia
+  passado sem musculação (vazio, descanso ou só cardio) gasta uma. Dia vazio com folga
+  sobrando é `descanso` (`da_semana`); só o excedente é `faltou`. O treinador lê a mesma
+  agenda, então só pergunta o motivo do que passou das folgas.
 - Descanso marcado fica em `rest_days` (dia local + motivo). Descanso automático: depois de
   tantos dias seguidos de treino (feitos ou previstos) quantos treinos o plano ativo tem.
 - Previsto: a partir de hoje, a recomendação do dia (`recomendacao.go`) roda dia a dia sobre
@@ -273,7 +320,7 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/academia/exercicios` | Sessão | Catálogo do usuário |
 | POST | `/api/academia/exercicios` | Sessão | Cria exercício: `201`; nome repetido: `409` |
 | POST | `/api/academia/importacao` | Sessão | Importa o arquivo JSON (até 1 MB): `200` com o resumo; com erro: `400` com a lista `erros` e nada gravado |
-| GET | `/api/academia/progresso` | Sessão | Exercícios já feitos, com nº de treinos, última vez e melhor série |
+| GET | `/api/academia/progresso` | Sessão | Exercícios já feitos, com nº de treinos, última vez, melhor série e evolução em %; em `geral`, a média de todos por dia |
 | GET | `/api/academia/progresso/{id}` | Sessão | Histórico do exercício, recorde de cada treino e quadro de recordes; de outra pessoa: `404` |
 | GET | `/api/academia/planos` | Sessão | Planos com treinos e exercícios |
 | POST | `/api/academia/planos/{id}/ativar` | Sessão | Torna o plano o ativo |
@@ -285,10 +332,12 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/academia/agenda?mes=AAAA-MM` | Sessão | Agenda do mês (sem `mes`, o atual): dias do grid com estado, treinos feitos (exercícios, séries, minutos), previsto e descanso, e o resumo do mês; mês inválido: `400` |
 | PUT | `/api/academia/descansos/{AAAA-MM-DD}` | Sessão | `{motivo}` opcional (até 80 letras): marca ou troca o motivo do descanso: `204` |
 | DELETE | `/api/academia/descansos/{AAAA-MM-DD}` | Sessão | Tira a marcação: `204`; dia sem marcação: `404` |
-| GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), recomendação do dia (sem treino aberto), treinos da semana e treinos do plano ativo |
+| GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), recomendação do dia ou do próximo dia de treino (sem treino aberto), resumo do treino de hoje, treinos da semana e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
-| POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto; com série: `409` |
+| POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto (`exercicio_id`, ou `aprovado` com o nome de um da lista, que cadastra se faltar); com série: `409`; nome fora da lista: `404` |
+| PUT | `/api/academia/sessoes/{id}/exercicios/{item}/excesso` | Sessão | `{"tirar": true}` tira de hoje por excesso; `false` mantém |
+| PUT | `/api/academia/sessoes/{id}/exercicios/{item}/observacao` | Sessão | Anota a observação do exercício (até 500 letras); vazia apaga |
 | POST | `/api/academia/sessoes/{id}/series` | Sessão | Registra série: `201` |
 | PUT | `/api/academia/series/{id}` | Sessão | Corrige série do treino aberto |
 | DELETE | `/api/academia/series/{id}` | Sessão | Apaga a última série do exercício; outra: `409` |
@@ -328,7 +377,7 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 - **O resto do app** (`ferramentasapp.go`): `ver_plano` e `meu_xp` (escopo `ler`);
   `editar_treino_do_plano`, `cadastrar_exercicio`, `concluir_treino`, `descartar_treino`,
   `corrigir_serie`, `apagar_ultima_serie`, `trocar_exercicio`, `marcar_descanso`,
-  `desmarcar_descanso`, `apagar_cardio` e `mudar_meta_semanal` (escopo `registrar`).
+  `desmarcar_descanso`, `apagar_cardio`, `como_estou`, `marcar_esporte` e `mudar_meta_semanal` (escopo `registrar`).
   `editar_treino_do_plano` recebe o treino inteiro como deve ficar e troca a lista numa
   transação; para exercício que já estava, campo vazio mantém o valor atual, e exercício novo
   no treino exige séries e repetições. `corrigir_serie` também mantém o que não veio.
@@ -427,8 +476,28 @@ dizendo quais faltam.
   grupo em `muscle_pauses`.
 - **Grupo em pausa:** sai da nota da recomendação, e os exercícios que o usam (principal ou
   secundário) não entram no treino do dia nem na sessão. O plano não muda.
+- **Lesão e dor** (`corpododia.go`): a pausa tem tipo (`dor_muscular`, `dor`, `lesao_leve`, `lesao`), cada um com
+  o próprio prazo. `muscle_group` também aceita uma região (Joelho, Lombar...), que o Go traduz em grupos e
+  em exercícios que a forçam. Lesão tem volta aos poucos (`easy_until`): menos séries e carga segura. Com sinal
+  de alerta o app não promete data e manda procurar atendimento; ele nunca diagnostica.
+- **Esporte cansa músculo** (`cansaco.go`): minutos x esforço (leve 3, médio 5, forte 8) x quanto o esporte
+  usa cada grupo dá os dias em que o grupo conta como treinado ontem (até três). Voltar depois de 21 dias
+  pesa um dia a mais. Na véspera de um esporte marcado (`planned_activities`), o grupo leva meio desconto.
+  O esporte marcado nunca vira registro sozinho: no dia seguinte o treinador pergunta.
+- **Normal, leve ou descanso** (`avaliarProntidao`): soma pontos da carga da véspera (série vale 15), dos
+  dias seguidos, da parte do treino em músculo cansado e do sono e disposição do dia (`daily_checkins`).
+  A versão leve faz dois terços das séries, com a carga da última vez; a meta fica em
+  `session_exercises.target_sets`, então a reposição não cobra a diferença.
+- **Calorias** (`kcalEstimada`): MET x peso x tempo, só com peso registrado. Aparecem, mas nenhuma regra usa.
 - **Semana:** os treinos que faltam para a meta vão nos primeiros dias possíveis, e a folga
-  sobra no fim. Tocar num dia usa a marcação de descanso da agenda.
+  sobra no fim. Tocar num dia usa a marcação de descanso da agenda. A previsão do mês segue a
+  mesma conta: treina até a meta e folga no resto.
+- **Semana adaptada** (`semanaadaptada.go`): `adapted_weeks` guarda só quantos treinos a pessoa quer
+  naquela semana. Com 4 ou menos, e menos do que o plano tem, os exercícios do plano são
+  redistribuídos: até 3 dias, corpo todo; com 4, superior e inferior. Cada grupo recebe a fatia do
+  plano que esses dias dariam, menos o que já foi feito. Os treinos não ficam gravados: são refeitos a
+  cada leitura, então faltar, folgar ou jogar bola muda o resto. O treino montado usa o id `0` na API,
+  e a sessão guarda o nome em `workout_sessions.variation`. A meta da liga não muda.
 - **Versão curta** (`versaocurta.go`): um exercício de cada grupo, na ordem do plano, depois o
   que couber em 35 minutos. Só aparece quando poupa 15 minutos ou mais.
 - **Aviso** (`internal/avisos`): a cada minuto, confere quem passou do horário escolhido (até 3

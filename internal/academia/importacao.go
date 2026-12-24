@@ -248,6 +248,15 @@ func aplicarImportacao(ctx context.Context, q *db.Queries, uid pgtype.UUID, arq 
 	ids := map[string]int64{}
 	for _, e := range arq.Exercicios {
 		v, _ := validarExercicio(e)
+		// Cadastro repetido que já foi juntado a outro: usa o que ficou, sem recriar nem mexer nele.
+		absorveu, err := q.ExercicioQueAbsorveuNome(ctx, db.ExercicioQueAbsorveuNomeParams{UserID: uid, Nome: v.nome})
+		if err == nil {
+			ids[v.nome] = absorveu
+			continue
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return resumo, err
+		}
 		id, err := q.SalvarExercicioImportado(ctx, db.SalvarExercicioImportadoParams{
 			UserID: uid, Name: v.nome, MuscleGroup: v.grupo, Equipment: v.equipamento,
 			LoadUnit: v.unidadeCarga, RepsUnit: v.unidadeReps, LoadStepKg: v.incremento, PerSide: v.porLado,

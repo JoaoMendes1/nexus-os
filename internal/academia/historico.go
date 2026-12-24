@@ -43,7 +43,8 @@ type ExercicioDoHistorico struct {
 	Nome    string          `json:"nome"`
 	PorLado bool            `json:"por_lado"`
 	Notas   *string         `json:"notas"`
-	Series  []SerieAnterior `json:"series"` // pode vir vazia: aí as notas dizem o porquê
+	Pulado  *string         `json:"pulado,omitempty"` // motivo, quando o usuário pulou ou parou no meio
+	Series  []SerieAnterior `json:"series"`           // pode vir vazia: aí as notas ou o motivo do pulo dizem o porquê
 }
 
 type DescansoMarcado struct {
@@ -118,8 +119,12 @@ func (s *Servico) HistoricoDoPeriodo(ctx context.Context, uid pgtype.UUID, de, a
 	if err != nil {
 		return Historico{}, err
 	}
+	peso, err := s.pesoAtual(ctx, uid)
+	if err != nil {
+		return Historico{}, err
+	}
 	for _, c := range cardio {
-		h.Cardio = append(h.Cardio, cardioDaLinha(c.ID, c.Day, c.Kind, c.Minutes, c.Notes))
+		h.Cardio = append(h.Cardio, cardioDaLinha(c, peso))
 	}
 	descansos, err := s.q.DescansosDoPeriodo(ctx, db.DescansosDoPeriodoParams{UserID: uid, De: data(inicio), Ate: data(fim)})
 	if err != nil {
@@ -170,7 +175,7 @@ func montarTreinosDoHistorico(linhas []db.SeriesDoPeriodoRow, fuso *time.Locatio
 			sessaoAtual, itemAtual = l.SessaoID, -1
 			treinos = append(treinos, TreinoDoHistorico{
 				SessaoID: l.SessaoID,
-				Data:     diaLocal(l.StartedAt.Time, fuso).Format(formatoData), Treino: texto(l.Treino),
+				Data:     diaLocal(l.StartedAt.Time, fuso).Format(formatoData), Treino: texto(nomeDaSessao(l.Treino, l.Variation)),
 				Importado: l.Imported, Notas: texto(l.NotasTreino), Exercicios: []ExercicioDoHistorico{},
 			})
 		}
@@ -181,7 +186,7 @@ func montarTreinosDoHistorico(linhas []db.SeriesDoPeriodoRow, fuso *time.Locatio
 		if l.ItemID.Int64 != itemAtual {
 			itemAtual = l.ItemID.Int64
 			t.Exercicios = append(t.Exercicios, ExercicioDoHistorico{
-				Nome: l.Exercicio.String, PorLado: l.PerSide.Bool, Notas: texto(l.NotasExercicio), Series: []SerieAnterior{},
+				Nome: l.Exercicio.String, PorLado: l.PerSide.Bool, Notas: texto(l.NotasExercicio), Pulado: texto(l.SkipReason), Series: []SerieAnterior{},
 			})
 		}
 		if !l.SetNumber.Valid {

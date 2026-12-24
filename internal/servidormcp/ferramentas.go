@@ -39,8 +39,11 @@ type estadoComResumo struct {
 }
 
 type entradaComecar struct {
-	Treino string `json:"treino,omitempty" jsonschema:"nome do treino do plano (ex.: Push A); vazio começa o recomendado de hoje"`
-	Curto  bool   `json:"curto,omitempty" jsonschema:"true quando o usuário tem pouco tempo: só os exercícios principais (os com na_curta em treino_do_dia), uns 35 minutos"`
+	Treino       string `json:"treino,omitempty" jsonschema:"nome do treino do plano (ex.: Push A); vazio começa o recomendado de hoje"`
+	Curto        bool   `json:"curto,omitempty" jsonschema:"true quando o usuário tem pouco tempo: só os exercícios principais (os com na_curta em treino_do_dia), uns 35 minutos"`
+	SemReposicao bool   `json:"sem_reposicao,omitempty" jsonschema:"true quando o usuário não quer hoje o exercício que ficou faltando em outro treino (o que vem com repor em treino_do_dia)"`
+	Leve         bool   `json:"leve,omitempty" jsonschema:"true faz a versão leve: menos séries (series_leves em treino_do_dia) e sem subir a carga. Sugira quando a prontidao vier leve ou descansar, e deixe o usuário decidir"`
+	SemEnxugar   bool   `json:"sem_enxugar,omitempty" jsonschema:"true quando o usuário quer fazer também o que o app tirou por excesso (os com tirar em treino_do_dia)"`
 }
 
 type entradaSerie struct {
@@ -81,7 +84,8 @@ type entradaCorrigirTreino struct {
 }
 
 type entradaCardio struct {
-	Tipo    string `json:"tipo" jsonschema:"bicicleta, corrida, caminhada, natacao, eliptico, remo; apelidos como bike, esteira e spinning também valem. Outra atividade medida em tempo (alongamento, futebol, yoga): o nome dela, como o usuário disse"`
+	Tipo    string `json:"tipo" jsonschema:"futebol, futevolei, volei, volei_praia, corrida, corrida_praia, bicicleta, caminhada, natacao, basquete, tenis, beach_tennis, luta, eliptico, remo; apelidos como bike, esteira, pelada e correr na praia também valem. Outra atividade medida em tempo (alongamento, yoga): o nome dela, como o usuário disse"`
+	Esforco string `json:"esforco,omitempty" jsonschema:"como foi: leve (dava para conversar), medio ou forte (ofegante); pergunte, e deixe vazio se ele não disser"`
 	Minutos int    `json:"minutos" jsonschema:"duração em minutos (1h = 60)"`
 	Dia     string `json:"dia,omitempty" jsonschema:"o dia como o usuário disse: AAAA-MM-DD, hoje, ontem, anteontem ou o nome do dia da semana (domingo = o mais recente, hoje incluído); vazio é hoje"`
 	Notas   string `json:"notas,omitempty" jsonschema:"detalhes que o usuário disse (distância, intensidade), com as palavras dele"`
@@ -122,7 +126,10 @@ func (s *Servidor) registrarFerramentas() {
 		"Mostra o treino em andamento (exercícios, alvo do plano, séries feitas, última vez e sugestão de progressão) "+
 			"ou, sem treino aberto, a recomendação de hoje: o treino, o motivo (mostre ao usuário) e cada exercício com "+
 			"a meta do plano, a última vez e a sugestão de carga. A recomendação olha há quanto tempo cada grupo muscular "+
-			"está parado, o treino de ontem e as prioridades do plano; o usuário pode escolher outro. "+
+			"está parado, há quanto tempo o exercício principal de cada treino não é feito (peito treinado num dia de ombro não "+
+			"substitui o dia do supino), o descanso dos músculos e as prioridades do plano; o usuário pode escolher outro. "+
+			"\"feito\" é o treino de hoje já concluído (tempo, séries, XP e recordes): quando ele vem, a recomendação é do próximo "+
+			"dia de treino, em \"data\" (AAAA-MM-DD), e não de hoje; nunca diga que o usuário ainda tem que treinar hoje. "+
 			"Cargas em kg, no total; por_lado indica halter ou aparelho com carga por lado. "+
 			"\"semana\" traz só os treinos desde a segunda-feira desta semana, não o histórico: para dias anteriores, "+
 			"cardio e o detalhe de cada treino, use historico. \"ultima_vez\" nula quer dizer que o exercício nunca teve "+
@@ -130,8 +137,16 @@ func (s *Servidor) registrarFerramentas() {
 			"nesse caso o alvo é só a meta do plano e \"parecido\", se vier, traz o que já foi feito num exercício "+
 			"próximo: pergunte se é o mesmo aparelho antes de tratar como o mesmo, e nunca suponha a carga. "+
 			"\"tudo_registrado\" conta todos os treinos e cardios que existem. "+
+			"\"reposicao\" traz o que ficou sem fazer nos treinos desta semana e o destino de cada exercício, já decidido "+
+			"pelas séries do grupo na semana: siga o destino e o porquê, sem sugerir dobrar ou trocar treino. O que volta "+
+			"no dia da recomendação já está na lista de exercícios, com repor. "+
+			"Exercício com \"tirar\" ficou fora do treino de hoje porque o músculo dele já tem séries demais: diga o porquê e não o "+
+			"conte como parte do treino; com treino aberto é uma sugestão, que pular_exercicio aceita com sugestao=true. "+
+			"\"tirado\" é o que já saiu; \"excessos\" e \"excesso\" são avisos do músculo que passou do ponto. "+
 			"\"treinador\" diz como está a semana contra a meta e, em \"perguntar\", os dias sem treino que ainda não têm "+
-			"motivo: pergunte sem cobrar e grave com responder_treinador.",
+			"motivo: pergunte sem cobrar e grave com responder_treinador. Em \"hoje\" (e \"amanha\", depois de treinar ou jogar) vem "+
+			"se o dia pede treino normal, leve ou descanso, com o porquê: conte e deixe o usuário decidir. \"confirmar\" são "+
+			"esportes marcados para ontem sem registro: pergunte se aconteceram, sem supor.",
 		func(ctx context.Context, c chamador, _ semEntrada) (string, error) {
 			e, err := s.academia.EstadoDoTreino(ctx, c.uid)
 			if err != nil {
@@ -153,7 +168,7 @@ func (s *Servidor) registrarFerramentas() {
 			"o cardio e os descansos marcados. Use para \"o que eu fiz semana passada\", para conferir um dia "+
 			"específico ou antes de dizer que algo não foi registrado. Sem datas, traz os últimos 30 dias. "+
 			"Exercício com séries vazias ou carga nula aparece assim de propósito: as notas dizem o porquê (por exemplo, "+
-			"carga ambígua no registro original); conte isso ao usuário em vez de supor um número. "+
+			"carga ambígua no registro original) e \"pulado\" traz o motivo quando o usuário pulou o exercício; conte isso ao usuário em vez de supor um número. "+
 			"\"importado\" é treino de antes do app, trazido pela importação.",
 		func(ctx context.Context, c chamador, in entradaHistorico) (string, error) {
 			h, err := s.academia.HistoricoDoPeriodo(ctx, c.uid, in.De, in.Ate, time.Now())
@@ -165,7 +180,7 @@ func (s *Servidor) registrarFerramentas() {
 
 	ferramenta(s, "agenda", EscopoLer,
 		"A agenda de um mês, dia a dia, igual à tela Agenda do app: feito (treino de musculação), atividade (só cardio, "+
-			"descanso ativo), descanso, faltou, previsto (o treino que a recomendação daria naquele dia) e vazio. "+
+			"descanso ativo), descanso (da_semana: folga que cabe nos sete dias menos a meta), faltou (passou das folgas da semana), previsto (o treino que a recomendação daria naquele dia) e vazio. "+
 			"Cada dia traz os treinos (nome e exercícios) e o cardio. Sem mês, é o mês atual. Para o detalhe série "+
 			"por série, use historico.",
 		func(ctx context.Context, c chamador, in entradaAgenda) (string, error) {
@@ -215,12 +230,7 @@ func (s *Servidor) registrarFerramentas() {
 				}
 				id = &t.ID
 			}
-			if in.Curto {
-				err = s.academia.ComecarCurto(ctx, c.uid, *id)
-			} else {
-				err = s.academia.Comecar(ctx, c.uid, id)
-			}
-			if err != nil {
+			if err := s.academia.Comecar(ctx, c.uid, id, academia.ComoComecar{Curto: in.Curto, SemReposicao: in.SemReposicao, Leve: in.Leve, SemEnxugar: in.SemEnxugar}); err != nil {
 				return "", err
 			}
 			e, err = s.academia.EstadoDoTreino(ctx, c.uid)
@@ -338,7 +348,7 @@ func (s *Servidor) registrarFerramentas() {
 			"ou outra (\"40 min de futebol\"), com tipo, minutos e dia. Exercício de força com séries e repetições "+
 			"(abdominal, flexão) não vai aqui: use registrar_treino_feito sem treino. Pode ser num dia "+
 			"que já tem treino: a atividade entra junto. Num dia sem musculação, a agenda mostra atividade (descanso "+
-			"ativo), não falta. A primeira atividade de cada dia rende um XP pequeno (volta em \"creditos\"); não muda a recomendação de musculação. Passe o dia como o usuário disse (\"domingo\", \"ontem\") e confirme com ele a data que "+
+			"ativo), não falta. A primeira atividade de cada dia rende um XP pequeno (volta em \"creditos\"); o esporte e o esforço mudam a recomendação dos dias seguintes. \"kcal\" é estimativa, só com peso registrado. Passe o dia como o usuário disse (\"domingo\", \"ontem\") e confirme com ele a data que "+
 			"voltar. Não invente duração: sem ela, pergunte.",
 		func(ctx context.Context, c chamador, in entradaCardio) (string, error) {
 			agora := time.Now()
@@ -346,7 +356,7 @@ func (s *Servidor) registrarFerramentas() {
 			if err != nil {
 				return "", err
 			}
-			p := academia.CardioPedido{Data: dia, Tipo: in.Tipo, Minutos: in.Minutos}
+			p := academia.CardioPedido{Data: dia, Tipo: in.Tipo, Minutos: in.Minutos, Esforco: &in.Esforco}
 			if in.Notas != "" {
 				p.Notas = &in.Notas
 			}

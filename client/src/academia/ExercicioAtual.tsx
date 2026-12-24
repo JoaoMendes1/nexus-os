@@ -1,9 +1,11 @@
-import { BookOpen, History, Info, Lightbulb, Pencil, Replace, StickyNote } from 'lucide-react'
+import { BookOpen, History, Info, Lightbulb, Merge, Pencil, Replace, Scissors, SkipForward, StickyNote, TrendingUp, Undo2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { FormSerie } from './FormSerie'
+import { Observacao } from './Observacao'
 import { dataRelativa, descreverSerie, formatarCarga, formatarDescanso, formatarMeta, ondeVaiACarga, resumirSerie } from './formato'
 import { ReferenciaExercicio } from './ReferenciaExercicio'
+import { AvisoDeExcesso } from './TreinoDoDia'
 import { pesoEhMetaDoPlano, semPesoNoHistorico, sugerir } from './sugestao'
 import type { Exercicio, ExercicioDaSessao, Serie, ValoresSerie } from './tipos'
 
@@ -16,6 +18,11 @@ export function ExercicioAtual({
   aoApagar,
   aoTrocar,
   aoTrocarPor,
+  aoPular,
+  aoDesfazerPulo,
+  aoDecidirExcesso,
+  aoObservar,
+  aoJuntar,
   aoAtualizarExercicio,
 }: {
   item: ExercicioDaSessao
@@ -25,6 +32,14 @@ export function ExercicioAtual({
   aoApagar: (serie: Serie) => void
   aoTrocar: () => void
   aoTrocarPor?: (exercicioId: number) => void
+  aoPular: () => void
+  aoDesfazerPulo: () => void
+  // Resposta à sugestão de deixar este exercício de fora por excesso.
+  aoDecidirExcesso: (tirar: boolean) => void
+  // Texto vazio apaga a observação.
+  aoObservar: (texto: string) => Promise<boolean>
+  // Sem o outro exercício, abre a lista para escolher.
+  aoJuntar: (outro?: Exercicio) => void
   aoAtualizarExercicio?: (ex: Exercicio) => void
 }) {
   const [corrigindo, setCorrigindo] = useState<Serie | null>(null)
@@ -41,6 +56,13 @@ export function ExercicioAtual({
   const metaDoPlano = pesoEhMetaDoPlano(item)
   const validasFeitas = item.series.filter((s) => !s.aquecimento).length
   const proxima = item.series.length + 1
+  const pulado = item.pulado ?? null
+  // Some depois da primeira resposta: quem já respondeu hoje sabe o que fazer nas próximas.
+  const parado = !pulado && validasFeitas < (alvo?.series ?? 1) ? item.parado : undefined
+  const perguntarSobra = parado?.causa === 'sem_sobra'
+  const jaRespondeu = item.series.some((s) => s.rir != null)
+  // A regulagem já aparece junto da meta, no topo.
+  const lembrete = item.memorias?.find((m) => m.tipo !== 'regulagem')
   const pendentes = Math.max(0, (alvo?.series ?? 0) - validasFeitas - 1)
 
   return (
@@ -49,6 +71,8 @@ export function ExercicioAtual({
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-wide lg:text-3xl">{ex.nome}</h2>
+            {item.reposicao && <p className="text-sm font-semibold text-xp">Ficou faltando em outro treino da semana</p>}
+            {item.leve && <p className="text-sm font-semibold text-xp">Mais leve hoje: menos séries e o peso da última vez</p>}
             {item.substituiu && <p className="text-sm text-text-muted">no lugar de {item.substituiu.nome}</p>}
           </div>
           <button
@@ -93,27 +117,64 @@ export function ExercicioAtual({
         )}
       </header>
 
+      {item.tirar && !pulado && (
+        <div className="flex gap-3 rounded-xl border border-xp/40 bg-surface-2 p-3 text-sm">
+          <Scissors aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+          <div className="flex min-w-0 flex-col gap-2">
+            <p>
+              <strong>Pode deixar este de fora hoje.</strong> <span className="text-text-muted">{item.tirar.porque}</span>
+            </p>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              <button type="button" disabled={ocupado} onClick={() => aoDecidirExcesso(true)} className="py-1 font-semibold text-xp">
+                Tirar de hoje
+              </button>
+              <button type="button" disabled={ocupado} onClick={() => aoDecidirExcesso(false)} className="py-1 font-semibold text-text-muted">
+                Fazer mesmo assim
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {item.excesso && <AvisoDeExcesso excesso={item.excesso} />}
+
       {verReferencia && (
-        <ReferenciaExercicio
-          exercicio={ex}
-          aoAtualizar={aoAtualizarExercicio}
-          aoFechar={() => setVerReferencia(false)}
-        />
+        <>
+          <ReferenciaExercicio
+            exercicio={ex}
+            aoAtualizar={aoAtualizarExercicio}
+            aoFechar={() => setVerReferencia(false)}
+          />
+          <button type="button" onClick={() => aoJuntar()} className="flex items-center gap-2 self-start text-sm font-semibold text-text-muted">
+            <Merge aria-hidden="true" className="size-4" />
+            Está repetido com outro nome? Juntar
+          </button>
+        </>
       )}
 
-      {/* Memórias recentes do exercício (dor, pegada, ajuste) */}
-      {item.memorias && item.memorias.length > 0 && (
+      {lembrete && (
         <div className="flex items-start gap-2 rounded-xl border border-xp/40 bg-surface-2 px-3 py-2 text-xs">
           <StickyNote aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
-          <div className="space-y-0.5">
-            <p className="font-semibold text-text">Lembrete das suas notas</p>
-            <p className="text-text-muted">{item.memorias[0].texto}</p>
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-semibold text-text">{quando(lembrete.data)} você anotou</p>
+            <p className="break-words whitespace-pre-line text-text-muted">{lembrete.texto}</p>
           </div>
         </div>
       )}
 
-      {item.series.length === 0 && semPesoNoHistorico(item) && (metaDoPlano || item.parecido) && (
-        <SemHistorico item={item} carga={metaDoPlano ? carga : null} ocupado={ocupado} aoTrocarPor={aoTrocarPor} />
+      {parado && !(perguntarSobra && jaRespondeu) && (
+        <div className="flex gap-3 rounded-xl border border-xp/60 bg-surface-2 p-3 text-sm">
+          <TrendingUp aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-xp" />
+          <p>
+            <strong>Este exercício parou de evoluir.</strong>{' '}
+            {perguntarSobra
+              ? 'Hoje, no fim de cada série, toque em quantas repetições ainda dariam para fazer. Zero é quando não saía mais nenhuma.'
+              : parado.sugestao}
+          </p>
+        </div>
+      )}
+
+      {!pulado && item.series.length === 0 && semPesoNoHistorico(item) && (metaDoPlano || item.parecido) && (
+        <SemHistorico item={item} carga={metaDoPlano ? carga : null} ocupado={ocupado} aoTrocarPor={aoTrocarPor} aoJuntar={aoJuntar} />
       )}
 
       {/* No celular, Dica e Última vez ficam compactas/colapsáveis para o formulário caber sem rolagem */}
@@ -195,7 +256,7 @@ export function ExercicioAtual({
           </li>
         ))}
 
-        {!corrigindo && (
+        {!corrigindo && !pulado && (
           <li className="border-t border-border py-3 first:border-t-0">
             <p className="mb-3 flex items-center gap-3">
               <span aria-hidden="true" className="numero flex size-8 items-center justify-center rounded-lg bg-xp font-bold text-bg">
@@ -212,6 +273,7 @@ export function ExercicioAtual({
               numero={proxima}
               sugestao={sugerir(item)}
               cargaDoPlano={metaDoPlano}
+              perguntarSobra={perguntarSobra}
               ocupado={ocupado}
               acabouDeSalvar={salvaAgora === proxima - 1}
               aoEnviar={async (v) => {
@@ -224,7 +286,7 @@ export function ExercicioAtual({
           </li>
         )}
 
-        {Array.from({ length: corrigindo ? 0 : pendentes }, (_, i) => (
+        {Array.from({ length: corrigindo || pulado ? 0 : pendentes }, (_, i) => (
           <li key={`falta-${i}`} className="flex items-center gap-3 border-t border-border py-3 text-text-muted">
             <span aria-hidden="true" className="numero flex size-8 items-center justify-center rounded-lg bg-surface-2 font-bold">
               {proxima + i + 1}
@@ -234,11 +296,40 @@ export function ExercicioAtual({
         ))}
       </ol>
 
-      {item.series.length === 0 && (
-        <button type="button" onClick={aoTrocar} className="flex items-center gap-2 self-start text-sm font-semibold text-text-muted">
-          <Replace aria-hidden="true" className="size-4" />
-          Aparelho ocupado? Trocar por outro exercício
-        </button>
+      <Observacao itemId={item.id} texto={item.observacao ?? null} ocupado={ocupado} aoSalvar={aoObservar} />
+
+      {pulado ? (
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3 text-sm">
+          <SkipForward aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+          <p className="min-w-0 flex-1 break-words">
+            {item.tirado ? (
+              pulado
+            ) : (
+              <>
+                <strong>{item.series.length > 0 ? 'Parou aqui' : 'Pulado'}</strong>: {pulado}
+              </>
+            )}
+          </p>
+          <button type="button" disabled={ocupado} onClick={aoDesfazerPulo} className="flex shrink-0 items-center gap-1.5 py-1 font-semibold text-xp">
+            <Undo2 aria-hidden="true" className="size-4" />
+            Vou fazer
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-col items-start gap-1">
+          {item.series.length === 0 && (
+            <button type="button" onClick={aoTrocar} className="flex items-center gap-2 py-1.5 text-left text-sm font-semibold text-text-muted">
+              <Replace aria-hidden="true" className="size-4" />
+              Aparelho ocupado? Trocar por outro exercício
+            </button>
+          )}
+          {validasFeitas < (alvo?.series ?? 1) && (
+            <button type="button" onClick={aoPular} className="flex items-center gap-2 py-1.5 text-sm font-semibold text-text-muted">
+              <SkipForward aria-hidden="true" className="size-4" />
+              {item.series.length > 0 ? 'Parar por aqui e dizer o motivo' : 'Pular este exercício'}
+            </button>
+          )}
+        </div>
       )}
     </section>
   )
@@ -263,11 +354,13 @@ function SemHistorico({
   carga,
   ocupado,
   aoTrocarPor,
+  aoJuntar,
 }: {
   item: ExercicioDaSessao
   carga: string | null
   ocupado: boolean
   aoTrocarPor?: (exercicioId: number) => void
+  aoJuntar: (outro: Exercicio) => void
 }) {
   const parecido = item.parecido
   return (
@@ -296,6 +389,15 @@ function SemHistorico({
                 Vou fazer esse: trocar
               </button>
             )}
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={() => aoJuntar(parecido.exercicio)}
+              className="flex items-center gap-2 self-start py-1 text-left font-semibold text-xp"
+            >
+              <Merge aria-hidden="true" className="size-4 shrink-0" />
+              É o mesmo aparelho: juntar
+            </button>
           </>
         )}
       </div>

@@ -89,7 +89,7 @@ it('edita um treino já registrado: vem preenchido, guarda o RIR que já existia
         notas: null,
         series: [
           { numero: 1, carga_kg: 180, reps: 12, rir: 2 },
-          { numero: 2, carga_kg: 180, reps: 10, rir: null },
+          { numero: 2, carga_kg: 180, reps: 10, rir: null, aquecimento: true },
         ],
       },
     ],
@@ -133,7 +133,7 @@ it('edita um treino já registrado: vem preenchido, guarda o RIR que já existia
   expect(pedido.exercicios[0].series).toEqual(Array(3).fill({ carga_kg: 62.5, reps: 10 }))
   expect(pedido.exercicios[1].series).toEqual([
     { carga_kg: 180, reps: 12, rir: 2 },
-    { carga_kg: 180, reps: 10 },
+    { carga_kg: 180, reps: 10, aquecimento: true },
   ])
 })
 

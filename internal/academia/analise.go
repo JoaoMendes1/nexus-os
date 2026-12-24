@@ -2,11 +2,14 @@ package academia
 
 import (
 	"context"
+	"errors"
 	"math"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/JoaoMendes1/nexus-os/internal/db"
@@ -29,16 +32,20 @@ const (
 type Analise struct {
 	Semana ResumoDaSemana  `json:"semana"`
 	Volume []VolumeDoGrupo `json:"volume"`
-	Platos []Plato         `json:"platos"`
-	Mapa   MapaAnual       `json:"mapa"`
+	// Excessos são os músculos que passaram do ponto num dia ou na semana.
+	Excessos []Excesso `json:"excessos"`
+	Platos   []Plato   `json:"platos"`
+	Mapa     MapaAnual `json:"mapa"`
 }
 
 type ResumoDaSemana struct {
-	Inicio        string  `json:"inicio"`
-	Treinos       int     `json:"treinos"`
-	Meta          int     `json:"meta"`
+	Inicio  string `json:"inicio"`
+	Treinos int    `json:"treinos"`
+	Meta    int    `json:"meta"`
+	// SeriesValidas inclui as do treino aberto; Treinos só conta os concluídos.
 	SeriesValidas int     `json:"series_validas"`
 	VolumeKg      float64 `json:"volume_kg"`
+	TreinoAberto  bool    `json:"treino_aberto"`
 }
 
 // VolumeDoGrupo compara as séries válidas da semana com o que o plano ativo prevê.
@@ -60,8 +67,32 @@ type Plato struct {
 	Ultima      float64  `json:"ultima"`
 	Sessoes     int      `json:"sessoes"`
 	RIRMedio    *float64 `json:"rir_medio"`
-	Sugestao    string   `json:"sugestao"`
+	// Causa diz o que falta (ver causaDePlato); a tela escolhe por ela para onde levar.
+	Causa    string `json:"causa"`
+	Sugestao string `json:"sugestao"`
+	// De e Para são a melhor série do primeiro e do último dos treinos comparados.
+	De   MelhorSerie `json:"de"`
+	Para MelhorSerie `json:"para"`
+	Caiu bool        `json:"caiu"`
+	// O último treino concluído com o exercício: é nele que se responde o que faltou anotar.
+	SessaoID int64     `json:"sessao_id"`
+	Data     time.Time `json:"data"`
+	// AFazer: está no treino aberto e ainda tem série por fazer.
+	AFazer  bool `json:"a_fazer"`
+	NoPlano bool `json:"no_plano"`
 }
+
+type MelhorSerie struct {
+	CargaKg *float64 `json:"carga_kg"`
+	Reps    int32    `json:"reps"`
+}
+
+const (
+	causaSemSobra   = "sem_sobra"   // ninguém anotou quanto ainda sobrava: não dá para dizer o motivo
+	causaSobraForca = "sobra_forca" // as séries param longe do limite
+	causaNoLimite   = "no_limite"   // já vai até o limite: falta recuperar ou variar
+	causaEsforcoBom = "esforco_bom" // o esforço está certo: falta mudar a faixa ou o descanso
+)
 
 type MapaAnual struct {
 	Inicio string      `json:"inicio"`
@@ -115,17 +146,125 @@ func (s *Servico) Analise(ctx context.Context, uid pgtype.UUID, agora time.Time)
 	if err != nil {
 		return a, err
 	}
-	a.Volume = volumeDaSemana(semana, planos, meta, segunda, &a.Semana)
-
-	janela, err := s.q.SeriesValidasNoPeriodo(ctx, db.SeriesValidasNoPeriodoParams{UserID: uid, De: ts(hoje.AddDate(0, 0, -diasJanelaPlato)), Ate: ts(amanha)})
+	a.Excessos = excessosDaSemana(semana, segunda, fuso)
+	aberto, err := s.treinoAbertoNaAnalise(ctx, uid)
 	if err != nil {
 		return a, err
 	}
-	a.Platos = detectarPlatos(janela)
+	// O que já foi feito no treino de agora conta: sem isso, quem abre a tela no meio do treino
+	// vê zero no músculo que está treinando.
+	a.Volume = volumeDaSemana(append(semana, aberto.series...), planos, meta, segunda, &a.Semana)
+	if aberto.existe {
+		a.Semana.TreinoAberto = true
+		if aberto.naSemana(segunda) {
+			a.Semana.Treinos--
+		}
+	}
+
+	if a.Platos, err = s.platos(ctx, uid, hoje); err != nil {
+		return a, err
+	}
+	noPlano := exerciciosDoPlanoAtivo(planos)
+	for i := range a.Platos {
+		p := &a.Platos[i]
+		p.AFazer, p.NoPlano = aberto.aFazer[p.ExercicioID], noPlano[p.ExercicioID]
+	}
 
 	inicioMapa := segunda.AddDate(0, 0, -7*(semanasDoMapa-1))
 	a.Mapa, err = s.mapaAnual(ctx, uid, inicioMapa, hoje)
 	return a, err
+}
+
+// platos lê a janela recente e devolve os exercícios que pararam de melhorar.
+func (s *Servico) platos(ctx context.Context, uid pgtype.UUID, hoje time.Time) ([]Plato, error) {
+	janela, err := s.q.SeriesValidasNoPeriodo(ctx, db.SeriesValidasNoPeriodoParams{
+		UserID: uid,
+		De:     pgtype.Timestamptz{Time: hoje.AddDate(0, 0, -diasJanelaPlato), Valid: true},
+		Ate:    pgtype.Timestamptz{Time: hoje.AddDate(0, 0, 1), Valid: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return detectarPlatos(janela), nil
+}
+
+func exerciciosDoPlanoAtivo(planos []Plano) map[int64]bool {
+	ids := map[int64]bool{}
+	for _, p := range planos {
+		if !p.Ativo {
+			continue
+		}
+		for _, t := range p.Treinos {
+			for _, it := range t.Exercicios {
+				ids[it.Exercicio.ID] = true
+			}
+		}
+	}
+	return ids
+}
+
+// treinoAberto é o que a análise precisa do treino em andamento.
+type treinoAberto struct {
+	existe bool
+	series []db.SeriesValidasNoPeriodoRow
+	aFazer map[int64]bool // exercício com série por fazer
+}
+
+// naSemana diz se alguma série aberta entrou na contagem da semana como se fosse um treino.
+func (t treinoAberto) naSemana(segunda time.Time) bool {
+	return len(t.series) > 0 && !t.series[0].StartedAt.Time.Before(segunda)
+}
+
+func (s *Servico) treinoAbertoNaAnalise(ctx context.Context, uid pgtype.UUID) (treinoAberto, error) {
+	t := treinoAberto{aFazer: map[int64]bool{}}
+	sessao, err := s.q.BuscarSessaoAberta(ctx, uid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return t, nil
+	}
+	if err != nil {
+		return t, err
+	}
+	itens, err := s.q.ListarExerciciosDaSessao(ctx, db.ListarExerciciosDaSessaoParams{SessionID: sessao.ID, UserID: uid})
+	if err != nil {
+		return t, err
+	}
+	series, err := s.q.ListarSeriesDaSessao(ctx, db.ListarSeriesDaSessaoParams{SessionID: sessao.ID, UserID: uid})
+	if err != nil {
+		return t, err
+	}
+	t.existe = true
+	validas := map[int64][]db.ListarSeriesDaSessaoRow{}
+	for _, l := range series {
+		if !l.Warmup {
+			validas[l.SessionExerciseID] = append(validas[l.SessionExerciseID], l)
+		}
+	}
+	for _, it := range itens {
+		grupo := strings.TrimSpace(it.MuscleGroup.String)
+		if grupo == "" {
+			grupo = "Outros"
+		}
+		for _, l := range validas[it.ID] {
+			t.series = append(t.series, db.SeriesValidasNoPeriodoRow{
+				SessaoID: sessao.ID, StartedAt: sessao.StartedAt, Grupo: grupo, ExerciseID: it.ExerciseID, Exercicio: it.Name,
+				SecondaryMuscles: it.SecondaryMuscles, LoadUnit: it.LoadUnit, PerSide: it.PerSide,
+				LoadKg: l.LoadKg, Reps: l.Reps, Rir: l.Rir,
+			})
+		}
+		meta := 1
+		switch {
+		case it.OwnTargetSets.Valid:
+			meta = int(it.OwnTargetSets.Int16)
+		case it.MakeupSets.Valid:
+			meta = int(it.MakeupSets.Int16)
+		case it.TargetSets.Valid:
+			meta = int(it.TargetSets.Int32)
+		}
+		if !it.SkipReason.Valid && len(validas[it.ID]) < meta {
+			t.aFazer[it.ExerciseID] = true
+		}
+	}
+	return t, nil
 }
 
 func (s *Servico) metasDoUsuario(ctx context.Context, uid pgtype.UUID) ([]xp.Meta, error) {
@@ -220,7 +359,9 @@ func volumeDaSemana(linhas []db.SeriesValidasNoPeriodoRow, planos []Plano, meta 
 
 type sessaoDoExercicio struct {
 	id      int64
+	quando  time.Time
 	melhor  float64
+	serie   MelhorSerie
 	rirs    []int32
 	usaCarg bool
 }
@@ -241,7 +382,7 @@ func detectarPlatos(linhas []db.SeriesValidasNoPeriodoRow) []Plato {
 		}
 		lista := porExercicio[l.ExerciseID]
 		if len(lista) == 0 || lista[len(lista)-1].id != l.SessaoID {
-			lista = append(lista, &sessaoDoExercicio{id: l.SessaoID, usaCarg: l.LoadUnit == "kg"})
+			lista = append(lista, &sessaoDoExercicio{id: l.SessaoID, quando: l.StartedAt.Time, usaCarg: l.LoadUnit == "kg"})
 			porExercicio[l.ExerciseID] = lista
 		}
 		atual := lista[len(lista)-1]
@@ -249,7 +390,9 @@ func detectarPlatos(linhas []db.SeriesValidasNoPeriodoRow) []Plato {
 		if atual.usaCarg {
 			valor = estimarUmRM(l.LoadKg.Float64, l.Reps.Int32)
 		}
-		atual.melhor = math.Max(atual.melhor, valor)
+		if valor > atual.melhor {
+			atual.melhor, atual.serie = valor, MelhorSerie{CargaKg: decimal(l.LoadKg), Reps: l.Reps.Int32}
+		}
 		if l.Rir.Valid {
 			atual.rirs = append(atual.rirs, l.Rir.Int32)
 		}
@@ -280,9 +423,11 @@ func detectarPlatos(linhas []db.SeriesValidasNoPeriodoRow) []Plato {
 				n++
 			}
 		}
+		ultima := ultimas[len(ultimas)-1]
 		p := Plato{
+			De: ultimas[0].serie, Para: ultima.serie, Caiu: ultima.melhor < referencia, SessaoID: ultima.id, Data: ultima.quando,
 			ExercicioID: id, Exercicio: nomes[id], Metrica: "reps",
-			Melhor: arredondar(referencia), Ultima: arredondar(ultimas[len(ultimas)-1].melhor), Sessoes: sessoesPlato,
+			Melhor: arredondar(referencia), Ultima: arredondar(ultima.melhor), Sessoes: sessoesPlato,
 		}
 		if ultimas[0].usaCarg {
 			p.Metrica = "1rm_estimado"
@@ -291,24 +436,39 @@ func detectarPlatos(linhas []db.SeriesValidasNoPeriodoRow) []Plato {
 			m := math.Round(soma/n*10) / 10
 			p.RIRMedio = &m
 		}
-		p.Sugestao = sugestaoDePlato(p.RIRMedio)
+		p.Causa = causaDePlato(p.RIRMedio)
+		p.Sugestao = sugestaoDePlato(p.Causa)
 		platos = append(platos, p)
 	}
 	return platos
 }
 
-// sugestaoDePlato lê o esforço: longe da falha, falta intensidade; perto da falha, falta
-// recuperação ou variação. Sem RIR registrado, pede o dado em vez de supor.
-func sugestaoDePlato(rir *float64) string {
+// causaDePlato lê o esforço: longe do limite, falta intensidade; no limite, falta recuperação ou
+// variação. Sem a sobra anotada, pede o dado em vez de supor.
+func causaDePlato(rir *float64) string {
 	switch {
 	case rir == nil:
-		return "Registre o RIR das séries: sem ele não dá para saber se falta esforço ou recuperação."
+		return causaSemSobra
 	case *rir >= 3:
-		return "As séries estão longe da falha: leve as últimas para RIR 1–2 antes de mudar o exercício."
+		return causaSobraForca
 	case *rir <= 1:
-		return "O esforço já está alto: considere uma semana mais leve ou trocar a variação do exercício."
+		return causaNoLimite
 	default:
-		return "Esforço adequado: ajuste a faixa de repetições ou o descanso entre séries para destravar."
+		return causaEsforcoBom
+	}
+}
+
+// sugestaoDePlato diz o que fazer, em frase que serve à tela, ao Claude e ao resumo da semana.
+func sugestaoDePlato(causa string) string {
+	switch causa {
+	case causaSemSobra:
+		return "Anote quantas repetições ainda sobravam em cada série. É isso que mostra se falta esforço ou descanso."
+	case causaSobraForca:
+		return "Ainda sobra força no fim das séries. Pare só quando faltar 1 ou 2 repetições para o limite."
+	case causaNoLimite:
+		return "Você já vai até o limite: falta recuperar. Faça 1 série a menos por uma semana e descanse mais entre elas."
+	default:
+		return "O esforço está bom. Mude a quantidade de repetições ou descanse mais entre as séries."
 	}
 }
 

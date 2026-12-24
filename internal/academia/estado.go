@@ -22,7 +22,8 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 	for _, t := range treinos {
 		estado.Treinos = append(estado.Treinos, TreinoDoPlano{ID: t.ID, Nome: t.Name, Plano: t.PlanName})
 	}
-	rec, semana, err := s.Recomendar(ctx, uid, time.Now())
+	agora := time.Now()
+	rec, semana, err := s.Recomendar(ctx, uid, agora)
 	if err != nil {
 		return estado, err
 	}
@@ -33,8 +34,41 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 
 	aberta, err := s.q.BuscarSessaoAberta(ctx, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if estado.Reposicao, err = s.Repor(ctx, uid, agora); err != nil {
+			return estado, err
+		}
+		if rec != nil {
+			t, err := s.Treinador(ctx, uid, agora)
+			if err != nil {
+				return estado, err
+			}
+			dia, err := time.ParseInLocation(formatoData, rec.Data, s.emissor.Fuso())
+			if err != nil {
+				return estado, err
+			}
+			rec.Prontidao = t.Hoje
+			hoje := diaLocal(agora, s.emissor.Fuso())
+			if dia.After(hoje) {
+				rec.Prontidao = avaliarProntidao(entradaDaProntidao{amanha: true})
+				if t.Amanha != nil && dia.Equal(hoje.AddDate(0, 0, 1)) {
+					rec.Prontidao = *t.Amanha
+				}
+			}
+			item, err := s.itemParaRepor(ctx, uid, estado.Reposicao, rec.Treino.ID, dia)
+			if err != nil {
+				return estado, err
+			}
+			if item != nil && !cabeRepor(rec.Exercicios, *item) {
+				estado.Reposicao.naoCabe(item.Exercicio.ID)
+				item = nil
+			}
+			if item != nil {
+				rec.Exercicios = encaixar(rec.Exercicios, *item)
+			}
+		}
 		estado.Recomendacao = rec
-		return estado, nil
+		estado.Feito, err = s.treinoDeHoje(ctx, uid, agora)
+		return estado, err
 	}
 	if err != nil {
 		return estado, err
@@ -49,7 +83,7 @@ func (s *Servico) montarEstado(ctx context.Context, uid pgtype.UUID) (Estado, er
 
 func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.BuscarSessaoAbertaRow) (SessaoAtual, error) {
 	sessao := SessaoAtual{
-		ID: aberta.ID, IniciadaEm: aberta.StartedAt.Time, Treino: texto(aberta.PlanWorkoutName),
+		ID: aberta.ID, IniciadaEm: aberta.StartedAt.Time, Treino: texto(nomeDaSessao(aberta.PlanWorkoutName, aberta.Variation)),
 		Exercicios: []ExercicioDaSessao{},
 	}
 
@@ -115,9 +149,15 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 				IncrementoKg: decimal(it.LoadStepKg), PorLado: it.PerSide, VideoURL: texto(it.VideoUrl),
 				NotasSetup: texto(it.SetupNotes), Instrucoes: texto(it.Instructions), TemFoto: it.HasPhoto,
 			},
-			Series:    seriesPorItem[it.ID],
-			UltimaVez: ultimaPorExercicio[it.ExerciseID],
-			Memorias:  memoriasCache[it.ExerciseID],
+			Series:     seriesPorItem[it.ID],
+			UltimaVez:  ultimaPorExercicio[it.ExerciseID],
+			Memorias:   memoriasCache[it.ExerciseID],
+			Pulado:     texto(it.SkipReason),
+			Observacao: texto(it.Notes),
+			Reposicao:  it.MakeupSets.Valid,
+			Leve:       it.HoldLoad,
+			Tirado:     it.TrimChoice.String == enxugoTirado,
+			mantido:    it.TrimChoice.String == enxugoMantido,
 		}
 		if e.Series == nil {
 			e.Series = []Serie{}
@@ -128,18 +168,48 @@ func (s *Servico) montarSessao(ctx context.Context, uid pgtype.UUID, aberta db.B
 		if it.TargetSets.Valid {
 			e.Alvo = &Alvo{
 				Series: it.TargetSets.Int32, RepsMin: it.TargetRepsMin.Int32, RepsMax: it.TargetRepsMax.Int32,
-				DescansoS: inteiro(it.TargetRestSeconds), Notas: texto(it.TargetNotes),
+				DescansoS: inteiro(it.TargetRestSeconds),
 			}
-			// A carga alvo é do exercício original: com substituto, ela não vale.
+			if it.MakeupSets.Valid {
+				e.Alvo.Series = int32(it.MakeupSets.Int16)
+			}
+			if it.OwnTargetSets.Valid {
+				e.Alvo.Series = int32(it.OwnTargetSets.Int16)
+			}
+			// A carga alvo e a nota ("banco a 30°") são do exercício original: com substituto, não valem.
 			if !it.SubstitutedFromExerciseID.Valid {
 				e.Alvo.CargaKg = decimal(it.TargetLoadKg)
+				e.Alvo.Notas = texto(it.TargetNotes)
 			}
 			// Com substituto, o histórico é de outro exercício e a faixa do plano pode não servir.
 			if it.TargetSuggestProgression.Valid && it.TargetSuggestProgression.Bool && !it.SubstitutedFromExerciseID.Valid {
 				e.Progressao = progressaoDupla(e.Exercicio, *e.Alvo, e.UltimaVez)
+				if it.HoldLoad {
+					e.Progressao = segurar(e.Progressao)
+				}
 			}
 		}
 		sessao.Exercicios = append(sessao.Exercicios, e)
+	}
+
+	if err := s.avaliarSessao(ctx, uid, sessao.Exercicios); err != nil {
+		return sessao, err
+	}
+
+	if err := s.porTrocas(ctx, uid, sessao.Exercicios); err != nil {
+		return sessao, err
+	}
+
+	parados, err := s.platos(ctx, uid, diaLocal(time.Now(), fuso))
+	if err != nil {
+		return sessao, err
+	}
+	for i := range sessao.Exercicios {
+		for j := range parados {
+			if parados[j].ExercicioID == sessao.Exercicios[i].Exercicio.ID {
+				sessao.Exercicios[i].Parado = &parados[j]
+			}
+		}
 	}
 
 	noTreino, faltaPeso := map[int64]bool{}, false

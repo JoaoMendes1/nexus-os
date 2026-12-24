@@ -1,26 +1,35 @@
 import { AnimatePresence } from 'motion/react'
-import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus, Sun, WifiOff } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus, SkipForward, Sun, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { academia } from '../academia/api'
 import { useDescanso, DESCANSO_PADRAO_S } from '../academia/descanso'
 import { Dica, ExercicioAtual, UltimaVez } from '../academia/ExercicioAtual'
 import { ehErroDeRede, enfileirarSerieOffline, lerFilaOffline, salvarFilaOffline, type SerieNaFila } from '../academia/filaOffline'
-import { formatarHora, formatarNumero, gruposDe, listarGrupos } from '../academia/formato'
+import { formatarHora, gruposDe, listarGrupos } from '../academia/formato'
+import { JuntarExercicio } from '../academia/JuntarExercicio'
+import { apagarRascunho, lerRascunho } from '../academia/rascunhoObservacao'
+import { OQueFaltou } from '../academia/OQueFaltou'
+import { PularExercicio } from '../academia/PularExercicio'
+import { ResultadoDoTreino } from '../academia/ResultadoDoTreino'
 import { SeletorExercicio } from '../academia/SeletorExercicio'
 import { TimerDescanso } from '../academia/TimerDescanso'
+import { TrocasAprovadas } from '../academia/TrocasAprovadas'
 import { TreinoDoDia } from '../academia/TreinoDoDia'
-import type { Estado, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
+import type { Estado, Exercicio, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
 import { mensagemDeErro } from '../auth/passkey'
-import { CheckDesenhado } from '../components/movimento/BotaoAcao'
 import { Esqueleto } from '../components/movimento/Esqueleto'
-import { NumeroAnimado } from '../components/movimento/NumeroAnimado'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { botao, botaoSecundario, campo } from '../components/ui/classes'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
-import { nomeDoMotivo } from '../xp/tipos'
 
 function seriesValidas(e: ExercicioDaSessao): number {
   return e.series.filter((s) => !s.aquecimento).length
+}
+
+// Falta fazer: nem bateu as séries do plano, nem foi pulado.
+function pendente(e: ExercicioDaSessao): boolean {
+  return !e.pulado && seriesValidas(e) < (e.alvo?.series ?? 1)
 }
 
 export function Treino() {
@@ -80,21 +89,26 @@ export function Treino() {
 type Executar = (acao: () => Promise<Estado>) => Promise<boolean>
 
 function SemTreino({ estado, ocupado, executar }: { estado: Estado; ocupado: boolean; executar: Executar }) {
+  const feito = estado.feito ?? null
+  const faltou = estado.reposicao && <OQueFaltou reposicao={estado.reposicao} />
   return (
     <>
       <CabecalhoPagina titulo="Treino" subtitulo={estado.proximo ? `Plano: ${estado.proximo.plano}` : undefined} />
-      <div className="cascata flex max-w-5xl flex-col gap-4">
-        {estado.concluido && <ResumoConcluido concluido={estado.concluido} />}
-        <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id, curto) => void executar(() => academia.comecar(id, curto))} />
+      <div className={`cascata grid max-w-5xl items-start gap-4 ${feito ? 'lg:grid-cols-2' : ''}`}>
+        {(feito || estado.concluido) && <ResultadoDoTreino feito={feito} concluido={estado.concluido} />}
+        {/* Depois de treinar, o próximo treino vem antes do que faltou: é o que mais interessa. */}
+        {!feito && faltou}
+        <TreinoDoDia estado={estado} ocupado={ocupado} aoComecar={(id, como) => void executar(() => academia.comecar(id, como))} />
+        {feito && faltou}
       </div>
     </>
   )
 }
 
-// Abre no primeiro exercício que ainda não bateu as séries válidas do plano.
-function exercicioInicial(s: SessaoAtual): number | null {
-  const pendente = s.exercicios.find((e) => seriesValidas(e) < (e.alvo?.series ?? 1))
-  return (pendente ?? s.exercicios[0])?.id ?? null
+// Abre no exercício pedido (?exercicio=, que vem de um aviso do Progresso) ou no primeiro que
+// ainda não bateu as séries válidas do plano.
+function exercicioInicial(s: SessaoAtual, pedido: number): number | null {
+  return (s.exercicios.find((e) => e.exercicio.id === pedido) ?? s.exercicios.find(pendente) ?? s.exercicios[0])?.id ?? null
 }
 
 function TreinoAoVivo({
@@ -108,8 +122,13 @@ function TreinoAoVivo({
   executar: Executar
   aoRecarregar: () => void
 }) {
-  const [focoId, setFocoId] = useState<number | null>(() => exercicioInicial(sessao))
+  const [parametros] = useSearchParams()
+  const [focoId, setFocoId] = useState<number | null>(() => exercicioInicial(sessao, Number(parametros.get('exercicio'))))
   const [seletor, setSeletor] = useState<null | 'adicionar' | { trocar: ExercicioDaSessao }>(null)
+  const [verCatalogo, setVerCatalogo] = useState(false)
+  const [pulando, setPulando] = useState<ExercicioDaSessao | null>(null)
+  // `b` ainda não escolhido: a lista de exercícios abre antes.
+  const [juntando, setJuntando] = useState<{ a: Exercicio; b?: Exercicio } | null>(null)
   const [concluindo, setConcluindo] = useState(false)
   const [telaAcesa, setTelaAcesa] = useState(false)
   const [filaOffline, setFilaOffline] = useState<SerieNaFila[]>(() => lerFilaOffline().filter((f) => f.sessao === sessao.id))
@@ -188,9 +207,10 @@ function TreinoAoVivo({
   useEffect(() => {
     const faixa = faixaRef.current
     const chip = faixa?.children[indice] as HTMLElement | undefined
-    if (faixa && chip) faixa.scrollLeft = chip.offsetLeft - faixa.offsetLeft - (faixa.clientWidth - chip.offsetWidth) / 2
+    if (faixa && chip) faixa.scrollLeft = chip.offsetLeft - (faixa.clientWidth - chip.offsetWidth) / 2
   }, [indice])
   const temSerie = sessao.exercicios.some((e) => e.series.length > 0)
+  const temObservacao = sessao.exercicios.some((e) => e.observacao)
 
   async function registrar(v: Parameters<typeof academia.registrar>[2]) {
     if (!item) return false
@@ -213,10 +233,40 @@ function TreinoAoVivo({
     }
   }
 
+  // Só quem tem substitutos aprovados passa pelo painel curto; os outros vão direto ao catálogo.
+  const trocando = seletor && seletor !== 'adicionar' && seletor.trocar.trocas?.length ? seletor.trocar : null
+
   const grupos = gruposDe(sessao.exercicios.map((e) => e.exercicio))
   const titulo = grupos.length > 0 ? capitalizar(listarGrupos(grupos)) : (sessao.treino ?? 'Treino livre')
   const feitos = sessao.exercicios.filter((e) => seriesValidas(e) >= (e.alvo?.series ?? 1)).length
+  const pulados = sessao.exercicios.filter((e) => e.pulado).length
   const agora = useAgora(30_000)
+
+  // Pulou ou tirou: vai para o próximo que falta, dando a volta se for preciso.
+  function sair(alvo: ExercicioDaSessao, acao: () => Promise<Estado>) {
+    setPulando(null)
+    void executar(async () => {
+      const novo = await acao()
+      const lista = novo.sessao?.exercicios ?? []
+      const i = lista.findIndex((e) => e.id === alvo.id)
+      const proximo = [...lista.slice(i + 1), ...lista.slice(0, i)].find(pendente)
+      if (proximo) setFocoId(proximo.id)
+      return novo
+    })
+  }
+
+  // Observação digitada e não salva (sem sinal, ou só esquecida) entra antes de o treino fechar:
+  // depois de concluído, não dá mais para anotar no exercício.
+  async function concluir(notas: string) {
+    for (const e of sessao.exercicios) {
+      const rascunho = lerRascunho(e.id)
+      if (rascunho === null) continue
+      await academia.observar(sessao.id, e.id, rascunho)
+      apagarRascunho(e.id)
+    }
+    return academia.concluir(sessao.id, notas)
+  }
+
   const minutos = Math.max(0, Math.round((agora - new Date(sessao.iniciada_em).getTime()) / 60_000))
 
   return (
@@ -261,8 +311,8 @@ function TreinoAoVivo({
         </div>
       )}
 
-      {/* Sem série não há nada a perder: cancelar é um toque, sem confirmação. */}
-      {!temSerie && filaOffline.length === 0 && (
+      {/* Sem série nem observação não há nada a perder: cancelar é um toque, sem confirmação. */}
+      {!temSerie && !temObservacao && filaOffline.length === 0 && (
         <div className="mb-4 flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm">
           <span className="flex-1 text-text-muted">Nenhuma série ainda. Começou sem querer?</span>
           <button
@@ -283,10 +333,11 @@ function TreinoAoVivo({
         <div className="mb-4">
           <Concluir
             temSerie={temSerie}
+            faltando={sessao.exercicios.filter((e) => !e.tirado && seriesValidas(e) < (e.alvo?.series ?? 1)).map((e) => e.exercicio.nome)}
             ocupado={ocupado}
             aoConcluir={(notas) => {
               descanso.parar()
-              void executar(() => academia.concluir(sessao.id, notas))
+              void executar(() => concluir(notas))
             }}
             aoDescartar={() => {
               descanso.parar()
@@ -301,6 +352,7 @@ function TreinoAoVivo({
         <nav aria-label="Exercícios do treino" className="hidden rounded-2xl border border-border bg-surface p-2 lg:block">
           <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-wider text-text-muted uppercase">
             Exercícios · {feitos} de {total} {feitos === 1 ? 'feito' : 'feitos'}
+            {pulados > 0 && ` · ${pulados} ${pulados === 1 ? 'pulado' : 'pulados'}`}
           </p>
           <ListaDoTreino sessao={sessao} focoId={item?.id ?? null} aoEscolher={setFocoId} />
           <button
@@ -327,9 +379,9 @@ function TreinoAoVivo({
                 <strong className="text-text">
                   {indice + 1} de {total}
                 </strong>{' '}
-                · toque para pular
+                · toque para ir direto a um
               </p>
-              <div ref={faixaRef} className="sem-barra flex gap-1.5 overflow-x-auto pb-1">
+              <div ref={faixaRef} className="sem-barra relative flex gap-1.5 overflow-x-auto pb-1">
                 {sessao.exercicios.map((e, i) => {
                   const concluido = seriesValidas(e) >= (e.alvo?.series ?? 1)
                   const ativo = i === indice
@@ -348,8 +400,9 @@ function TreinoAoVivo({
                       }`}
                     >
                       <span className="numero">{i + 1}</span>
-                      <span className="max-w-28 truncate">{e.exercicio.nome}</span>
-                      {concluido && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
+                      <span className={`max-w-28 truncate ${e.pulado ? 'line-through' : ''}`}>{e.exercicio.nome}</span>
+                      {e.pulado && <span className="sr-only">(pulado)</span>}
+                      {!e.pulado && concluido && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
                     </button>
                   )
                 })}
@@ -359,15 +412,27 @@ function TreinoAoVivo({
 
           {item ? (
             <ExercicioAtual
-              // Trocar por outro exercício recomeça o formulário: o peso do anterior não serve.
-              key={`${item.id}-${item.exercicio.id}`}
+              // Trocar por outro exercício ou juntar dois recomeça o formulário: o peso sugerido muda.
+              key={`${item.id}-${item.exercicio.id}-${item.ultima_vez?.data ?? ''}`}
               item={item}
               ocupado={ocupado}
               aoRegistrar={registrar}
               aoCorrigir={(s, v) => executar(() => academia.corrigir(s.id, v))}
               aoApagar={(s) => void executar(() => academia.apagar(s.id))}
-              aoTrocar={() => setSeletor({ trocar: item })}
+              aoTrocar={() => {
+                setVerCatalogo(false)
+                setSeletor({ trocar: item })
+              }}
               aoTrocarPor={(id) => void executar(() => academia.trocar(sessao.id, item.id, id))}
+              aoPular={() => setPulando(item)}
+              aoDesfazerPulo={() => void executar(() => academia.desfazerPulo(sessao.id, item.id))}
+              aoDecidirExcesso={(tirar) => {
+                const acao = () => academia.decidirExcesso(sessao.id, item.id, tirar)
+                if (tirar) sair(item, acao)
+                else void executar(acao)
+              }}
+              aoObservar={(texto) => executar(() => academia.observar(sessao.id, item.id, texto))}
+              aoJuntar={(outro) => setJuntando({ a: item.exercicio, b: outro })}
               aoAtualizarExercicio={() => aoRecarregar()}
             />
           ) : (
@@ -428,7 +493,24 @@ function TreinoAoVivo({
       </div>
 
       <AnimatePresence>
-      {seletor && (
+      {trocando && !verCatalogo && (
+        <TrocasAprovadas
+          nome={trocando.exercicio.nome}
+          trocas={trocando.trocas ?? []}
+          ocupado={ocupado}
+          aoEscolher={(t) => {
+            setSeletor(null)
+            void executar(() =>
+              t.exercicio_id === null
+                ? academia.trocarPorAprovado(sessao.id, trocando.id, t.nome)
+                : academia.trocar(sessao.id, trocando.id, t.exercicio_id),
+            )
+          }}
+          aoVerTodos={() => setVerCatalogo(true)}
+          aoFechar={() => setSeletor(null)}
+        />
+      )}
+      {seletor && (!trocando || verCatalogo) && (
         <SeletorExercicio
           titulo={seletor === 'adicionar' ? 'Adicionar exercício' : `Trocar ${seletor.trocar.exercicio.nome}`}
           ignorar={seletor === 'adicionar' ? [] : [seletor.trocar.exercicio.id]}
@@ -446,6 +528,35 @@ function TreinoAoVivo({
               }
               return academia.trocar(sessao.id, alvo.trocar.id, ex.id)
             })
+          }}
+        />
+      )}
+      {pulando && (
+        <PularExercicio
+          nome={pulando.exercicio.nome}
+          temSerie={pulando.series.length > 0}
+          aoPular={(motivo) => sair(pulando, () => academia.pular(sessao.id, pulando.id, motivo))}
+          aoFechar={() => setPulando(null)}
+        />
+      )}
+      {juntando && !juntando.b && (
+        <SeletorExercicio
+          titulo={`Qual é o mesmo que ${juntando.a.nome}?`}
+          ignorar={[juntando.a.id]}
+          grupoPreferido={juntando.a.grupo}
+          aoFechar={() => setJuntando(null)}
+          aoEscolher={(ex) => setJuntando({ a: juntando.a, b: ex })}
+        />
+      )}
+      {juntando?.b && (
+        <JuntarExercicio
+          a={juntando.a}
+          b={juntando.b}
+          ocupado={ocupado}
+          aoFechar={() => setJuntando(null)}
+          aoJuntar={(sai, fica) => {
+            setJuntando(null)
+            void executar(() => academia.juntar(sai.id, fica.id))
           }}
         />
       )}
@@ -481,7 +592,7 @@ function ListaDoTreino({
     <ol className="flex flex-col gap-0.5">
       {sessao.exercicios.map((e, i) => {
         const meta = e.alvo?.series ?? 1
-        const feito = e.series.length >= meta
+        const feito = !e.pulado && e.series.length >= meta
         const atual = e.id === focoId
         return (
           <li key={e.id}>
@@ -499,10 +610,11 @@ function ListaDoTreino({
                   feito ? 'bg-riqueza text-bg' : atual ? 'bg-xp text-bg' : 'bg-surface-2 text-text-muted'
                 }`}
               >
-                {feito ? <Check className="size-4" /> : i + 1}
+                {feito ? <Check className="size-4" /> : e.pulado ? <SkipForward className="size-4" /> : i + 1}
               </span>
-              <span className="min-w-0 flex-1">{e.exercicio.nome}</span>
+              <span className={`min-w-0 flex-1 ${e.pulado ? 'text-text-muted line-through' : ''}`}>{e.exercicio.nome}</span>
               <span className="sr-only">
+                {e.pulado ? 'pulado, ' : ''}
                 {e.series.length} de {meta} séries
               </span>
             </button>
@@ -515,12 +627,14 @@ function ListaDoTreino({
 
 function Concluir({
   temSerie,
+  faltando,
   ocupado,
   aoConcluir,
   aoDescartar,
   aoVoltar,
 }: {
   temSerie: boolean
+  faltando: string[]
   ocupado: boolean
   aoConcluir: (notas: string) => void
   aoDescartar: () => void
@@ -532,6 +646,12 @@ function Concluir({
       {temSerie ? (
         <>
           <p className="font-display font-semibold">Concluir o treino?</p>
+          {faltando.length > 0 && (
+            <p className="text-sm">
+              <strong>{faltando.length === 1 ? 'Falta terminar 1 exercício' : `Falta terminar ${faltando.length} exercícios`}:</strong>{' '}
+              {faltando.join(', ')}. Pode concluir: eu digo em seguida o que vale repor.
+            </p>
+          )}
           <label className="flex flex-col gap-1 text-sm font-medium">
             Notas (opcional)
             <textarea
@@ -567,50 +687,5 @@ function Concluir({
         </>
       )}
     </div>
-  )
-}
-
-// O que o treino que acabou de terminar rendeu. Segundo treino do dia: sem XP, e a tela diz.
-function ResumoConcluido({ concluido }: { concluido: NonNullable<Estado['concluido']> }) {
-  const total = concluido.creditos.reduce((s, c) => s + c.xp, 0)
-  return (
-    <section role="status" aria-label="Treino concluído" className="rounded-2xl border border-xp bg-surface p-5">
-      <p className="flex items-center gap-2 font-display text-lg font-semibold">
-        <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-riqueza text-bg">
-          <CheckDesenhado className="size-4" />
-        </span>
-        Treino concluído
-      </p>
-      {total > 0 ? (
-        <>
-          <p className="numero mt-1 text-3xl font-bold text-xp">
-            +<NumeroAnimado valor={total} /> XP
-          </p>
-          <ul className="mt-2 text-sm text-text-muted">
-            {concluido.creditos.map((c, i) => (
-              <li key={i}>
-                {nomeDoMotivo(c.motivo)}: <span className="numero">+{c.xp}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="mt-1 text-sm text-text-muted">
-          Já houve um treino hoje: este fica registrado, sem XP. O XP premia constância, não volume.
-        </p>
-      )}
-      {concluido.recordes.length > 0 && (
-        <div className="mt-3">
-          <p className="text-sm font-semibold">Recordes pessoais</p>
-          <ul className="text-sm">
-            {concluido.recordes.map((r) => (
-              <li key={r.exercicio_id}>
-                {r.exercicio}: <span className="numero">{r.carga_kg !== null ? `${formatarNumero(r.carga_kg)} kg × ${r.reps}` : `${r.reps} reps`}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
   )
 }

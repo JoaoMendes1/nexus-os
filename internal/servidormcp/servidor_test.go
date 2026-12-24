@@ -142,7 +142,7 @@ func TestRegistrarTreinoPelaConversa(t *testing.T) {
 	s := a.conectar(token)
 
 	lista, err := s.ListTools(context.Background(), nil)
-	if err != nil || len(lista.Tools) != 29 {
+	if err != nil || len(lista.Tools) != 35 {
 		t.Fatalf("ferramentas: %v %+v", err, lista)
 	}
 	recursos, err := s.ListResources(context.Background(), nil)

@@ -3,7 +3,7 @@
 
 -- Os treinos concluídos entre dois instantes, com o tamanho de cada um.
 -- name: TreinosDoPeriodo :many
-SELECT ws.id, ws.started_at, ws.finished_at, ws.imported, pw.name AS treino,
+SELECT ws.id, ws.started_at, ws.finished_at, ws.imported, pw.name AS treino, ws.variation,
        (SELECT count(*) FROM session_exercises se
          WHERE se.session_id = ws.id AND se.user_id = ws.user_id)::int AS exercicios,
        (SELECT count(*) FROM set_logs sl
@@ -24,6 +24,33 @@ JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
 WHERE se.user_id = @user_id AND ws.finished_at IS NOT NULL
   AND ws.started_at >= @de AND ws.started_at < @ate
   AND EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id)
+ORDER BY se.session_id, se.position;
+
+-- Os exercícios pulados e o motivo, inclusive os que tiveram alguma série antes de parar, e os
+-- que ficaram no treino sem nenhuma série (motivo vazio). Treino importado fica de fora
+-- do segundo caso: lá, sem série quer dizer que o registro original não informou.
+-- name: PuladosDosTreinosDoPeriodo :many
+SELECT se.session_id, e.name, COALESCE(se.skip_reason, '')::text AS motivo
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE se.user_id = @user_id AND ws.finished_at IS NOT NULL
+  AND ws.started_at >= @de AND ws.started_at < @ate
+  AND (se.skip_reason IS NOT NULL
+       OR (NOT ws.imported
+           AND NOT EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id)))
+ORDER BY se.session_id, se.position;
+
+-- As observações anotadas em cada exercício. Treino importado fica de fora: lá as notas explicam
+-- a transcrição do registro.
+-- name: ObservacoesDosTreinosDoPeriodo :many
+SELECT se.session_id, e.name, se.notes::text AS observacao
+FROM session_exercises se
+JOIN workout_sessions ws ON ws.id = se.session_id AND ws.user_id = se.user_id
+JOIN exercises e ON e.id = se.exercise_id AND e.user_id = se.user_id
+WHERE se.user_id = @user_id AND ws.finished_at IS NOT NULL AND NOT ws.imported
+  AND ws.started_at >= @de AND ws.started_at < @ate
+  AND btrim(se.notes) <> ''
 ORDER BY se.session_id, se.position;
 
 -- O primeiro treino concluído: antes dele, dia sem treino não é "faltou".

@@ -65,6 +65,46 @@ func (q *Queries) CreditarXP(ctx context.Context, arg CreditarXPParams) error {
 	return err
 }
 
+const creditosNoIntervalo = `-- name: CreditosNoIntervalo :many
+SELECT x.attribute, x.amount, x.reason
+FROM xp_ledger x JOIN events e ON e.id = x.event_id AND e.user_id = x.user_id
+WHERE x.user_id = $1 AND e.occurred_at >= $2 AND e.occurred_at < $3
+ORDER BY x.id
+`
+
+type CreditosNoIntervaloParams struct {
+	UserID pgtype.UUID
+	Desde  pgtype.Timestamptz
+	Ate    pgtype.Timestamptz
+}
+
+type CreditosNoIntervaloRow struct {
+	Attribute string
+	Amount    int32
+	Reason    string
+}
+
+// O XP rendido por tudo o que aconteceu num intervalo (o dia), na ordem em que foi creditado.
+func (q *Queries) CreditosNoIntervalo(ctx context.Context, arg CreditosNoIntervaloParams) ([]CreditosNoIntervaloRow, error) {
+	rows, err := q.db.Query(ctx, creditosNoIntervalo, arg.UserID, arg.Desde, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CreditosNoIntervaloRow{}
+	for rows.Next() {
+		var i CreditosNoIntervaloRow
+		if err := rows.Scan(&i.Attribute, &i.Amount, &i.Reason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const gravarEvento = `-- name: GravarEvento :one
 
 INSERT INTO events (user_id, type, source_key, payload, occurred_at)

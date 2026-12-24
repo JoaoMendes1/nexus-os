@@ -79,15 +79,18 @@ func (s *Servico) TreinoConcluido(ctx context.Context, uid pgtype.UUID, sessao i
 	}
 	t = TreinoParaEditar{
 		SessaoID: ws.ID, Data: diaLocal(ws.StartedAt.Time, s.emissor.Fuso()).Format(formatoData),
-		Treino: texto(ws.Treino), Importado: ws.Imported, Notas: texto(ws.Notes),
+		Treino: texto(nomeDaSessao(ws.Treino, ws.Variation)), Importado: ws.Imported, Notas: texto(ws.Notes),
 		Exercicios: make([]ExercicioParaEditar, 0, len(itens)),
 	}
 	if ws.PlanWorkoutID.Valid {
 		t.TreinoID = &ws.PlanWorkoutID.Int64
 	}
 	posicao := map[int64]int{}
-	for i, it := range itens {
-		posicao[it.ID] = i
+	for _, it := range itens {
+		if it.SkipReason.Valid && it.TotalSeries == 0 {
+			continue // pulado: nada a corrigir, e a edição o mantém
+		}
+		posicao[it.ID] = len(t.Exercicios)
 		t.Exercicios = append(t.Exercicios, ExercicioParaEditar{
 			Exercicio: Exercicio{
 				ID: it.ExerciseID, Nome: it.Name, Grupo: texto(it.MuscleGroup), MusculosSecundarios: it.SecondaryMuscles,
@@ -152,10 +155,10 @@ func (s *Servico) EditarTreino(ctx context.Context, uid pgtype.UUID, sessao int6
 		usado := make([]bool, len(antigos))
 		for i, ex := range p.Exercicios {
 			posicao := int32(i + 1)
-			item := int64(0)
+			item, feitoAgora := int64(0), false
 			for j, a := range antigos {
 				if !usado[j] && a.ExerciseID == ex.ExercicioID {
-					usado[j], item = true, a.ID
+					usado[j], item, feitoAgora = true, a.ID, a.TotalSeries == 0
 					break
 				}
 			}
@@ -169,6 +172,12 @@ func (s *Servico) EditarTreino(ctx context.Context, uid pgtype.UUID, sessao int6
 			if err != nil {
 				return err
 			}
+			// Pulado que ganhou séries na edição acabou sendo feito.
+			if feitoAgora && len(conteudo.series[i]) > 0 {
+				if err := q.LimparMotivoDePular(ctx, db.LimparMotivoDePularParams{ID: item, UserID: uid}); err != nil {
+					return err
+				}
+			}
 			for _, v := range conteudo.series[i] {
 				if _, err := q.RegistrarSerie(ctx, db.RegistrarSerieParams{
 					UserID: uid, SessionExerciseID: item, LoadKg: v.carga, Reps: v.reps, Rir: v.rir, Warmup: v.aquecimento,
@@ -176,6 +185,17 @@ func (s *Servico) EditarTreino(ctx context.Context, uid pgtype.UUID, sessao int6
 					return err
 				}
 				r.Series++
+			}
+		}
+		// Exercício pulado, sem séries, não aparece na edição: continua no fim, com o motivo.
+		posicao := int32(len(p.Exercicios))
+		for j, a := range antigos {
+			if usado[j] || !a.SkipReason.Valid || a.TotalSeries > 0 {
+				continue
+			}
+			posicao++
+			if err := q.PosicionarItemDaSessao(ctx, db.PosicionarItemDaSessaoParams{Position: posicao, ID: a.ID, UserID: uid}); err != nil {
+				return err
 			}
 		}
 		if err := q.ApagarItensAfastados(ctx, db.ApagarItensAfastadosParams{SessionID: sessao, UserID: uid}); err != nil {

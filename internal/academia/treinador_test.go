@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Dados inventados.
@@ -171,11 +173,21 @@ func TestVersaoCurta(t *testing.T) {
 	}
 }
 
+// semFolga põe a meta em 7 dias desde sempre: todo dia vazio é falta, qualquer que seja o dia
+// da semana em que o teste roda.
+func (a *ambiente) semFolga(uid pgtype.UUID) {
+	a.t.Helper()
+	if _, err := a.pool.Exec(context.Background(), "INSERT INTO weekly_goals (user_id, valid_from, days) VALUES ($1, '2024-01-01', 7)", uid); err != nil {
+		a.t.Fatal(err)
+	}
+}
+
 // Ponta a ponta com banco: a falta é perguntada, a dor pausa o grupo, o treino do dia perde o
 // exercício, e outra pessoa não é afetada.
 func TestTreinadorComBanco(t *testing.T) {
 	a := novoAmbiente(t)
 	uid, outro := a.usuario("Teste"), a.usuario("Outra pessoa")
+	a.semFolga(uid)
 	supino := a.exercicio(uid, pedidoExercicio{Nome: "Supino de exemplo", Grupo: ptr("Peito")})
 	desenv := a.exercicio(uid, pedidoExercicio{Nome: "Desenvolvimento de exemplo", Grupo: ptr("Ombros")})
 	a.plano(uid, map[string][]int64{"A": {supino, desenv}, "B": {supino, desenv}, "C": {supino, desenv}, "D": {supino, desenv}}, []string{"A", "B", "C", "D"})
@@ -242,6 +254,7 @@ func TestTreinadorComBanco(t *testing.T) {
 func TestRespostaDescansoViraFolga(t *testing.T) {
 	a := novoAmbiente(t)
 	uid := a.usuario("Teste")
+	a.semFolga(uid)
 	supino := a.exercicio(uid, pedidoExercicio{Nome: "Supino de exemplo", Grupo: ptr("Peito")})
 	a.plano(uid, map[string][]int64{"A": {supino}, "B": {supino}}, []string{"A", "B"})
 	ontem := diaLocal(time.Now(), a.motor.Fuso()).AddDate(0, 0, -1).Format(formatoData)
