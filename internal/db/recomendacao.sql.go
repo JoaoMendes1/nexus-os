@@ -309,6 +309,58 @@ func (q *Queries) UltimaVezDeCadaTreinoDoPlano(ctx context.Context, userID pgtyp
 	return items, nil
 }
 
+const ultimaVezDosExerciciosDoPlanoAtivo = `-- name: UltimaVezDosExerciciosDoPlanoAtivo :many
+SELECT pe.plan_workout_id, e.id AS exercise_id, e.name,
+       COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
+       (SELECT max(ws.started_at) FROM workout_sessions ws
+         JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
+         WHERE ws.user_id = pe.user_id AND ws.finished_at IS NOT NULL
+           AND e.id IN (se.exercise_id, se.substituted_from_exercise_id)
+           AND EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id AND NOT sl.warmup))::timestamptz AS ultima
+FROM plan_exercises pe
+JOIN plan_workouts pw ON pw.id = pe.plan_workout_id AND pw.user_id = pe.user_id
+JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
+JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
+WHERE pe.user_id = $1 AND wp.active
+ORDER BY pe.plan_workout_id, pe.position
+`
+
+type UltimaVezDosExerciciosDoPlanoAtivoRow struct {
+	PlanWorkoutID int64
+	ExerciseID    int64
+	Name          string
+	Grupo         string
+	Ultima        pgtype.Timestamptz
+}
+
+// Os exercícios de cada treino do plano ativo, na ordem, e a última vez de cada um. O
+// substituto conta como o exercício do plano: fez o papel dele. Aquecimento não conta.
+func (q *Queries) UltimaVezDosExerciciosDoPlanoAtivo(ctx context.Context, userID pgtype.UUID) ([]UltimaVezDosExerciciosDoPlanoAtivoRow, error) {
+	rows, err := q.db.Query(ctx, ultimaVezDosExerciciosDoPlanoAtivo, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UltimaVezDosExerciciosDoPlanoAtivoRow{}
+	for rows.Next() {
+		var i UltimaVezDosExerciciosDoPlanoAtivoRow
+		if err := rows.Scan(
+			&i.PlanWorkoutID,
+			&i.ExerciseID,
+			&i.Name,
+			&i.Grupo,
+			&i.Ultima,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ultimaVezDosExerciciosDoTreino = `-- name: UltimaVezDosExerciciosDoTreino :many
 SELECT atual.exercise_id, ant.started_at, ant.imported, se2.notes AS notas_exercicio, sl.set_number,
        sl.load_kg AS load_kg, sl.reps, sl.rir, sl.warmup

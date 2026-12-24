@@ -33,6 +33,23 @@ FROM workout_sessions ws
 WHERE ws.user_id = $1 AND ws.finished_at IS NOT NULL AND ws.plan_workout_id IS NOT NULL
 GROUP BY ws.plan_workout_id;
 
+-- Os exercícios de cada treino do plano ativo, na ordem, e a última vez de cada um. O
+-- substituto conta como o exercício do plano: fez o papel dele. Aquecimento não conta.
+-- name: UltimaVezDosExerciciosDoPlanoAtivo :many
+SELECT pe.plan_workout_id, e.id AS exercise_id, e.name,
+       COALESCE(NULLIF(btrim(e.muscle_group), ''), 'Outros')::text AS grupo,
+       (SELECT max(ws.started_at) FROM workout_sessions ws
+         JOIN session_exercises se ON se.session_id = ws.id AND se.user_id = ws.user_id
+         WHERE ws.user_id = pe.user_id AND ws.finished_at IS NOT NULL
+           AND e.id IN (se.exercise_id, se.substituted_from_exercise_id)
+           AND EXISTS (SELECT 1 FROM set_logs sl WHERE sl.session_exercise_id = se.id AND NOT sl.warmup))::timestamptz AS ultima
+FROM plan_exercises pe
+JOIN plan_workouts pw ON pw.id = pe.plan_workout_id AND pw.user_id = pe.user_id
+JOIN workout_plans wp ON wp.id = pw.plan_id AND wp.user_id = pw.user_id
+JOIN exercises e ON e.id = pe.exercise_id AND e.user_id = pe.user_id
+WHERE pe.user_id = $1 AND wp.active
+ORDER BY pe.plan_workout_id, pe.position;
+
 -- Os treinos concluídos mais recentes, para "ontem foi..." e "dias parado".
 -- name: UltimasSessoesConcluidas :many
 SELECT ws.started_at, pw.name AS treino, ws.variation

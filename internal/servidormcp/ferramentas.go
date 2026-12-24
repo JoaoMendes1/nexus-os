@@ -126,7 +126,8 @@ func (s *Servidor) registrarFerramentas() {
 		"Mostra o treino em andamento (exercícios, alvo do plano, séries feitas, última vez e sugestão de progressão) "+
 			"ou, sem treino aberto, a recomendação de hoje: o treino, o motivo (mostre ao usuário) e cada exercício com "+
 			"a meta do plano, a última vez e a sugestão de carga. A recomendação olha há quanto tempo cada grupo muscular "+
-			"está parado, o treino de ontem e as prioridades do plano; o usuário pode escolher outro. "+
+			"está parado, há quanto tempo o exercício principal de cada treino não é feito (peito treinado num dia de ombro não "+
+			"substitui o dia do supino), o descanso dos músculos e as prioridades do plano; o usuário pode escolher outro. "+
 			"\"feito\" é o treino de hoje já concluído (tempo, séries, XP e recordes): quando ele vem, a recomendação é do próximo "+
 			"dia de treino, em \"data\" (AAAA-MM-DD), e não de hoje; nunca diga que o usuário ainda tem que treinar hoje. "+
 			"Cargas em kg, no total; por_lado indica halter ou aparelho com carga por lado. "+
