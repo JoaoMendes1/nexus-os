@@ -33,7 +33,7 @@ Claude ──MCP (OAuth / Bearer)──> servidor MCP (mesmo binário, mesmas re
 | `internal/config/` | Lê as variáveis de ambiente; obrigatória faltando derruba o boot com o nome dela |
 | `internal/httpapi/` | Rotas, middlewares (`somenteJSON`), `/health` e estáticos |
 | `internal/jsonhttp/` | Ler pedido e escrever resposta JSON, erros no formato `{"erro": "..."}` |
-| `sql/` | Schema versionado (`001` a `020`, com lacuna de `015` a `019`) e consultas do `sqlc` |
+| `sql/` | Schema versionado (`001` a `025`, com lacuna de `015` a `019`) e consultas do `sqlc` |
 | `scripts/corpo/` | Gera o modelo 3D da tela Corpo (`client/src/corpo/modelo/corpo.bin`). Roda só quando o modelo muda, não no deploy |
 | `client/` | Frontend: React 19, Vite, Tailwind 4, PWA com `sw.js` e fila offline de séries |
 
@@ -272,8 +272,9 @@ nunca altera o histórico.
 
 ## Plano
 
-- A tela edita os exercícios de cada treino: alvo, descanso, notas e progressão; adicionar,
-  remover e reordenar. Criar plano e treinos ainda é pela importação.
+- A tela cria, renomeia e apaga planos e treinos, além de editar os exercícios de cada treino
+  (alvo, descanso, notas e progressão; adicionar, remover e reordenar por setas ou arrastar e
+  soltar no desktop). Importação continua disponível para trazer plano e histórico em lote.
 - Mudar o plano nunca altera o registro: a sessão guarda os próprios exercícios e séries. Só
   o alvo de um treino aberto acompanha a mudança, porque ele é lido do plano na hora.
 - A posição é única por treino e o Postgres confere linha a linha, então reordenar e fechar
@@ -296,8 +297,8 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
   com a mesma data e hora é pulada.
 - **O plano importado vira o ativo.** Os exercícios de cada treino são substituídos; treino
   que saiu do plano é apagado, e as sessões feitas com ele ficam, só sem o vínculo.
-- **Histórico entra concluído e com `imported = true`:** conta para "última vez" e para a
-  recomendação do treino do dia, mas não rende XP.
+- **Histórico entra concluído e com `imported = true`:** conta para "última vez", para a
+  recomendação do treino do dia e rende XP com as mesmas regras, no dia em que foi feito.
 - **Série sem carga e sem reps é recusada.** O que não se sabe (série que não foi anotada,
   carga em unidade incerta) vai nas notas do exercício ou da sessão, não vira número.
 - Data só com o dia (`2026-12-14`) vira meio-dia UTC, para não mudar de dia no fuso do
@@ -319,23 +320,40 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | GET | `/api/eu` | Sessão | `{id, nome}` de quem está logado; sem sessão: `401` |
 | GET | `/api/academia/exercicios` | Sessão | Catálogo do usuário |
 | POST | `/api/academia/exercicios` | Sessão | Cria exercício: `201`; nome repetido: `409` |
+| PUT | `/api/academia/exercicios/{id}` | Sessão | Edita exercício (grupo, secundários, equipamento, incremento, vídeo, regulagem, instruções) |
+| GET / PUT / DELETE | `/api/academia/exercicios/{id}/foto` | Sessão | Lê, salva ou apaga a foto própria do aparelho em `MEDIA_DIR` |
+| POST | `/api/academia/exercicios/{id}/juntar` | Sessão | Junta outro cadastro do mesmo aparelho neste exercício, migrando histórico e plano |
 | POST | `/api/academia/importacao` | Sessão | Importa o arquivo JSON (até 1 MB): `200` com o resumo; com erro: `400` com a lista `erros` e nada gravado |
 | GET | `/api/academia/progresso` | Sessão | Exercícios já feitos, com nº de treinos, última vez, melhor série e evolução em %; em `geral`, a média de todos por dia |
 | GET | `/api/academia/progresso/{id}` | Sessão | Histórico do exercício, recorde de cada treino e quadro de recordes; de outra pessoa: `404` |
-| GET | `/api/academia/planos` | Sessão | Planos com treinos e exercícios |
+| GET | `/api/academia/analise` | Sessão | Análise geral: volume semanal por músculo vs plano, platôs com RIR, excessos e mapa anual de 52 semanas |
+| GET / POST | `/api/academia/planos` | Sessão | Lista planos ou cria plano novo (`201`) |
+| PUT / DELETE | `/api/academia/planos/{id}` | Sessão | Renomeia ou apaga plano |
 | POST | `/api/academia/planos/{id}/ativar` | Sessão | Torna o plano o ativo |
 | PUT | `/api/academia/planos/{id}/prioridades` | Sessão | `{"grupos": [...]}`: grupos musculares prioritários; grupo que não existe nos exercícios: `400` |
+| POST | `/api/academia/planos/{id}/treinos` | Sessão | Adiciona treino ao plano (`201`) |
+| PUT / DELETE | `/api/academia/plano-treinos/{id}` | Sessão | Renomeia ou apaga treino do plano |
+| POST | `/api/academia/plano-treinos/{id}/reordenar` | Sessão | Reordena todos os exercícios do treino numa transação (arrastar e soltar) |
 | POST | `/api/academia/plano-treinos/{id}/exercicios` | Sessão | Adiciona exercício no fim do treino: `201` |
 | PUT | `/api/academia/plano-exercicios/{id}` | Sessão | Edita séries, faixa, carga, descanso, notas e progressão |
 | DELETE | `/api/academia/plano-exercicios/{id}` | Sessão | Remove e fecha o buraco nas posições |
 | POST | `/api/academia/plano-exercicios/{id}/mover` | Sessão | `{"direcao": "cima"\|"baixo"}`; na ponta, não muda nada |
+| GET | `/api/academia/treinador` | Sessão | Estado do treinador ativo: faltas sem motivo, pausas por dor/lesão, semana, prontidão e esportes |
+| POST | `/api/academia/treinador/resposta` | Sessão | Responde motivo de falta (descanso, dor ou outro) |
+| PUT / POST | `/api/academia/treinador/pausas`, `/retomar` | Sessão | Pausa ou retoma grupo muscular/região por dor ou lesão |
+| PUT | `/api/academia/semana` | Sessão | Define quantos treinos cabem numa semana específica (semana adaptada) |
+| PUT | `/api/academia/checkin` | Sessão | Registra sono e disposição do dia |
+| POST / DELETE | `/api/academia/atividades-marcadas`, `/{id}` | Sessão | Marca ou apaga esporte planejado (único ou semanal) |
+| POST | `/api/academia/atividades-marcadas/{id}/resposta` | Sessão | Confirma ou descarta esporte marcado no dia seguinte |
 | GET | `/api/academia/agenda?mes=AAAA-MM` | Sessão | Agenda do mês (sem `mes`, o atual): dias do grid com estado, treinos feitos (exercícios, séries, minutos), previsto e descanso, e o resumo do mês; mês inválido: `400` |
 | PUT | `/api/academia/descansos/{AAAA-MM-DD}` | Sessão | `{motivo}` opcional (até 80 letras): marca ou troca o motivo do descanso: `204` |
 | DELETE | `/api/academia/descansos/{AAAA-MM-DD}` | Sessão | Tira a marcação: `204`; dia sem marcação: `404` |
+| POST / DELETE | `/api/academia/cardio`, `/{id}` | Sessão | Registra ou apaga atividade de cardio/esporte fora do plano |
 | GET | `/api/academia/treino-atual` | Sessão | Estado: treino aberto (ou `null`), recomendação do dia ou do próximo dia de treino (sem treino aberto), resumo do treino de hoje, treinos da semana e treinos do plano ativo |
 | POST | `/api/academia/sessoes` | Sessão | Começa treino (`treino_id` do plano, ou `null` para livre): `201`; já há um aberto: `409` |
 | POST | `/api/academia/sessoes/{id}/exercicios` | Sessão | Adiciona exercício no fim |
 | POST | `/api/academia/sessoes/{id}/exercicios/{item}/trocar` | Sessão | Troca por substituto (`exercicio_id`, ou `aprovado` com o nome de um da lista, que cadastra se faltar); com série: `409`; nome fora da lista: `404` |
+| PUT / DELETE | `/api/academia/sessoes/{id}/exercicios/{item}/pulo` | Sessão | Pula exercício com motivo ou desfaz o pulo |
 | PUT | `/api/academia/sessoes/{id}/exercicios/{item}/excesso` | Sessão | `{"tirar": true}` tira de hoje por excesso; `false` mantém |
 | PUT | `/api/academia/sessoes/{id}/exercicios/{item}/observacao` | Sessão | Anota a observação do exercício (até 500 letras); vazia apaga |
 | POST | `/api/academia/sessoes/{id}/series` | Sessão | Registra série: `201` |
@@ -347,6 +365,13 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | POST | `/api/academia/treinos-feitos` | Sessão | Treino já feito, contado depois: `{treino_id, data, notas, exercicios: [{exercicio_id, series}]}`. Nasce concluído (hoje: agora; outro dia: meio-dia dele, no fuso do usuário), numa transação só, com recordes e XP no dia do treino: `201`. Data futura: `400`. Pode coexistir com um treino aberto |
 | GET | `/api/academia/treinos-feitos/{id}` | Sessão | Treino concluído (ao vivo, contado depois ou importado) pronto para editar: dia, treino do plano, notas e exercícios com as séries. Aberto ou de outro usuário: `404` |
 | PUT | `/api/academia/treinos-feitos/{id}` | Sessão | Edita um treino concluído com o mesmo corpo do POST: o treino inteiro passa a ser o que veio, numa transação só. Exercício que continua mantém as notas e a marca de substituição; o que saiu some com as séries; as séries são regravadas na ordem. `data` vazia mantém o dia. O XP não muda (o evento `sessao:N` já existe); recordes, progresso e última vez saem do `set_logs` e se corrigem sozinhos |
+| GET / PUT | `/api/academia/treinos-feitos/{id}/sobras/{exercicio}` | Sessão | Lê ou anota a sobra de repetições (RIR) por série de um exercício já feito |
+| GET / PUT / DELETE | `/api/corpo`, `/api/corpo/{AAAA-MM-DD}` | Sessão | Lista, salva ou apaga medidas corporais do dia |
+| GET / PUT | `/api/avisos` | Sessão | Lê configuração de avisos (chave pública VAPID, aparelhos, hora) ou altera a hora |
+| POST | `/api/avisos/aparelhos`, `/remover`, `/teste` | Sessão | Cadastra ou remove inscrição Web Push e envia aviso de teste |
+| GET | `/api/ia/estado` | Sessão | Quais provedores de IA estão configurados (sem expor chaves) |
+| POST | `/api/ia/comando`, `/executar` | Sessão | Interpreta comando por voz/texto em ação estruturada e executa após confirmação |
+| POST | `/api/ia/memoria/buscar`, `/analise-semanal`, `/referencia-exercicio` | Sessão | Busca híbrida nas notas (RAG), revisão semanal em cache e busca de referência de exercício |
 | GET | `/api/mcp` | Sessão | Tokens válidos do MCP e as últimas 20 ações |
 | POST | `/api/mcp/tokens` | Sessão | `{nome, escopos}`: `201` com o token, mostrado só nessa resposta |
 | DELETE | `/api/mcp/tokens/{id}` | Sessão | Revoga: `204`; de outra pessoa ou já revogado: `404` |
@@ -357,7 +382,8 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 | POST | `/oauth/token` | Nenhuma (PKCE) | Troca código ou renovação por tokens; erro no formato do RFC 6749 |
 | GET | `/api/oauth/pedido` | Sessão | Quem pede e para onde volta, para a tela de consentimento |
 | POST | `/api/oauth/consentir` | Sessão | Permite (código) ou recusa (`access_denied`) e devolve o endereço de volta |
-| GET | `/api/xp` | Sessão | Nível geral, os 5 atributos e os últimos 20 créditos |
+| GET | `/api/xp` | Sessão | Nível geral, os 5 atributos, patente, missões, liga, conquistas e os últimos 20 créditos |
+| PUT | `/api/xp/meta` | Sessão | Altera a meta semanal de dias de treino (1 a 7), valendo a partir da semana atual |
 | GET | `/api/*` inexistente | — | `404` em JSON, nunca a página do app |
 | GET | `/*` | Nenhuma | Build do frontend (só com `STATIC_DIR`); a tela pede login antes de qualquer dado |
 | POST/PUT/PATCH | `/api/*` sem `Content-Type: application/json` | — | `415`: barra formulário de outro site (CSRF) |
@@ -370,17 +396,27 @@ inventados). O arquivo real tem dado pessoal e fica fora do Git (`dados-piloto/`
 - **Mesmas regras do app:** as ferramentas chamam as funções do pacote `academia`
   (`dominio.go`, `planodominio.go`) e do `xp` (`Resumo`, `MudarMeta`), as mesmas que a API
   usa. Nenhuma regra de treino mora no MCP.
-- **Ferramentas:** `treino_do_dia`, `historico`, `agenda`, `ultima_vez` e `listar_exercicios`
-  (escopo `ler`); `comecar_treino`, `registrar_serie`, `registrar_treino_feito`,
-  `corrigir_treino` e `registrar_cardio` (escopo `registrar`). `corrigir_treino` usa a regra do
-  `PUT /api/academia/treinos-feitos/{id}`, com o `sessao_id` que o `historico` devolve.
-- **O resto do app** (`ferramentasapp.go`): `ver_plano` e `meu_xp` (escopo `ler`);
-  `editar_treino_do_plano`, `cadastrar_exercicio`, `concluir_treino`, `descartar_treino`,
-  `corrigir_serie`, `apagar_ultima_serie`, `trocar_exercicio`, `marcar_descanso`,
-  `desmarcar_descanso`, `apagar_cardio`, `como_estou`, `marcar_esporte` e `mudar_meta_semanal` (escopo `registrar`).
-  `editar_treino_do_plano` recebe o treino inteiro como deve ficar e troca a lista numa
-  transação; para exercício que já estava, campo vazio mantém o valor atual, e exercício novo
-  no treino exige séries e repetições. `corrigir_serie` também mantém o que não veio.
+- **Ferramentas (35 ao todo):**
+  - Núcleo (`ferramentas.go`): `treino_do_dia`, `historico`, `agenda`, `ultima_vez` e
+    `listar_exercicios` (escopo `ler`); `comecar_treino`, `registrar_serie`,
+    `registrar_treino_feito`, `corrigir_treino` e `registrar_cardio` (escopo `registrar`).
+    `corrigir_treino` usa a regra do `PUT /api/academia/treinos-feitos/{id}`, com o `sessao_id`
+    que o `historico` devolve.
+  - Resto do app (`ferramentasapp.go`): `ver_plano` e `meu_xp` (escopo `ler`);
+    `responder_treinador`, `pausar_grupo`, `como_estou`, `adaptar_semana`, `marcar_esporte`,
+    `editar_treino_do_plano`, `cadastrar_exercicio`, `concluir_treino`, `descartar_treino`,
+    `corrigir_serie`, `apagar_ultima_serie`, `trocar_exercicio`, `pular_exercicio`,
+    `anotar_observacao`, `juntar_exercicios`, `marcar_descanso`, `desmarcar_descanso`,
+    `apagar_cardio` e `mudar_meta_semanal` (escopo `registrar`).
+    `editar_treino_do_plano` recebe o treino inteiro como deve ficar e troca a lista numa
+    transação; para exercício que já estava, campo vazio mantém o valor atual, e exercício novo
+    no treino exige séries e repetições. `corrigir_serie` também mantém o que não veio.
+  - Corpo (`ferramentascorpo.go`): `medidas_corpo` (escopo `ler`) e `registrar_medidas`
+    (escopo `registrar`).
+  - Análise, memória, Resources e Prompts (`recursos.go`): ferramentas `analise_semanal` e
+    `buscar_memoria_treino` (escopo `ler`); 3 Resources (`nexus://plano/ativo`,
+    `nexus://analise/semana`, `nexus://memoria/notas`); 2 Prompts (`revisar-semana`,
+    `analisar-plato`).
 - **Cada ferramenta vê uma parte:** `treino_do_dia` traz a semana atual (`semana`) e a contagem
   de tudo o que existe (`tudo_registrado`); `historico` traz um período (30 dias por padrão)
   série por série, com as notas, o cardio e os descansos marcados; `agenda` é a tela Agenda de

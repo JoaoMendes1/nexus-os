@@ -9,7 +9,7 @@ e o que vem depois.
 > **Um módulo por vez.** Cada fase começa quando a anterior está em uso diário, não numa
 > data fixa. Um app com "a vida toda" é onde projetos pessoais morrem.
 
-## 📍 Status (22/12/2026)
+## 📍 Status (27/12/2026)
 
 | Fase | Status |
 |---|---|
@@ -127,7 +127,6 @@ Nenhuma ainda.
 ## 💡 Ideias, sem compromisso
 
 - Nutrição (calorias e proteína), que aparece no protótipo inicial.
-- Comando de IA dentro do próprio app, além do MCP.
 - Corpo 3D feminino: o script já lê o mesmo acervo; falta gerar o segundo modelo e a escolha em Ajustes.
 - Temas extras além de claro e escuro.
 

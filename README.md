@@ -22,7 +22,9 @@ primeiro módulo é a academia.
 - **Referências visuais em 3 camadas:** mapa muscular SVG original, link de vídeo sob demanda com assistente de IA e foto própria do aparelho salva fora do banco (`MEDIA_DIR`) + notas de regulagem.
 - **Planos completos:** criar planos do zero, renomear/apagar planos e treinos, arrastar-e-soltar no computador, prioridades e recomendação inteligente do treino do dia.
 - **Agenda inteligente:** feito, cardio, faltou, descanso manual/automático e compensação automática de falta quando a meta semanal é cumprida no dia de descanso.
-- **Progresso e análise:** gráficos por exercício (Maior peso, 1RM estimado, Volume) com filtros de período, painel de volume semanal por grupo vs plano, detector de platôs cruzado com RIR, mapa anual de 52 semanas e revisão semanal em cache.
+- **Treinador ativo, corpo do dia e avisos:** percebe faltas, adapta o treino a esporte, sono, dor ou lesão, monta treinos para semanas de 3 ou 4 dias, enxuga excessos por músculo e envia lembrete diário no celular (Web Push).
+- **Corpo 3D:** registro de peso, altura e 14 contornos corporais num humanoide 3D animado com evolução ao longo do tempo.
+- **Progresso e análise:** evolução geral em %, gráficos por exercício (peso + repetições, maior peso e volume) com filtros de período, painel de volume semanal por grupo vs plano, detector de platôs com RIR, mapa anual de 52 semanas e revisão semanal em cache.
 - **Voz, RAG e MCP:** comandos por voz/texto com confirmação em 1 toque, busca híbrida nas notas de treino e integração completa com o Claude (desktop e celular via OAuth).
 - **Gamificação:** XP por constância e registro, patentes F → SS, missões semanais, liga pessoal e conquistas da academia.
 - **Entrada com passkey**, com códigos de recuperação.
