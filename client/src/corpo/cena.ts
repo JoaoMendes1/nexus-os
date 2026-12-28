@@ -25,16 +25,12 @@ type Fita = {
   volta: number // quanto da volta já foi dada, 0 a 1
 }
 
-// Desenho do corpo no shader: relevo dos músculos, bermuda, capacete com visor e tênis.
+// Desenho do corpo no shader: relevo muscular suave, bermuda opcional (sem visor nem frisos).
 const DESENHO = `
 vec3 tinta = vec3(0.0);
 float visor = 0.0;
 float friso = 0.0;
 vec2 inclina = vec2(0.0); // quanto o relevo sobe de um pixel para o vizinho, em cm
-float caixa(vec2 p, vec2 meio, float raio) {
-  vec2 d = abs(p) - meio + raio;
-  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - raio;
-}
 // Média de cinco pontos: a imagem só tem 256 alturas, e os degraus apareceriam de perto.
 float altura(vec2 p) {
   vec2 d = 1.5 / vec2(textureSize(uRelevo, 0));
@@ -42,30 +38,22 @@ float altura(vec2 p) {
 }
 void pintar(float de, float ate) {
   if (vParte > 2.5) {
-    // Tênis: sola clara com um friso.
-    float sola = 1.0 - smoothstep(1.5, 1.7, vAltura);
-    friso = (1.0 - smoothstep(0.12, 0.3, abs(vAltura - 2.1))) * 0.6;
-    tinta = mix(uBermuda, uPele, sola);
+    // Pés/calçado limpos, acompanhando o tom do corpo ou da roupa.
+    tinta = mix(uPele, uBermuda, uComRoupa * 0.65);
     return;
   }
   if (vParte > 1.5) {
-    // Visor: faixa que dá a volta no rosto, mais alta na frente e com as pontas subindo.
-    float x = abs(vMapa.x);
-    float d = caixa(vec2(x, vMapa.y - 0.02 - 0.1 * x * x), vec2(1.32, 0.33 - 0.13 * x), 0.2);
-    float aa = fwidth(d) + 0.004;
-    visor = 1.0 - smoothstep(-aa, aa, d);
-    friso = (1.0 - smoothstep(0.008, 0.008 + aa, abs(d - 0.016))) * 0.8;
-    tinta = mix(uPele, uVisor, visor);
+    // Cabeça lisa de manequim escultórico, sem visor artificial.
+    tinta = uPele;
     return;
   }
   float h = altura(vMapa);
-  float roupa = step(0.5, vParte) * smoothstep(de - 0.12, de + 0.12, vAltura) * (1.0 - smoothstep(ate - 0.12, ate + 0.12, vAltura));
-  float alto = uDefinicao * (1.0 - 0.6 * roupa);
+  float roupa = uComRoupa * step(0.5, vParte) * smoothstep(de - 0.18, de + 0.18, vAltura) * (1.0 - smoothstep(ate - 0.18, ate + 0.18, vAltura));
+  float alto = uDefinicao * (1.0 - 0.65 * roupa);
   inclina = alto * vec2(altura(vMapa + dFdx(vMapa)) - h, altura(vMapa + dFdy(vMapa)) - h);
-  // O sulco entre dois músculos recebe menos luz.
-  float fundo = (1.0 - smoothstep(0.0, 0.42, h)) * min(uDefinicao * 0.55, 1.0);
-  friso = step(0.5, vParte) * (1.0 - smoothstep(0.18, 0.3, min(abs(vAltura - de), abs(vAltura - ate)))) * 0.35;
-  tinta = mix(mix(uPele, uSulco, fundo * 0.72), uBermuda, roupa);
+  // Sombra sutil nos sulcos musculares, sem parecer blocos pintados.
+  float fundo = (1.0 - smoothstep(0.0, 0.45, h)) * min(uDefinicao * 0.5, 1.0);
+  tinta = mix(mix(uPele, uSulco, fundo * uSulcoForca), uBermuda, roupa);
 }
 // A normal inclina conforme a altura muda de um pixel para o outro.
 vec3 comRelevo(vec3 pos, vec3 n, vec2 dh, float face) {
@@ -99,6 +87,8 @@ export class CenaCorpo {
     uBrilho: { value: new THREE.Color() },
     uRelevo: { value: new THREE.Texture() },
     uDefinicao: { value: 0 }, // cm de relevo dos músculos; zero até a imagem chegar
+    uComRoupa: { value: 0 },
+    uSulcoForca: { value: 0.24 },
   }
 
   private mistura: Mistura
@@ -121,7 +111,7 @@ export class CenaCorpo {
   private alvoCam = { y: 90, dist: 500, giro: 0 }
   private cam = { y: 90, dist: 620 }
   private margem = { lado: 0, topo: 0, base: 0 }
-  private estilo: EstiloCorpo = 'atleta'
+  private estilo: EstiloCorpo = 'escultura'
   private corDisciplina = new THREE.Color()
   private fantasma: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null
   private readonly limpar: (() => void)[] = []
@@ -221,7 +211,7 @@ export class CenaCorpo {
         .replace('#include <common>', `#include <common>\nattribute vec3 aRespiro;\nattribute vec3 aBalanco;\nattribute float aParte;\nattribute vec2 aMapa;\nattribute float aDestaque;\nuniform float uRespiro;\nuniform float uBalanco;\n${passados}`)
         .replace('#include <begin_vertex>', `vec3 transformed = position + aRespiro * uRespiro + aBalanco * uBalanco;\nvParte = aParte;\nvMapa = aMapa;\nvDestaque = aDestaque;\nvAltura = position.y;`)
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uRevela;\nuniform vec3 uPele;\nuniform vec3 uSulco;\nuniform vec3 uBermuda;\nuniform vec3 uVisor;\nuniform vec3 uBrilho;\nuniform sampler2D uRelevo;\nuniform float uDefinicao;\n${passados}\n${DESENHO}`)
+        .replace('#include <common>', `#include <common>\nuniform float uRevela;\nuniform vec3 uPele;\nuniform vec3 uSulco;\nuniform vec3 uBermuda;\nuniform vec3 uVisor;\nuniform vec3 uBrilho;\nuniform sampler2D uRelevo;\nuniform float uDefinicao;\nuniform float uComRoupa;\nuniform float uSulcoForca;\n${passados}\n${DESENHO}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (vAltura > uRevela * ${(modelo.altura * 1.03).toFixed(2)}) discard;`)
         .replace('#include <color_fragment>', `#include <color_fragment>\npintar(${modelo.barra[0].toFixed(2)}, ${modelo.barra[1].toFixed(2)});\ndiffuseColor.rgb = mix(tinta, uBrilho, vDestaque * 0.45);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.12, visor);')
@@ -256,12 +246,13 @@ export class CenaCorpo {
   }
   private comRelevo = false
 
-  // Barriga pequena para a altura, músculo à mostra; barriga grande, corpo mais liso. É a
-  // cintura que decide porque é ela que acompanha a gordura, e quase todo mundo mede.
+  // Barriga pequena para a altura, músculo à mostra; barriga grande, corpo mais liso. Relevo
+  // contido para parecer escultura iluminada, não blocos pintados.
   private definir() {
     const cintura = this.modelo.contorno('cintura', this.mistura) / this.modelo.altura
-    const forca = Math.min(1.05, Math.max(0.12, 1.05 - (cintura - 0.44) * 5.5))
-    this.uniformes.uDefinicao.value = this.comRelevo ? this.modelo.relevoCm * 1.8 * forca : 0
+    const forca = Math.min(1.0, Math.max(0.15, 1.0 - (cintura - 0.44) * 5.0))
+    const ganho = this.estilo === 'atleta' ? 1.0 : 0.78
+    this.uniformes.uDefinicao.value = this.comRelevo ? this.modelo.relevoCm * ganho * forca : 0
   }
 
   private criarFita(s: Sitio): Fita {
@@ -367,33 +358,37 @@ export class CenaCorpo {
     const escuro = fundo.getHSL({ h: 0, s: 0, l: 0 }).l < 0.5
     const u = this.uniformes
     const claro = escuro ? texto : superficie
-    // Grafite quente nos dois temas: a fita dourada precisa saltar do corpo.
-    u.uPele.value.copy(apagado).lerp(escuro ? fundo : texto, escuro ? 0.5 : 0.45)
-    u.uSulco.value.copy(escuro ? fundo : texto).lerp(apagado, 0.12)
-    u.uBermuda.value.copy(escuro ? fundo : texto).lerp(apagado, 0.1)
-    u.uVisor.value.copy(escuro ? fundo : texto).multiplyScalar(0.5)
-    // No tema claro o ouro dos textos é escuro demais para aparecer em cima do grafite.
+    // Base neutra quente (pedra/grafite acetinado), para o corpo parecer uma escultura limpa.
+    u.uPele.value.copy(apagado).lerp(escuro ? texto : fundo, escuro ? 0.14 : 0.08)
+    u.uSulco.value.copy(escuro ? fundo : texto).lerp(apagado, 0.25)
+    u.uBermuda.value.copy(escuro ? fundo : texto).lerp(apagado, 0.22)
+    u.uVisor.value.copy(u.uPele.value)
+    // No tema claro o ouro dos textos é escuro demais para aparecer em cima do corpo.
     const aceso = ouro.clone()
     const { h, s: viva, l } = ouro.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace)
     aceso.setHSL(h, viva, Math.max(l, 0.55), THREE.SRGBColorSpace)
     u.uBrilho.value.copy(aceso)
-    if (this.estilo === 'escultura') {
-      u.uPele.value.lerp(ouro, escuro ? 0.24 : 0.18)
-      u.uBermuda.value.copy(u.uPele.value).lerp(u.uSulco.value, 0.35)
-    } else if (this.estilo === 'holograma') {
-      u.uPele.value.copy(disciplina).lerp(aceso, 0.22)
-      u.uSulco.value.copy(disciplina).multiplyScalar(0.5)
-      u.uBermuda.value.copy(disciplina).lerp(fundo, 0.3)
-    }
     const mat = this.corpo.material
     if (this.estilo === 'escultura') {
-      Object.assign(mat, { roughness: 0.84, metalness: 0.08, clearcoat: 0.05, wireframe: false, transparent: false, opacity: 1 })
+      u.uPele.value.lerp(ouro, escuro ? 0.12 : 0.1)
+      u.uComRoupa.value = 0
+      u.uSulcoForca.value = 0.22
+      Object.assign(mat, { roughness: 0.78, metalness: 0.05, clearcoat: 0.06, wireframe: false, transparent: false, opacity: 1 })
     } else if (this.estilo === 'holograma') {
-      Object.assign(mat, { roughness: 0.2, metalness: 0.1, clearcoat: 0.5, wireframe: true, transparent: true, opacity: 0.5 })
+      u.uPele.value.copy(disciplina).lerp(aceso, 0.2)
+      u.uSulco.value.copy(disciplina).multiplyScalar(0.55)
+      u.uBermuda.value.copy(disciplina).lerp(fundo, 0.3)
+      u.uComRoupa.value = 0
+      u.uSulcoForca.value = 0.15
+      Object.assign(mat, { roughness: 0.25, metalness: 0.1, clearcoat: 0.35, wireframe: true, transparent: true, opacity: 0.48 })
     } else {
-      Object.assign(mat, { roughness: 0.5, metalness: 0.35, clearcoat: 0.35, wireframe: false, transparent: false, opacity: 1 })
+      u.uPele.value.copy(apagado).lerp(escuro ? fundo : texto, escuro ? 0.42 : 0.38)
+      u.uComRoupa.value = 1
+      u.uSulcoForca.value = 0.3
+      Object.assign(mat, { roughness: 0.64, metalness: 0.12, clearcoat: 0.12, wireframe: false, transparent: false, opacity: 1 })
     }
     mat.needsUpdate = true
+    this.definir()
     if (this.fantasma) this.fantasma.material.color.copy(disciplina)
     for (const s of SITIOS) {
       const f = this.fitas[s].malha.material.uniforms
@@ -404,18 +399,19 @@ export class CenaCorpo {
     c.uLinha.value.copy(borda).lerp(apagado, 0.35)
     c.uOuro.value.copy(ouro)
     c.uSombra.value.copy(escuro ? fundo : texto).multiplyScalar(0.4)
-    c.uForca.value = escuro ? 0.85 : 0.34
-    this.luzes.principal.color.copy(new THREE.Color(1, 1, 1)).lerp(ouro, 0.12)
-    this.luzes.principal.intensity = escuro ? 2.6 : 2.8
-    this.luzes.contraOuro.color.copy(aceso)
-    this.luzes.contraOuro.intensity = escuro ? 5 : 2.2
-    this.luzes.contraBrasa.color.copy(brasa)
-    this.luzes.contraBrasa.intensity = escuro ? 4.2 : 1.8
+    c.uForca.value = escuro ? 0.75 : 0.3
+    // Luz de estúdio equilibrada: principal quente suave + preenchimento limpo + recorte sutil.
+    this.luzes.principal.color.copy(new THREE.Color(1, 1, 1)).lerp(ouro, 0.08)
+    this.luzes.principal.intensity = escuro ? 2.3 : 2.5
+    this.luzes.contraOuro.color.copy(claro).lerp(aceso, 0.45)
+    this.luzes.contraOuro.intensity = escuro ? 1.5 : 1.1
+    this.luzes.contraBrasa.color.copy(claro).lerp(borda, 0.4).lerp(brasa, 0.08)
+    this.luzes.contraBrasa.intensity = escuro ? 0.95 : 0.75
     this.luzes.ceu.color.copy(claro)
-    this.luzes.ceu.groundColor.copy(brasa).lerp(fundo, 0.6)
-    this.luzes.ceu.intensity = escuro ? 0.25 : 0.7
-    this.cena.environmentIntensity = escuro ? 0.22 : 0.4
-    this.renderizador.toneMappingExposure = escuro ? 1 : 1.05
+    this.luzes.ceu.groundColor.copy(superficie).lerp(fundo, 0.5)
+    this.luzes.ceu.intensity = escuro ? 0.55 : 0.85
+    this.cena.environmentIntensity = escuro ? 0.32 : 0.48
+    this.renderizador.toneMappingExposure = escuro ? 1.02 : 1.04
     this.pedirQuadro()
   }
 

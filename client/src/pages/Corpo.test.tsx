@@ -99,3 +99,9 @@ it('mostra proporções, o que falta para gordura estimada e o botão Antes × D
   fireEvent.click(comparar)
   expect(comparar).toHaveAttribute('aria-pressed', 'true')
 })
+
+it('mostra a data mesmo com uma única medição cadastrada', async () => {
+  resposta = [{ data: '2026-04-20', valores: { peso: 80, altura: 180, cintura: 88 } }]
+  abrir()
+  expect(await screen.findByText(/20 de abril de 2026/)).toBeInTheDocument()
+})

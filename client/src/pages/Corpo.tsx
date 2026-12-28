@@ -25,6 +25,13 @@ function hojeLocal(): string {
 }
 
 const porExtenso = (dia: string) => lerDia(dia).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })
+const curtoDia = (dia: string) => lerDia(dia).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+
+// Data mais recente em que uma medida específica foi registrada, até `dia`.
+function dataDaMedida(registros: Registro[], medida: Medida, dia: string): string | null {
+  const h = historicoDe(registros, medida).filter((p) => p.data <= dia)
+  return h.at(-1)?.data ?? null
+}
 
 // As medidas do corpo num boneco 3D que toma a forma delas. Tocar numa medida aproxima o
 // boneco e mostra a evolução; a linha do tempo mostra o corpo em cada dia medido.
@@ -148,6 +155,14 @@ export function Corpo() {
                   />
                 </Suspense>
               </div>
+              {!medindo && lista.length === 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-sm">
+                  <span>
+                    Medição de <strong>{porExtenso(lista[0].data)}</strong>
+                  </span>
+                  <span className="text-xs text-text-muted">Registre outra data para acompanhar a evolução</span>
+                </div>
+              )}
               {!medindo && lista.length > 1 && (
                 <LinhaDoTempo
                   registros={lista}
@@ -362,22 +377,28 @@ function Resumo({ registros, dia, valores, aoEscolher, aoApagar }: { registros: 
         <ul>
           {GRUPOS_DO_FORMULARIO.slice(1)
             .flatMap((g) => g.medidas)
-            .map((m) => (
-              <li key={m} className="border-t border-border first:border-t-0">
-                <button type="button" onClick={() => aoEscolher(m)} className="flex min-h-11 w-full items-center gap-2 py-2 text-left">
-                  <span className="flex-1">{INFO[m].nome}</span>
-                  {valores[m] === undefined ? (
-                    <span className="text-sm text-text-muted">medir</span>
-                  ) : (
-                    <>
-                      <Diferenca valor={variacao(registros, m, dia)?.delta} className="text-sm" />
-                      <span className="numero font-semibold">{formatarNumero(valores[m])} cm</span>
-                    </>
-                  )}
-                  <ChevronRight aria-hidden="true" className="size-4 text-text-muted" />
-                </button>
-              </li>
-            ))}
+            .map((m) => {
+              const dt = valores[m] === undefined ? null : dataDaMedida(registros, m, dia)
+              return (
+                <li key={m} className="border-t border-border first:border-t-0">
+                  <button type="button" onClick={() => aoEscolher(m)} className="flex min-h-11 w-full items-center gap-2 py-2 text-left">
+                    <span className="flex-1">
+                      {INFO[m].nome}
+                      {dt && dt !== dia && <span className="ml-1.5 text-xs text-text-muted">({curtoDia(dt)})</span>}
+                    </span>
+                    {valores[m] === undefined ? (
+                      <span className="text-sm text-text-muted">medir</span>
+                    ) : (
+                      <>
+                        <Diferenca valor={variacao(registros, m, dia)?.delta} className="text-sm" />
+                        <span className="numero font-semibold">{formatarNumero(valores[m])} cm</span>
+                      </>
+                    )}
+                    <ChevronRight aria-hidden="true" className="size-4 text-text-muted" />
+                  </button>
+                </li>
+              )
+            })}
         </ul>
       </Cartao>
       <SegurarParaConfirmar
