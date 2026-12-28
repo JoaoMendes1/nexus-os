@@ -1,6 +1,8 @@
-import { BookOpen, History, Info, Lightbulb, Merge, Pencil, Replace, Scissors, SkipForward, StickyNote, TrendingUp, Undo2 } from 'lucide-react'
+import { ArrowRight, BookOpen, History, Info, Lightbulb, Merge, Pencil, Plus, Replace, Scissors, SkipForward, StickyNote, TrendingUp, Undo2, WifiOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { CheckDesenhado } from '../components/movimento/BotaoAcao'
+import { botao, botaoSecundario } from '../components/ui/classes'
+import type { SerieNaFila } from './filaOffline'
 import { FormSerie } from './FormSerie'
 import { Observacao } from './Observacao'
 import { dataRelativa, descreverSerie, formatarCarga, formatarDescanso, formatarMeta, ondeVaiACarga, resumirSerie } from './formato'
@@ -13,6 +15,8 @@ import type { Exercicio, ExercicioDaSessao, Serie, ValoresSerie } from './tipos'
 export function ExercicioAtual({
   item,
   ocupado,
+  seriesOffline = [],
+  proximoPendente = null,
   aoRegistrar,
   aoCorrigir,
   aoApagar,
@@ -27,6 +31,8 @@ export function ExercicioAtual({
 }: {
   item: ExercicioDaSessao
   ocupado: boolean
+  seriesOffline?: SerieNaFila[]
+  proximoPendente?: { nome: string; ir: () => void } | null
   aoRegistrar: (v: ValoresSerie) => Promise<boolean>
   aoCorrigir: (serie: Serie, v: ValoresSerie) => Promise<boolean>
   aoApagar: (serie: Serie) => void
@@ -44,6 +50,7 @@ export function ExercicioAtual({
 }) {
   const [corrigindo, setCorrigindo] = useState<Serie | null>(null)
   const [verReferencia, setVerReferencia] = useState(false)
+  const [querSerieExtra, setQuerSerieExtra] = useState(false)
   // Número da série que acabou de ser salva: o formulário seguinte nasce mostrando "salva".
   const [salvaAgora, setSalvaAgora] = useState<number | null>(null)
   const ex = item.exercicio
@@ -55,15 +62,18 @@ export function ExercicioAtual({
   const carga = formatarCarga(p ? (p.carga_kg ?? p.carga_anterior_kg) : (alvo?.carga_kg ?? null), ex)
   const metaDoPlano = pesoEhMetaDoPlano(item)
   const validasFeitas = item.series.filter((s) => !s.aquecimento).length
-  const proxima = item.series.length + 1
+  const offlineValidas = seriesOffline.filter((s) => !s.valores.aquecimento).length
+  const totalValidas = validasFeitas + offlineValidas
+  const proxima = item.series.length + seriesOffline.length + 1
   const pulado = item.pulado ?? null
+  const metaCumprida = alvo !== null && totalValidas >= alvo.series
   // Some depois da primeira resposta: quem já respondeu hoje sabe o que fazer nas próximas.
-  const parado = !pulado && validasFeitas < (alvo?.series ?? 1) ? item.parado : undefined
+  const parado = !pulado && totalValidas < (alvo?.series ?? 1) ? item.parado : undefined
   const perguntarSobra = parado?.causa === 'sem_sobra'
   const jaRespondeu = item.series.some((s) => s.rir != null)
   // A regulagem já aparece junto da meta, no topo.
   const lembrete = item.memorias?.find((m) => m.tipo !== 'regulagem')
-  const pendentes = Math.max(0, (alvo?.series ?? 0) - validasFeitas - 1)
+  const pendentes = Math.max(0, (alvo?.series ?? 0) - totalValidas - 1)
 
   return (
     <section aria-label={ex.nome} className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 lg:p-6">
@@ -256,7 +266,71 @@ export function ExercicioAtual({
           </li>
         ))}
 
-        {!corrigindo && !pulado && (
+        {seriesOffline.map((s, idx) => {
+          const numero = item.series.length + idx + 1
+          const serieLocal: Serie = {
+            id: -1 - idx,
+            numero,
+            carga_kg: s.valores.carga_kg,
+            reps: s.valores.reps,
+            rir: s.valores.rir,
+            aquecimento: s.valores.aquecimento,
+          }
+          return (
+            <li key={s.id} className="entrar-linha flex items-center gap-3 border-t border-border py-3 first:border-t-0">
+              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-xp/50 bg-surface-2 text-xp">
+                <WifiOff className="size-4" />
+              </span>
+              <span className="flex-1">
+                <span className="flex flex-wrap items-center gap-2 font-semibold">
+                  Série {numero}
+                  <span className="rounded-full bg-xp/15 px-2 py-0.5 text-[11px] font-semibold text-xp">
+                    Aguardando sinal
+                  </span>
+                  {s.valores.aquecimento && (
+                    <span className="rounded-full bg-forca/15 px-2 py-0.5 text-[11px] font-semibold text-forca">
+                      Aquecimento
+                    </span>
+                  )}
+                </span>
+                <span className="text-sm text-text-muted">{descreverSerie(serieLocal, ex)}</span>
+              </span>
+            </li>
+          )
+        })}
+
+        {!corrigindo && !pulado && metaCumprida && !querSerieExtra && (
+          <li className="border-t border-border py-3 first:border-t-0">
+            <div className="flex flex-col gap-3 rounded-xl border border-riqueza/40 bg-surface-2 p-4">
+              <div className="flex items-center gap-2.5">
+                <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-riqueza text-bg">
+                  <CheckDesenhado className="size-4" />
+                </span>
+                <p className="font-semibold">
+                  Meta cumprida ({totalValidas} de {alvo.series} {alvo.series === 1 ? 'série' : 'séries'})
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {proximoPendente && (
+                  <button type="button" className={`${botao} flex-1`} onClick={proximoPendente.ir}>
+                    Próximo: {proximoPendente.nome}
+                    <ArrowRight aria-hidden="true" className="size-5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`${botaoSecundario} ${proximoPendente ? '' : 'w-full'}`}
+                  onClick={() => setQuerSerieExtra(true)}
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                  Fazer série extra
+                </button>
+              </div>
+            </div>
+          </li>
+        )}
+
+        {!corrigindo && !pulado && (!metaCumprida || querSerieExtra) && (
           <li className="border-t border-border py-3 first:border-t-0">
             <p className="mb-3 flex items-center gap-3">
               <span aria-hidden="true" className="numero flex size-8 items-center justify-center rounded-lg bg-xp font-bold text-bg">
@@ -268,7 +342,7 @@ export function ExercicioAtual({
             </p>
             <FormSerie
               // Muda a chave a cada série nova: o formulário recomeça com a sugestão atualizada.
-              key={`nova-${item.id}-${item.series.length}`}
+              key={`nova-${item.id}-${item.series.length}-${seriesOffline.length}`}
               exercicio={ex}
               numero={proxima}
               sugestao={sugerir(item)}
@@ -279,7 +353,10 @@ export function ExercicioAtual({
               aoEnviar={async (v) => {
                 const numero = proxima
                 const ok = await aoRegistrar(v)
-                if (ok) setSalvaAgora(numero)
+                if (ok) {
+                  setSalvaAgora(numero)
+                  setQuerSerieExtra(false)
+                }
                 return ok
               }}
             />

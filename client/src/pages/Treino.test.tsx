@@ -502,3 +502,76 @@ it('vindo do Progresso, abre no exercício pedido e já pergunta quanto sobrava'
   expect(await screen.findByRole('region', { name: 'Tríceps de teste' })).toHaveTextContent('Este exercício parou de evoluir.')
   expect(screen.getByRole('button', { name: '4+' })).toBeInTheDocument()
 })
+
+it('série de aquecimento não muda a carga sugerida e não conta como concluída na lista', async () => {
+  const estado = comTreino([
+    { id: 50, numero: 1, carga_kg: 40, reps: 15, rir: null, aquecimento: true },
+    { id: 51, numero: 2, carga_kg: 60, reps: 10, rir: null, aquecimento: true },
+    { id: 52, numero: 3, carga_kg: 80, reps: 8, rir: null, aquecimento: true },
+  ])
+  estado.sessao!.exercicios[0].progressao = { acao: 'manter', carga_anterior_kg: 120, carga_kg: 120, reps_alvo: 12 }
+  respostas = [estado]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  await screen.findByRole('heading', { name: 'Leg press de teste' })
+  // A carga sugerida continua sendo 60 de cada lado (120 kg), não o aquecimento (40 kg / 80 kg).
+  expect((screen.getByLabelText('Peso de cada lado (kg)') as HTMLInputElement).value).toBe('60')
+  expect((screen.getByLabelText('Repetições') as HTMLInputElement).value).toBe('')
+  // Lista lateral conta 0 de 3 séries válidas, não 3 de 3.
+  expect(screen.getByText('0 de 3 séries')).toBeInTheDocument()
+})
+
+it('ao cumprir a meta de séries, oferece ir para o próximo exercício ou fazer série extra', async () => {
+  const estado = comDois(null)
+  estado.sessao!.exercicios[0].series = [
+    { id: 50, numero: 1, carga_kg: 120, reps: 12, rir: null },
+    { id: 51, numero: 2, carga_kg: 120, reps: 12, rir: null },
+    { id: 52, numero: 3, carga_kg: 120, reps: 12, rir: null },
+  ]
+  respostas = [estado]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  // Como o 1º já está concluído, abre no 2º; voltamos ao 1º para ver o cartão de meta cumprida.
+  await screen.findByRole('heading', { name: 'Flexora de teste' })
+  fireEvent.click(screen.getAllByRole('button', { name: /Leg press de teste/ })[0])
+  expect(await screen.findByText('Meta cumprida (3 de 3 séries)')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Fazer série extra' }))
+  expect(screen.getByRole('button', { name: 'Salvar série 4' })).toBeInTheDocument()
+})
+
+it('sem sinal, a série aparece marcada como aguardando sinal e impede concluir antes de sincronizar', async () => {
+  respostas = [comTreino([])]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  await screen.findByRole('heading', { name: 'Leg press de teste' })
+  fireEvent.change(screen.getByLabelText('Repetições'), { target: { value: '10' } })
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar série 1' }))
+  expect(await screen.findByText('Aguardando sinal')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Salvar série 2' })).toBeInTheDocument()
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Terminar treino' })[0])
+  fireEvent.click(screen.getByRole('button', { name: 'Concluir' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Ainda há séries guardadas offline')
+})
+
+it('permite iniciar o timer de descanso manualmente', async () => {
+  respostas = [comTreino([])]
+  render(
+    <MemoryRouter>
+      <Treino />
+    </MemoryRouter>,
+  )
+  await screen.findByRole('heading', { name: 'Leg press de teste' })
+  fireEvent.click(screen.getByRole('button', { name: 'Descanso' }))
+  expect((await screen.findAllByRole('timer', { name: 'Descanso' }))[0]).toHaveTextContent('2:00')
+})

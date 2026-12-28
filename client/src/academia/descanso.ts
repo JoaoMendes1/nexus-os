@@ -31,12 +31,27 @@ function lerSom(): boolean {
   }
 }
 
+let contextoAudio: AudioContext | null = null
+
+// Destrava e reutiliza o AudioContext durante um gesto do usuário: no celular, criar o
+// contexto dentro do setInterval costuma ser bloqueado pelo navegador.
+function obterContextoAudio(): AudioContext | null {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctx) return null
+    if (!contextoAudio || contextoAudio.state === 'closed') contextoAudio = new Ctx()
+    if (contextoAudio.state === 'suspended') void contextoAudio.resume().catch(() => undefined)
+    return contextoAudio
+  } catch {
+    return null
+  }
+}
+
 // Sinal sonoro curto via Web Audio API: funciona inclusive no iOS onde navigator.vibrate não existe.
 function tocarAvisoSonoro() {
   try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!Ctx) return
-    const ctx = new Ctx()
+    const ctx = obterContextoAudio()
+    if (!ctx) return
     const agora = ctx.currentTime
     for (const [offset, freq] of [
       [0, 880],
@@ -53,7 +68,6 @@ function tocarAvisoSonoro() {
       osc.start(agora + offset)
       osc.stop(agora + offset + 0.16)
     }
-    setTimeout(() => void ctx.close().catch(() => undefined), 500)
   } catch {
     // navegador bloqueou áudio sem interação recente
   }
@@ -83,6 +97,7 @@ export function useDescanso(agora: () => number = Date.now): Descanso {
   const alternarSom = useCallback(() => {
     setSomAtivo((atual) => {
       const proximo = !atual
+      if (proximo) obterContextoAudio()
       try {
         localStorage.setItem(CHAVE_SOM, proximo ? '1' : '0')
       } catch {
@@ -109,11 +124,12 @@ export function useDescanso(agora: () => number = Date.now): Descanso {
 
   const iniciar = useCallback(
     (segundos: number) => {
+      if (somAtivo) obterContextoAudio()
       const t = agora()
       setInstante(t)
       trocar({ fim: t + segundos * 1000, total: segundos })
     },
-    [agora, trocar],
+    [agora, trocar, somAtivo],
   )
 
   const ajustar = useCallback(

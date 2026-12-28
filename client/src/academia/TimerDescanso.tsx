@@ -1,5 +1,5 @@
-import { Timer, Volume2, VolumeX } from 'lucide-react'
-import type { Descanso } from './descanso'
+import { Play, Timer, Volume2, VolumeX } from 'lucide-react'
+import { DESCANSO_PADRAO_S, type Descanso } from './descanso'
 import { formatarDescanso, formatarTempo } from './formato'
 
 // Descanso entre séries. No celular, barra presa no topo, só durante o
@@ -49,9 +49,19 @@ export function TimerDescanso({
             </div>
           </div>
         ) : (
-          <p className="mt-2 text-sm text-text-muted">
-            {padraoS ? `${formatarDescanso(padraoS)} entre as séries. ` : ''}Começa sozinho quando você salva uma série.
-          </p>
+          <div className="mt-2 space-y-3">
+            <p className="text-sm text-text-muted">
+              {padraoS ? `${formatarDescanso(padraoS)} entre as séries. ` : ''}Começa sozinho quando você salva uma série.
+            </p>
+            <button
+              type="button"
+              onClick={() => descanso.iniciar(padraoS ?? DESCANSO_PADRAO_S)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold text-text hover:border-disciplina"
+            >
+              <Play aria-hidden="true" className="size-3.5 text-disciplina" />
+              Iniciar {formatarDescanso(padraoS ?? DESCANSO_PADRAO_S)}
+            </button>
+          </div>
         )}
       </section>
     )

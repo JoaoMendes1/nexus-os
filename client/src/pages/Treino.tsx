@@ -1,5 +1,5 @@
 import { AnimatePresence } from 'motion/react'
-import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus, SkipForward, Sun, WifiOff } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Plus, SkipForward, Sun, Timer, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { academia } from '../academia/api'
@@ -17,6 +17,7 @@ import { TimerDescanso } from '../academia/TimerDescanso'
 import { TrocasAprovadas } from '../academia/TrocasAprovadas'
 import { TreinoDoDia } from '../academia/TreinoDoDia'
 import type { Estado, Exercicio, ExercicioDaSessao, SessaoAtual } from '../academia/tipos'
+import { ErroApi } from '../api/cliente'
 import { mensagemDeErro } from '../auth/passkey'
 import { Esqueleto } from '../components/movimento/Esqueleto'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
@@ -74,6 +75,7 @@ export function Treino() {
           sessao={estado.sessao}
           ocupado={ocupado}
           executar={executar}
+          aoErro={setErro}
           aoRecarregar={() => void executar(() => academia.estado())}
         />
       )}
@@ -115,11 +117,13 @@ function TreinoAoVivo({
   sessao,
   ocupado,
   executar,
+  aoErro,
   aoRecarregar,
 }: {
   sessao: SessaoAtual
   ocupado: boolean
   executar: Executar
+  aoErro: (msg: string) => void
   aoRecarregar: () => void
 }) {
   const [parametros] = useSearchParams()
@@ -136,7 +140,8 @@ function TreinoAoVivo({
   const faixaRef = useRef<HTMLDivElement>(null)
   const descanso = useDescanso()
 
-  // Screen Wake Lock opcional: mantém a tela acesa durante o treino no celular.
+  // Screen Wake Lock opcional: mantém a tela acesa durante o treino no celular e reativa ao
+  // voltar de outro app (o navegador solta o bloqueio quando a aba perde foco).
   useEffect(() => {
     let ativo = true
     async function aplicar() {
@@ -148,7 +153,7 @@ function TreinoAoVivo({
         }
         return
       }
-      if (nav.wakeLock) {
+      if (nav.wakeLock && document.visibilityState === 'visible') {
         try {
           const lock = await nav.wakeLock.request('screen')
           if (ativo) wakeLockRef.current = lock
@@ -158,9 +163,14 @@ function TreinoAoVivo({
         }
       }
     }
+    const aoVoltar = () => {
+      if (document.visibilityState === 'visible' && telaAcesa) void aplicar()
+    }
     void aplicar()
+    document.addEventListener('visibilitychange', aoVoltar)
     return () => {
       ativo = false
+      document.removeEventListener('visibilitychange', aoVoltar)
       if (wakeLockRef.current) {
         void wakeLockRef.current.release().catch(() => undefined)
         wakeLockRef.current = null
@@ -168,12 +178,14 @@ function TreinoAoVivo({
     }
   }, [telaAcesa])
 
-  // Sincroniza a fila offline assim que a conexão volta.
+  // Sincroniza a fila offline assim que a conexão volta. Erros não-rede mantêm a série na fila
+  // e avisam o usuário, em vez de descartá-la silenciosamente.
   const sincronizarFila = useCallback(async () => {
     const pendentes = lerFilaOffline()
-    if (pendentes.length === 0) return
+    if (pendentes.length === 0) return { pendentes: 0 }
     const restantes: SerieNaFila[] = []
     let mudou = false
+    let erroSync: string | undefined
     for (let i = 0; i < pendentes.length; i++) {
       const s = pendentes[i]
       try {
@@ -184,12 +196,17 @@ function TreinoAoVivo({
           restantes.push(...pendentes.slice(i))
           break
         }
+        erroSync ??= mensagemDeErro(err)
+        restantes.push(s)
       }
     }
     salvarFilaOffline(restantes)
-    setFilaOffline(restantes.filter((f) => f.sessao === sessao.id))
+    const destaSessao = restantes.filter((f) => f.sessao === sessao.id)
+    setFilaOffline(destaSessao)
+    if (erroSync) aoErro(erroSync)
     if (mudou) aoRecarregar()
-  }, [sessao.id, aoRecarregar])
+    return { pendentes: destaSessao.length, erro: erroSync }
+  }, [sessao.id, aoErro, aoRecarregar])
 
   useEffect(() => {
     const onOnline = () => void sincronizarFila()
@@ -255,9 +272,15 @@ function TreinoAoVivo({
     })
   }
 
-  // Observação digitada e não salva (sem sinal, ou só esquecida) entra antes de o treino fechar:
-  // depois de concluído, não dá mais para anotar no exercício.
+  // Sincroniza séries offline e observações em rascunho antes de fechar: depois de concluído,
+  // não dá mais para enviar séries da sessão ou anotar no exercício.
   async function concluir(notas: string) {
+    if (lerFilaOffline().some((f) => f.sessao === sessao.id)) {
+      const { pendentes, erro } = await sincronizarFila()
+      if (pendentes > 0) {
+        throw new ErroApi(0, erro ?? 'Ainda há séries guardadas offline. Sincronize antes de concluir o treino.')
+      }
+    }
     for (const e of sessao.exercicios) {
       const rascunho = lerRascunho(e.id)
       if (rascunho === null) continue
@@ -266,6 +289,14 @@ function TreinoAoVivo({
     }
     return academia.concluir(sessao.id, notas)
   }
+
+  const proximoPendente = item
+    ? (() => {
+        const lista = sessao.exercicios
+        const alvo = [...lista.slice(indice + 1), ...lista.slice(0, indice)].find(pendente)
+        return alvo ? { nome: alvo.exercicio.nome, ir: () => setFocoId(alvo.id) } : null
+      })()
+    : null
 
   const minutos = Math.max(0, Math.round((agora - new Date(sessao.iniciada_em).getTime()) / 60_000))
 
@@ -276,6 +307,16 @@ function TreinoAoVivo({
         subtitulo={`${sessao.treino && grupos.length > 0 ? `${sessao.treino} · ` : ''}começou às ${formatarHora(sessao.iniciada_em)} · ${minutos} min`}
         acao={
           <div className="flex items-center gap-2">
+            {!descanso.ativo && item && (
+              <button
+                type="button"
+                onClick={() => descanso.iniciar(item.alvo?.descanso_s ?? DESCANSO_PADRAO_S)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface-2 px-3 py-2 text-xs font-semibold text-text-muted hover:text-text xl:hidden"
+              >
+                <Timer aria-hidden="true" className="size-4 text-disciplina" />
+                Descanso
+              </button>
+            )}
             {'wakeLock' in navigator && (
               <button
                 type="button"
@@ -332,7 +373,7 @@ function TreinoAoVivo({
       {concluindo && (
         <div className="mb-4">
           <Concluir
-            temSerie={temSerie}
+            temSerie={temSerie || filaOffline.length > 0}
             faltando={sessao.exercicios.filter((e) => !e.tirado && seriesValidas(e) < (e.alvo?.series ?? 1)).map((e) => e.exercicio.nome)}
             ocupado={ocupado}
             aoConcluir={(notas) => {
@@ -416,6 +457,8 @@ function TreinoAoVivo({
               key={`${item.id}-${item.exercicio.id}-${item.ultima_vez?.data ?? ''}`}
               item={item}
               ocupado={ocupado}
+              seriesOffline={filaOffline.filter((f) => f.item === item.id)}
+              proximoPendente={proximoPendente}
               aoRegistrar={registrar}
               aoCorrigir={(s, v) => executar(() => academia.corrigir(s.id, v))}
               aoApagar={(s) => void executar(() => academia.apagar(s.id))}
@@ -592,7 +635,8 @@ function ListaDoTreino({
     <ol className="flex flex-col gap-0.5">
       {sessao.exercicios.map((e, i) => {
         const meta = e.alvo?.series ?? 1
-        const feito = !e.pulado && e.series.length >= meta
+        const validas = seriesValidas(e)
+        const feito = !e.pulado && validas >= meta
         const atual = e.id === focoId
         return (
           <li key={e.id}>
@@ -615,7 +659,7 @@ function ListaDoTreino({
               <span className={`min-w-0 flex-1 ${e.pulado ? 'text-text-muted line-through' : ''}`}>{e.exercicio.nome}</span>
               <span className="sr-only">
                 {e.pulado ? 'pulado, ' : ''}
-                {e.series.length} de {meta} séries
+                {validas} de {meta} séries
               </span>
             </button>
           </li>
