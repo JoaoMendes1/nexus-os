@@ -17,9 +17,9 @@ const COLUNAS = {
 
 const ladoDe = (s: Sitio) => ((COLUNAS.esq as readonly Sitio[]).includes(s) ? 'esq' : 'dir')
 
-const CHAVE_ESTILO = 'nexus.corpo.estilo.v2'
+const CHAVE_ESTILO = 'nexus.corpo.estilo.v3'
 const ESTILOS: { id: EstiloCorpo; rotulo: string }[] = [
-  { id: 'escultura', rotulo: 'Escultura' },
+  { id: 'humano', rotulo: 'Humano' },
   { id: 'atleta', rotulo: 'Atleta' },
   { id: 'holograma', rotulo: 'Holograma' },
 ]
@@ -32,11 +32,11 @@ const ANGULOS: { id: AnguloCorpo; rotulo: string }[] = [
 function lerEstilo(): EstiloCorpo {
   try {
     const v = localStorage.getItem(CHAVE_ESTILO)
-    if (v === 'escultura' || v === 'atleta' || v === 'holograma') return v
+    if (v === 'humano' || v === 'atleta' || v === 'holograma') return v
   } catch {
     // armazenamento indisponível
   }
-  return 'escultura'
+  return 'humano'
 }
 
 // O boneco 3D com as medidas em volta. A cena desenha as fitas; as etiquetas são HTML por
