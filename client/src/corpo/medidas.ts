@@ -31,7 +31,7 @@ export type InfoMedida = {
   como: string
 }
 
-const BRACO = 'Braço dobrado e contraído, no ponto mais grosso. Meça sempre do mesmo jeito.'
+const BRACO = 'Braço dobrado e contraído (pose de bíceps, cotovelo em 90°), no ponto mais alto. Se preferir medir relaxado, vale também — o importante é medir sempre do mesmo jeito.'
 const ANTEBRACO = 'Braço esticado e mão fechada, logo abaixo do cotovelo, na parte mais grossa.'
 const COXA = 'Em pé, peso nas duas pernas, na parte mais grossa, logo abaixo do glúteo.'
 const PANTURRILHA = 'Em pé, com o pé inteiro no chão, na parte mais grossa.'
@@ -42,8 +42,8 @@ export const INFO: Record<Medida, InfoMedida> = {
   pescoco: { nome: 'Pescoço', curto: 'Pescoço', unidade: 'cm', min: 20, max: 70, como: 'No meio do pescoço, logo abaixo do pomo de adão, sem apertar.' },
   ombros: { nome: 'Ombros', curto: 'Ombros', unidade: 'cm', min: 70, max: 190, como: 'Braços soltos, fita dando a volta na parte mais larga dos ombros.' },
   peito: { nome: 'Peito', curto: 'Peito', unidade: 'cm', min: 55, max: 190, como: 'Na linha dos mamilos, fita reta nas costas, depois de soltar o ar.' },
-  cintura: { nome: 'Cintura', curto: 'Cintura', unidade: 'cm', min: 45, max: 200, como: 'Na parte mais fina, acima do umbigo, sem encolher a barriga.' },
-  abdomen: { nome: 'Abdômen', curto: 'Abdômen', unidade: 'cm', min: 45, max: 210, como: 'Na altura do umbigo, com a barriga relaxada.' },
+  cintura: { nome: 'Cintura', curto: 'Cintura', unidade: 'cm', min: 45, max: 200, como: 'Na parte mais fina do tronco, acima do umbigo (abaixo das costelas), sem encolher a barriga.' },
+  abdomen: { nome: 'Abdômen', curto: 'Abdômen', unidade: 'cm', min: 45, max: 210, como: 'Na altura do umbigo (linha da barriga), com ela relaxada.' },
   quadril: { nome: 'Quadril', curto: 'Quadril', unidade: 'cm', min: 55, max: 210, como: 'Pés juntos, na parte mais larga do glúteo.' },
   braco_d: { nome: 'Braço direito', curto: 'Braço D', unidade: 'cm', min: 14, max: 75, como: BRACO },
   braco_e: { nome: 'Braço esquerdo', curto: 'Braço E', unidade: 'cm', min: 14, max: 75, como: BRACO },

@@ -83,3 +83,19 @@ it('sem medida nenhuma, convida a tirar as primeiras', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Tirar minhas medidas' }))
   expect(screen.getByRole('textbox', { name: 'Peso' })).toBeInTheDocument()
 })
+
+it('mostra proporções, o que falta para gordura estimada e o botão Antes × Depois', async () => {
+  resposta = [
+    { data: '2026-09-01', valores: { peso: 80, altura: 180, ombros: 120, cintura: 86, quadril: 100, coxa_d: 53, coxa_e: 51 } },
+    { data: '2026-12-05', valores: { ombros: 123 } },
+  ]
+  abrir()
+  expect(await screen.findByText('Proporções e corpo')).toBeInTheDocument()
+  expect(screen.getByText('1,43')).toBeInTheDocument()
+  expect(screen.getByText(/Coxas:/)).toBeInTheDocument()
+  expect(screen.getByText(/Para estimar % de gordura/)).toBeInTheDocument()
+  const comparar = screen.getByRole('button', { name: 'Antes × Depois' })
+  expect(comparar).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(comparar)
+  expect(comparar).toHaveAttribute('aria-pressed', 'true')
+})

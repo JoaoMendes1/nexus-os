@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Pause, PencilLine, Play, Ruler, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Layers, Pause, PencilLine, Play, Ruler, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { dataRelativa, formatarNumero, lerDia } from '../academia/formato'
 import { ErroApi } from '../api/cliente'
@@ -10,6 +10,7 @@ import { corpo } from '../corpo/api'
 import { Diferenca } from '../corpo/Diferenca'
 import { FormMedidas } from '../corpo/FormMedidas'
 import { GRUPOS_DO_FORMULARIO, historicoDe, INFO, SITIOS, valoresAte, variacao, type Medida, type Registro, type Sitio, type Valores } from '../corpo/medidas'
+import { calcularMetricas } from '../corpo/metricas'
 import { GraficoProgresso } from '../progresso/GraficoProgresso'
 
 // O 3D (three.js e o modelo) só é baixado por quem abre esta tela.
@@ -38,6 +39,7 @@ export function Corpo() {
   const [posicao, setPosicao] = useState<number | null>(null)
   const topo = useRef<HTMLDivElement>(null)
   const [tocando, setTocando] = useState(false)
+  const [comparando, setComparando] = useState(false)
 
   useEffect(() => {
     corpo
@@ -63,6 +65,8 @@ export function Corpo() {
 
   const doDia = useMemo(() => valoresAte(lista, dia), [lista, dia])
   const valores = useMemo(() => (medindo ? { ...valoresAte(lista, hojeLocal()), ...previa } : doDia), [medindo, lista, previa, doDia])
+  const valoresInicio = useMemo(() => (lista.length > 1 ? valoresAte(lista, lista[0].data) : null), [lista])
+  const compararAtivo = !medindo && comparando && indice > 0 && valoresInicio !== null
   const diferencas = useMemo(
     () => Object.fromEntries(SITIOS.map((s) => [s, variacao(lista, s, dia)?.delta])) as Partial<Record<Sitio, number>>,
     [lista, dia],
@@ -136,6 +140,8 @@ export function Corpo() {
                     valores={valores}
                     diferencas={diferencas}
                     escolhido={sitio}
+                    comparar={compararAtivo ? valoresInicio : null}
+                    compararRotulo={compararAtivo ? porExtenso(lista[0].data) : null}
                     aoEscolher={(s) => (s && valores[s] === undefined ? abrirFormulario(s) : setEscolhida(s))}
                     aoFalhar={() => setSem3d(true)}
                     compacto={medindo}
@@ -147,6 +153,8 @@ export function Corpo() {
                   registros={lista}
                   indice={indice}
                   tocando={tocando}
+                  comparando={comparando && indice > 0}
+                  aoAlternarComparar={() => setComparando((v) => !v)}
                   aoMudar={(i) => {
                     setTocando(false)
                     setPosicao(i)
@@ -214,9 +222,25 @@ function Pagina({ children, acao }: { children: ReactNode; acao?: ReactNode }) {
   )
 }
 
-function LinhaDoTempo({ registros, indice, tocando, aoMudar, aoTocar }: { registros: Registro[]; indice: number; tocando: boolean; aoMudar: (i: number) => void; aoTocar: () => void }) {
+function LinhaDoTempo({
+  registros,
+  indice,
+  tocando,
+  comparando,
+  aoAlternarComparar,
+  aoMudar,
+  aoTocar,
+}: {
+  registros: Registro[]
+  indice: number
+  tocando: boolean
+  comparando: boolean
+  aoAlternarComparar: () => void
+  aoMudar: (i: number) => void
+  aoTocar: () => void
+}) {
   return (
-    <div className="flex items-center gap-3 border-t border-border px-4 py-3 pr-20 sm:pr-4">
+    <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 pr-20 sm:pr-4">
       <button
         type="button"
         onClick={aoTocar}
@@ -225,7 +249,7 @@ function LinhaDoTempo({ registros, indice, tocando, aoMudar, aoTocar }: { regist
       >
         {tocando ? <Pause aria-hidden="true" className="size-5" /> : <Play aria-hidden="true" className="size-5" />}
       </button>
-      <label className="min-w-0 flex-1 text-sm">
+      <label className="min-w-44 flex-1 text-sm">
         <span className="flex justify-between gap-2">
           <span className="font-semibold">{porExtenso(registros[indice].data)}</span>
           <span className="numero text-text-muted">
@@ -243,11 +267,25 @@ function LinhaDoTempo({ registros, indice, tocando, aoMudar, aoTocar }: { regist
           className="mt-1 h-6 w-full accent-xp"
         />
       </label>
+      <button
+        type="button"
+        disabled={indice === 0}
+        aria-pressed={comparando}
+        onClick={aoAlternarComparar}
+        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors disabled:opacity-40 ${
+          comparando ? 'border-disciplina bg-disciplina/15 text-disciplina' : 'border-border bg-surface-2 text-text-muted hover:text-text'
+        }`}
+      >
+        <Layers aria-hidden="true" className="size-3.5" />
+        Antes × Depois
+      </button>
     </div>
   )
 }
 
 function Resumo({ registros, dia, valores, aoEscolher, aoApagar }: { registros: Registro[]; dia: string; valores: Valores; aoEscolher: (m: Medida) => void; aoApagar: () => void }) {
+  const metricas = useMemo(() => calcularMetricas(valores), [valores])
+  const temProporcoes = metricas.vTaper || metricas.cinturaQuadril || metricas.gordura || metricas.assimetrias.length > 0 || metricas.faltamGordura.length > 0
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
@@ -260,6 +298,65 @@ function Resumo({ registros, dia, valores, aoEscolher, aoApagar }: { registros: 
           </button>
         ))}
       </div>
+      {temProporcoes && (
+        <Cartao titulo="Proporções e corpo">
+          <div className="grid grid-cols-2 gap-2.5 text-sm">
+            {metricas.vTaper && (
+              <div className="rounded-xl bg-surface-2 px-3 py-2">
+                <span className="block text-xs text-text-muted">Ombros / Cintura</span>
+                <span className="numero font-display text-xl font-bold">{formatarNumero(metricas.vTaper.valor)}</span>
+                <span className="ml-1.5 text-xs text-xp">{metricas.vTaper.faixa}</span>
+              </div>
+            )}
+            {metricas.cinturaQuadril && (
+              <div className="rounded-xl bg-surface-2 px-3 py-2">
+                <span className="block text-xs text-text-muted">Cintura / Quadril</span>
+                <span className="numero font-display text-xl font-bold">{formatarNumero(metricas.cinturaQuadril)}</span>
+              </div>
+            )}
+            {metricas.gordura && (
+              <div className="col-span-2 rounded-xl bg-surface-2 px-3 py-2">
+                <span className="block text-xs text-text-muted">
+                  Gordura estimada (Marinha dos EUA{metricas.gordura.usouCintura ? ', pela cintura' : ''})
+                </span>
+                <span className="numero font-display text-xl font-bold">{formatarNumero(metricas.gordura.percentual)}%</span>
+                <span className="ml-2 text-xs text-text-muted">Estimativa por perímetros</span>
+              </div>
+            )}
+          </div>
+          {!metricas.gordura && metricas.faltamGordura.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-xs text-text-muted">
+              <span>
+                Para estimar % de gordura, falta medir:{' '}
+                <strong className="text-text">{metricas.faltamGordura.map((m) => INFO[m].nome).join(', ')}</strong>.
+              </span>
+              <button type="button" onClick={() => aoEscolher(metricas.faltamGordura[0])} className="font-semibold text-xp underline">
+                Medir agora
+              </button>
+            </div>
+          )}
+          {metricas.assimetrias.length > 0 && (
+            <div className="mt-3 space-y-1.5 border-t border-border pt-3">
+              <p className="text-xs font-semibold tracking-wider text-text-muted uppercase">Diferença entre os lados</p>
+              {metricas.assimetrias.map((a) => (
+                <button
+                  key={a.nome}
+                  type="button"
+                  onClick={() => aoEscolher(a.sitioMenor)}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl bg-surface-2 px-3 py-2 text-left text-xs hover:bg-border/40"
+                >
+                  <span>
+                    <strong className="text-text">{a.nome}:</strong> {formatarNumero(a.diferenca)} cm maior no lado {a.maior}
+                  </span>
+                  <span className="numero shrink-0 text-text-muted">
+                    {formatarNumero(a.direito)} × {formatarNumero(a.esquerdo)} cm
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </Cartao>
+      )}
       <Cartao titulo="Todas as medidas">
         <p className="mb-1 text-xs text-text-muted">O número menor é a diferença para a medida anterior, em cm.</p>
         <ul>

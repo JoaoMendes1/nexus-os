@@ -9,6 +9,8 @@ import enderecoRelevo from './modelo/relevo.webp'
 
 // Onde uma fita aparece na tela, em pixels: a ponta esquerda e a direita dela.
 export type Ancora = { esqX: number; esqY: number; dirX: number; dirY: number }
+export type EstiloCorpo = 'atleta' | 'escultura' | 'holograma'
+export type AnguloCorpo = 'frente' | 'lado' | 'costas'
 
 const PONTOS_FITA = 96
 const FOLGA = 0.35 // cm entre a pele e a fita
@@ -119,6 +121,9 @@ export class CenaCorpo {
   private alvoCam = { y: 90, dist: 500, giro: 0 }
   private cam = { y: 90, dist: 620 }
   private margem = { lado: 0, topo: 0, base: 0 }
+  private estilo: EstiloCorpo = 'atleta'
+  private corDisciplina = new THREE.Color()
+  private fantasma: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null
   private readonly limpar: (() => void)[] = []
 
   private readonly tela: HTMLCanvasElement
@@ -357,7 +362,8 @@ export class CenaCorpo {
   lerCores() {
     const css = getComputedStyle(document.documentElement)
     const cor = (nome: string) => new THREE.Color(css.getPropertyValue(`--color-${nome}`).trim() || 'gray')
-    const [fundo, texto, apagado, borda, ouro, brasa, superficie] = ['bg', 'text', 'text-muted', 'border', 'xp', 'forca', 'surface'].map(cor)
+    const [fundo, texto, apagado, borda, ouro, brasa, superficie, disciplina] = ['bg', 'text', 'text-muted', 'border', 'xp', 'forca', 'surface', 'disciplina'].map(cor)
+    this.corDisciplina.copy(disciplina)
     const escuro = fundo.getHSL({ h: 0, s: 0, l: 0 }).l < 0.5
     const u = this.uniformes
     const claro = escuro ? texto : superficie
@@ -371,6 +377,24 @@ export class CenaCorpo {
     const { h, s: viva, l } = ouro.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace)
     aceso.setHSL(h, viva, Math.max(l, 0.55), THREE.SRGBColorSpace)
     u.uBrilho.value.copy(aceso)
+    if (this.estilo === 'escultura') {
+      u.uPele.value.lerp(ouro, escuro ? 0.24 : 0.18)
+      u.uBermuda.value.copy(u.uPele.value).lerp(u.uSulco.value, 0.35)
+    } else if (this.estilo === 'holograma') {
+      u.uPele.value.copy(disciplina).lerp(aceso, 0.22)
+      u.uSulco.value.copy(disciplina).multiplyScalar(0.5)
+      u.uBermuda.value.copy(disciplina).lerp(fundo, 0.3)
+    }
+    const mat = this.corpo.material
+    if (this.estilo === 'escultura') {
+      Object.assign(mat, { roughness: 0.84, metalness: 0.08, clearcoat: 0.05, wireframe: false, transparent: false, opacity: 1 })
+    } else if (this.estilo === 'holograma') {
+      Object.assign(mat, { roughness: 0.2, metalness: 0.1, clearcoat: 0.5, wireframe: true, transparent: true, opacity: 0.5 })
+    } else {
+      Object.assign(mat, { roughness: 0.5, metalness: 0.35, clearcoat: 0.35, wireframe: false, transparent: false, opacity: 1 })
+    }
+    mat.needsUpdate = true
+    if (this.fantasma) this.fantasma.material.color.copy(disciplina)
     for (const s of SITIOS) {
       const f = this.fitas[s].malha.material.uniforms
       f.uCor.value.copy(aceso)
@@ -527,6 +551,46 @@ export class CenaCorpo {
     this.pedirQuadro()
   }
 
+  // Atalho de câmera: Frente, Lado ou Costas.
+  definirAngulo(angulo: AnguloCorpo) {
+    const alvo = angulo === 'lado' ? Math.PI / 2 : angulo === 'costas' ? Math.PI : 0
+    this.giroMao = alvo
+    this.inercia = 0
+    this.soltoEm = this.relogio + 30
+    if (this.parado) this.giro = alvo
+    this.pedirQuadro()
+  }
+
+  definirEstilo(estilo: EstiloCorpo) {
+    if (estilo === this.estilo) return
+    this.estilo = estilo
+    this.lerCores()
+  }
+
+  // Silhueta translúcida de uma medição anterior sobreposta ao corpo atual.
+  definirComparacao(misturaAntes: Mistura | null) {
+    if (!misturaAntes) {
+      if (this.fantasma) this.fantasma.visible = false
+      this.pedirQuadro()
+      return
+    }
+    if (!this.fantasma) {
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.modelo.n * 3), 3).setUsage(THREE.DynamicDrawUsage))
+      g.setIndex(new THREE.BufferAttribute(this.modelo.faces, 1))
+      const m = new THREE.MeshBasicMaterial({ color: this.corDisciplina, wireframe: true, transparent: true, opacity: 0.24, depthWrite: false })
+      this.fantasma = new THREE.Mesh(g, m)
+      this.fantasma.frustumCulled = false
+      this.cena.add(this.fantasma)
+    }
+    this.modelo.posicoes(misturaAntes, this.fantasma.geometry.attributes.position.array as Float32Array)
+    this.fantasma.geometry.attributes.position.needsUpdate = true
+    this.fantasma.scale.setScalar(misturaAntes.escala)
+    this.fantasma.rotation.y = this.giro
+    this.fantasma.visible = true
+    this.pedirQuadro()
+  }
+
   // ---------- quadro a quadro ----------
 
   private pedirQuadro() {
@@ -590,6 +654,7 @@ export class CenaCorpo {
     }
     this.boneco.rotation.y = this.giro
     this.boneco.scale.setScalar(this.mistura.escala)
+    if (this.fantasma?.visible) this.fantasma.rotation.y = this.giro
 
     const r = this.parado ? 1e3 : 3.6
     this.cam.y = MOLA(this.cam.y, this.alvoCam.y, dt, r)

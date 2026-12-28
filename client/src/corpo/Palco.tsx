@@ -2,7 +2,7 @@ import { useReducedMotion } from 'motion/react'
 import { ScanLine } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { formatarNumero } from '../academia/formato'
-import type { Ancora, CenaCorpo } from './cena'
+import type { Ancora, AnguloCorpo, CenaCorpo, EstiloCorpo } from './cena'
 import { INFO, SITIOS, type Sitio, type Valores } from './medidas'
 import { carregarModelo, type Modelo } from './modelo'
 import enderecoModelo from './modelo/corpo.bin?url'
@@ -17,6 +17,28 @@ const COLUNAS = {
 
 const ladoDe = (s: Sitio) => ((COLUNAS.esq as readonly Sitio[]).includes(s) ? 'esq' : 'dir')
 
+const CHAVE_ESTILO = 'nexus.corpo.estilo'
+const ESTILOS: { id: EstiloCorpo; rotulo: string }[] = [
+  { id: 'atleta', rotulo: 'Atleta' },
+  { id: 'escultura', rotulo: 'Escultura' },
+  { id: 'holograma', rotulo: 'Holograma' },
+]
+const ANGULOS: { id: AnguloCorpo; rotulo: string }[] = [
+  { id: 'frente', rotulo: 'Frente' },
+  { id: 'lado', rotulo: 'Lado' },
+  { id: 'costas', rotulo: 'Costas' },
+]
+
+function lerEstilo(): EstiloCorpo {
+  try {
+    const v = localStorage.getItem(CHAVE_ESTILO)
+    if (v === 'atleta' || v === 'escultura' || v === 'holograma') return v
+  } catch {
+    // armazenamento indisponível
+  }
+  return 'atleta'
+}
+
 // O boneco 3D com as medidas em volta. A cena desenha as fitas; as etiquetas são HTML por
 // cima, para o texto ficar nítido, clicável e legível por leitor de tela. A posição delas é
 // escrita direto no elemento a cada quadro, sem renderizar o React 60 vezes por segundo.
@@ -24,6 +46,8 @@ export default function Palco({
   valores,
   diferencas,
   escolhido,
+  comparar = null,
+  compararRotulo = null,
   aoEscolher,
   aoFalhar,
   compacto = false,
@@ -31,6 +55,8 @@ export default function Palco({
   valores: Valores
   diferencas: Partial<Record<Sitio, number>>
   escolhido: Sitio | null
+  comparar?: Valores | null
+  compararRotulo?: string | null
   aoEscolher: (s: Sitio | null) => void
   aoFalhar: () => void
   // Com o formulário aberto: sem etiquetas, só o boneco.
@@ -44,11 +70,12 @@ export default function Palco({
   const alturas = useRef<Partial<Record<Sitio, number>>>({})
   const placa = useRef<HTMLDivElement>(null)
   const cena = useRef<CenaCorpo | null>(null)
-  const estado = useRef({ valores, escolhido, compacto, aoFalhar })
+  const [estilo, setEstilo] = useState<EstiloCorpo>(lerEstilo)
+  const estado = useRef({ valores, escolhido, compacto, aoFalhar, estilo, comparar })
   const [modelo, setModelo] = useState<Modelo | null>(null)
 
   useEffect(() => {
-    estado.current = { valores, escolhido, compacto, aoFalhar }
+    estado.current = { valores, escolhido, compacto, aoFalhar, estilo, comparar }
   })
 
   function posicionar(ancoras: Record<Sitio, Ancora>, revelado: number) {
@@ -107,6 +134,8 @@ export default function Palco({
         const c = new CenaCorpo(tela.current, m, m.ajustar(estado.current.valores), posicionar, parado)
         cena.current = c
         c.mostrar(m.ajustar(estado.current.valores), medidosDe(estado.current.valores))
+        c.definirEstilo(estado.current.estilo)
+        if (estado.current.comparar) c.definirComparacao(m.ajustar(estado.current.comparar))
         c.escolher(estado.current.escolhido)
         const medir = () => c.redimensionar(el.clientWidth, el.clientHeight, margemDe(el.clientWidth, estado.current.compacto))
         medir()
@@ -139,6 +168,17 @@ export default function Palco({
   useEffect(() => {
     if (modelo) cena.current?.mostrar(modelo.ajustar(valores), medidosDe(valores))
   }, [modelo, valores])
+  useEffect(() => {
+    if (modelo) cena.current?.definirComparacao(comparar ? modelo.ajustar(comparar) : null)
+  }, [modelo, comparar])
+  useEffect(() => {
+    cena.current?.definirEstilo(estilo)
+    try {
+      localStorage.setItem(CHAVE_ESTILO, estilo)
+    } catch {
+      // armazenamento indisponível
+    }
+  }, [estilo])
   useEffect(() => cena.current?.escolher(escolhido), [escolhido])
   useEffect(() => {
     const el = caixa.current
@@ -210,6 +250,43 @@ export default function Palco({
             </li>
           ))}
         </ul>
+      )}
+      {modelo && !compacto && comparar && (
+        <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 rounded-full border border-border bg-[color-mix(in_srgb,var(--color-surface)_88%,transparent)] px-3 py-1 text-xs text-text-muted">
+          <span aria-hidden="true" className="size-2 rounded-full bg-disciplina" />
+          <span>Silhueta: {compararRotulo ?? 'medição anterior'}</span>
+        </div>
+      )}
+      {modelo && !compacto && !escolhido && (
+        <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-center gap-2">
+          <div role="group" aria-label="Ângulo da câmera" className="flex rounded-full border border-border bg-[color-mix(in_srgb,var(--color-surface)_88%,transparent)] p-0.5 text-xs">
+            {ANGULOS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => cena.current?.definirAngulo(a.id)}
+                className="rounded-full px-2.5 py-1 font-medium text-text-muted hover:bg-surface-2 hover:text-text"
+              >
+                {a.rotulo}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Estilo do boneco" className="flex rounded-full border border-border bg-[color-mix(in_srgb,var(--color-surface)_88%,transparent)] p-0.5 text-xs">
+            {ESTILOS.map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                aria-pressed={estilo === e.id}
+                onClick={() => setEstilo(e.id)}
+                className={`rounded-full px-2.5 py-1 font-medium transition-colors ${
+                  estilo === e.id ? 'bg-xp text-bg' : 'text-text-muted hover:bg-surface-2 hover:text-text'
+                }`}
+              >
+                {e.rotulo}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {escolhido && modelo && (
         <div
