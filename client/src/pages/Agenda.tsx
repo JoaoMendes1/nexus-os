@@ -1,4 +1,4 @@
-import { Activity, Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Moon, NotebookPen, Pencil, Plus, StickyNote, Trash2, X, type LucideIcon } from 'lucide-react'
+import { Activity, Bike, CalendarDays, Check, ChevronLeft, ChevronRight, Dumbbell, Flame, Footprints, Moon, NotebookPen, Pencil, Plus, StickyNote, Trash2, Waves, X, type LucideIcon } from 'lucide-react'
 import { SegurarParaConfirmar } from '../components/movimento/SegurarParaConfirmar'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
@@ -24,7 +24,7 @@ const ESTILO: Record<EstadoDoDia, { celula: string; texto: string; Icone: Lucide
   atividade: {
     celula: 'border-[color-mix(in_srgb,var(--color-riqueza)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-riqueza)_12%,var(--color-surface))]',
     texto: 'text-riqueza',
-    Icone: Bike,
+    Icone: Activity,
     nome: 'Atividade',
   },
   previsto: {
@@ -46,6 +46,31 @@ const ESTILO: Record<EstadoDoDia, { celula: string; texto: string; Icone: Lucide
     nome: 'Faltou',
   },
   vazio: { celula: 'border-transparent bg-transparent', texto: 'text-text-muted', Icone: null, nome: '' },
+}
+
+function IconeAtividade({ tipo, className }: { tipo?: TipoDeCardio; className: string }) {
+  if (tipo === 'bicicleta') return <Bike aria-hidden="true" className={className} />
+  if (tipo === 'corrida' || tipo === 'corrida_praia' || tipo === 'caminhada') return <Footprints aria-hidden="true" className={className} />
+  if (tipo === 'natacao' || tipo === 'remo') return <Waves aria-hidden="true" className={className} />
+  if (
+    tipo === 'futebol' ||
+    tipo === 'futevolei' ||
+    tipo === 'volei' ||
+    tipo === 'volei_praia' ||
+    tipo === 'basquete' ||
+    tipo === 'tenis' ||
+    tipo === 'beach_tennis' ||
+    tipo === 'luta'
+  ) {
+    return <Flame aria-hidden="true" className={className} />
+  }
+  return <Activity aria-hidden="true" className={className} />
+}
+
+function IconeDoDia({ dia, className }: { dia: DiaDaAgenda; className: string }) {
+  if (dia.estado === 'atividade') return <IconeAtividade tipo={dia.cardio[0]?.tipo} className={className} />
+  const Icone = ESTILO[dia.estado].Icone
+  return Icone ? <Icone aria-hidden="true" className={className} /> : null
 }
 
 // Treino sem plano num dia que também tem treino do plano é exercício avulso (abdominal de
@@ -194,7 +219,11 @@ export function Agenda() {
             <Legenda />
           </Cartao>
 
-          {dia && <Detalhe key={dia.data} dia={dia} hoje={dados.hoje} aoMudar={() => carregar(mes)} />}
+          {dia && (
+            <div className="lg:sticky lg:top-6">
+              <Detalhe key={dia.data} dia={dia} hoje={dados.hoje} aoMudar={() => carregar(mes)} />
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -236,7 +265,7 @@ function Celula({ dia, escolhido, aoEscolher }: { dia: DiaDaAgenda; escolhido: b
   const estilo = ESTILO[dia.estado]
   const numero = Number(dia.data.slice(8))
   const rotulo = rotuloDoDia(dia)
-  const Icone = estilo.Icone
+  const temIcone = dia.estado === 'atividade' || estilo.Icone !== null
   return (
     <button
       type="button"
@@ -256,14 +285,14 @@ function Celula({ dia, escolhido, aoEscolher }: { dia: DiaDaAgenda; escolhido: b
         >
           {numero}
         </span>
-        {Icone && <Icone aria-hidden="true" className={`hidden size-3.5 shrink-0 sm:block ${estilo.texto}`} />}
+        <IconeDoDia dia={dia} className={`hidden size-3.5 shrink-0 sm:block ${estilo.texto}`} />
       </span>
       {/* No celular a célula é estreita: o nome do treino quebra em duas linhas ("Push" / "A"),
           e faltou, cardio ou descanso sem motivo viram só o ícone. */}
       {dia.estado !== 'vazio' &&
-        (soIconeNoCelular(dia) && Icone ? (
+        (soIconeNoCelular(dia) && temIcone ? (
           <>
-            <Icone aria-hidden="true" className={`size-4 sm:hidden ${estilo.texto}`} />
+            <IconeDoDia dia={dia} className={`size-4 sm:hidden ${estilo.texto}`} />
             <span className={`hidden w-full text-xs leading-tight font-semibold sm:line-clamp-2 ${estilo.texto}`}>{rotulo}</span>
           </>
         ) : (
@@ -308,7 +337,7 @@ function Detalhe({ dia, hoje, aoMudar }: { dia: DiaDaAgenda; hoje: string; aoMud
       <p className="font-display text-xl font-bold tracking-wide">{dataPorExtenso(dia.data)}</p>
       {estilo.nome && (
         <p className={`mt-1 flex items-center gap-1.5 text-sm font-semibold ${estilo.texto}`}>
-          {estilo.Icone && <estilo.Icone aria-hidden="true" className="size-4" />}
+          <IconeDoDia dia={dia} className="size-4" />
           {estilo.nome}
           {dia.descanso?.da_semana
             ? ': folga da semana'
@@ -526,11 +555,7 @@ function ListaCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void }
     <ul className="mt-4 flex flex-col gap-2" aria-label="Atividades do dia">
       {dia.cardio.map((c) => (
         <li key={c.id} className="flex items-center gap-3 rounded-xl border border-[color-mix(in_srgb,var(--color-riqueza)_40%,transparent)] bg-surface-2 p-3">
-          {c.tipo === 'outro' ? (
-            <Activity aria-hidden="true" className="size-5 shrink-0 text-riqueza" />
-          ) : (
-            <Bike aria-hidden="true" className="size-5 shrink-0 text-riqueza" />
-          )}
+          <IconeAtividade tipo={c.tipo} className="size-5 shrink-0 text-riqueza" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold break-words">{nomeDoCardio(c)}</p>
             <p className="text-sm text-text-muted">{detalheDoCardio(c)}</p>
@@ -633,7 +658,7 @@ function FormCardio({ dia, aoMudar }: { dia: DiaDaAgenda; aoMudar: () => void })
       )}
       <EscolherEsforco valor={esforco} aoMudar={setEsforco} />
       <button type="submit" disabled={enviando || !valido} className={`${botaoSecundario} w-full`}>
-        {livre ? <Activity aria-hidden="true" className="size-4" /> : <Bike aria-hidden="true" className="size-4" />}
+        <IconeAtividade tipo={tipo} className="size-4" />
         Registrar atividade
       </button>
       {ganho !== null && !erro && (

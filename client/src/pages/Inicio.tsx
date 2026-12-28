@@ -87,7 +87,7 @@ export function Inicio() {
           {xp && <CartaoSemana semana={xp.semana} liga={xp.liga} />}
           {xp?.conquistas && xp.conquistas.length > 0 && <CartaoConquistas conquistas={xp.conquistas} />}
         </div>
-        <div className="cascata flex flex-col gap-4">
+        <div className="cascata flex flex-col gap-4 lg:sticky lg:top-6">
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-3">
             <Atalho para="/progresso" Icone={TrendingUp} titulo="Meu progresso" texto="Recordes e evolução" />
             <Atalho para="/planos" Icone={ClipboardList} titulo="Meu plano" texto="Treinos e prioridades" />

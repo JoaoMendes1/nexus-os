@@ -49,77 +49,72 @@ export function Ajustes() {
 
   return (
     <>
-      <CabecalhoPagina titulo="Ajustes" />
-      <Cartao titulo="Tema">
-        <div role="radiogroup" aria-label="Tema" className="grid grid-cols-3 gap-2 rounded-xl bg-surface-2 p-1">
-          {OPCOES.map(({ valor, rotulo, Icone }) => (
-            <button
-              key={valor}
-              type="button"
-              role="radio"
-              aria-checked={preferencia === valor}
-              onClick={() => escolher(valor)}
-              className={`relative flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
-                preferencia === valor ? 'text-text' : 'text-text-muted hover:text-text'
-              }`}
-            >
-              {preferencia === valor && <IndicadorAtivo grupo="tema" className="rounded-lg bg-surface shadow-sm" />}
-              <Icone aria-hidden="true" className="relative size-4" />
-              <span className="relative">{rotulo}</span>
-            </button>
-          ))}
+      <CabecalhoPagina titulo="Ajustes" subtitulo="Preferências, conta e integrações" />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Cartao titulo="Tema">
+            <div role="radiogroup" aria-label="Tema" className="grid grid-cols-3 gap-2 rounded-xl bg-surface-2 p-1">
+              {OPCOES.map(({ valor, rotulo, Icone }) => (
+                <button
+                  key={valor}
+                  type="button"
+                  role="radio"
+                  aria-checked={preferencia === valor}
+                  onClick={() => escolher(valor)}
+                  className={`relative flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+                    preferencia === valor ? 'text-text' : 'text-text-muted hover:text-text'
+                  }`}
+                >
+                  {preferencia === valor && <IndicadorAtivo grupo="tema" className="rounded-lg bg-surface shadow-sm" />}
+                  <Icone aria-hidden="true" className="relative size-4" />
+                  <span className="relative">{rotulo}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-3 text-sm text-text-muted">"Sistema" acompanha o tema claro ou escuro do aparelho.</p>
+          </Cartao>
+          <Cartao titulo="Meta da semana" id="meta">
+            <MetaSemanal />
+          </Cartao>
+          <Cartao titulo="Avisos no celular" id="avisos">
+            <AvisosNoCelular />
+          </Cartao>
+          <Cartao titulo="Importar plano e histórico">
+            <ImportarDados />
+          </Cartao>
         </div>
-        <p className="mt-3 text-sm text-text-muted">"Sistema" acompanha o tema claro ou escuro do aparelho.</p>
-      </Cartao>
-      <div className="mt-4">
-        <Cartao titulo="Meta da semana" id="meta">
-          <MetaSemanal />
-        </Cartao>
-      </div>
-      <div className="mt-4">
-        <Cartao titulo="Avisos no celular" id="avisos">
-          <AvisosNoCelular />
-        </Cartao>
-      </div>
-      <div className="mt-4">
-        <Cartao titulo="Conta">
-          <p className="mb-3">
-            Logado como <span className="font-semibold">{usuario.nome}</span>
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <button type="button" onClick={() => void novaPasskey()} className={botaoConta}>
-              <KeyRound aria-hidden="true" className="size-4" />
-              Cadastrar passkey de outro aparelho
-            </button>
-            <button type="button" onClick={() => void sair()} className={botaoConta}>
-              <LogOut aria-hidden="true" className="size-4" />
-              Sair
-            </button>
-          </div>
-          {aviso && (
-            <p role="status" className="mt-3 text-sm text-text-muted">
-              {aviso}
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <Cartao titulo="Conta">
+            <p className="mb-3">
+              Logado como <span className="font-semibold">{usuario.nome}</span>
             </p>
-          )}
-        </Cartao>
-      </div>
-      <div className="mt-4">
-        <Cartao titulo="Códigos de recuperação">
-          <CodigosRecuperacao />
-        </Cartao>
-      </div>
-      <div className="mt-4">
-        <Cartao titulo="Importar plano e histórico">
-          <ImportarDados />
-        </Cartao>
-      </div>
-      <div className="mt-4">
-        <Cartao titulo="Claude" id="claude">
-          <ConectarApp conectado={claudeConectado} />
-          <div className="mt-6 border-t border-border pt-4">
-            <TokensMCP aoCarregar={(tokens) => setClaudeConectado(tokens.some((t) => t.app_claude))} />
-          </div>
-        </Cartao>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button type="button" onClick={() => void novaPasskey()} className={botaoConta}>
+                <KeyRound aria-hidden="true" className="size-4" />
+                Cadastrar passkey de outro aparelho
+              </button>
+              <button type="button" onClick={() => void sair()} className={botaoConta}>
+                <LogOut aria-hidden="true" className="size-4" />
+                Sair
+              </button>
+            </div>
+            {aviso && (
+              <p role="status" className="mt-3 text-sm text-text-muted">
+                {aviso}
+              </p>
+            )}
+          </Cartao>
+          <Cartao titulo="Códigos de recuperação">
+            <CodigosRecuperacao />
+          </Cartao>
+          <Cartao titulo="Claude" id="claude">
+            <ConectarApp conectado={claudeConectado} />
+            <div className="mt-6 border-t border-border pt-4">
+              <TokensMCP aoCarregar={(tokens) => setClaudeConectado(tokens.some((t) => t.app_claude))} />
+            </div>
+          </Cartao>
+        </div>
       </div>
     </>
   )

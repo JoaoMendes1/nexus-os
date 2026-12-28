@@ -1,10 +1,11 @@
-import { ArrowUpRight, ChartLine, ChevronLeft, ChevronRight, Trophy } from 'lucide-react'
+import { ArrowUpRight, ChartLine, ChevronLeft, ChevronRight, Search, Trophy } from 'lucide-react'
 import { IndicadorAtivo } from '../components/movimento/IndicadorAtivo'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { cargaNaMao, dataRelativa, descreverSerie, formatarNumero, formatarReps, ondeVaiACarga, resumirSerie } from '../academia/formato'
 import { CabecalhoPagina } from '../components/ui/CabecalhoPagina'
 import { Cartao } from '../components/ui/Cartao'
+import { campo } from '../components/ui/classes'
 import { EstadoVazio } from '../components/ui/EstadoVazio'
 import { progresso } from '../progresso/api'
 import { GraficoProgresso, type Ponto } from '../progresso/GraficoProgresso'
@@ -25,6 +26,7 @@ export function Progresso() {
   const [geral, setGeral] = useState<EvolucaoGeral | null>(null)
   const [erro, setErro] = useState(false)
   const [grupo, setGrupo] = useState(TODOS)
+  const [busca, setBusca] = useState('')
   // Na URL, para o "voltar" de uma correção cair de novo na análise.
   const [parametros, setParametros] = useSearchParams()
   const visao = parametros.get('visao') === 'geral' ? 'analise' : 'exercicios'
@@ -63,7 +65,12 @@ export function Progresso() {
     )
   }
 
-  const visiveis = grupo === TODOS ? lista : lista.filter((i) => (i.exercicio.grupo ?? SEM_GRUPO) === grupo)
+  const termo = busca.trim().toLowerCase()
+  const visiveis = lista.filter((i) => {
+    if (grupo !== TODOS && (i.exercicio.grupo ?? SEM_GRUPO) !== grupo) return false
+    if (termo && !i.exercicio.nome.toLowerCase().includes(termo)) return false
+    return true
+  })
   // No notebook, sem escolha, o detalhe mostra o primeiro da lista: a tela nunca fica vazia.
   const detalhe = escolhido ?? visiveis[0]?.exercicio.id ?? null
   const mostrandoAnalise = visao === 'analise' && !escolhido
@@ -111,6 +118,17 @@ export function Progresso() {
 
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
             <nav aria-label="Exercícios" className={`rounded-2xl border border-border bg-surface p-3 ${escolhido ? 'hidden lg:block' : ''}`}>
+              <div className="relative mb-2.5">
+                <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-text-muted" />
+                <input
+                  type="search"
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Buscar exercício"
+                  aria-label="Buscar exercício"
+                  className={`${campo} w-full py-2 pl-9 text-sm`}
+                />
+              </div>
               <div role="group" aria-label="Grupo muscular" className="mb-2 flex flex-wrap gap-1.5">
                 {grupos.map((g) => (
                   <button
@@ -127,16 +145,20 @@ export function Progresso() {
                   </button>
                 ))}
               </div>
-              <ul className="flex flex-col">
-                {visiveis.map((item) => (
-                  <li key={item.exercicio.id} className="border-t border-border first:border-t-0">
-                    <ItemDaLista item={item} ativo={item.exercicio.id === detalhe} />
-                  </li>
-                ))}
-              </ul>
+              {visiveis.length === 0 ? (
+                <p className="px-2 py-4 text-sm text-text-muted">Nenhum exercício encontrado.</p>
+              ) : (
+                <ul className="flex flex-col">
+                  {visiveis.map((item) => (
+                    <li key={item.exercicio.id} className="border-t border-border first:border-t-0">
+                      <ItemDaLista item={item} ativo={item.exercicio.id === detalhe} />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </nav>
             {detalhe !== null && (
-              <div className={escolhido ? '' : 'hidden lg:block'}>
+              <div className={escolhido ? 'lg:sticky lg:top-6' : 'hidden lg:sticky lg:top-6 lg:block'}>
                 <Detalhe key={detalhe} id={detalhe} />
               </div>
             )}

@@ -390,7 +390,7 @@ function TreinoAoVivo({
       )}
 
       <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)_20rem]">
-        <nav aria-label="Exercícios do treino" className="hidden rounded-2xl border border-border bg-surface p-2 lg:block">
+        <nav aria-label="Exercícios do treino" className="hidden rounded-2xl border border-border bg-surface p-2 lg:sticky lg:top-6 lg:block">
           <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-wider text-text-muted uppercase">
             Exercícios · {feitos} de {total} {feitos === 1 ? 'feito' : 'feitos'}
             {pulados > 0 && ` · ${pulados} ${pulados === 1 ? 'pulado' : 'pulados'}`}
@@ -527,7 +527,7 @@ function TreinoAoVivo({
         </div>
 
         {item && (
-          <aside className="hidden flex-col gap-4 xl:flex">
+          <aside className="hidden flex-col gap-4 xl:sticky xl:top-6 xl:flex">
             <TimerDescanso descanso={descanso} variante="cartao" padraoS={item.alvo?.descanso_s ?? DESCANSO_PADRAO_S} />
             <Dica item={item} />
             <UltimaVez item={item} />

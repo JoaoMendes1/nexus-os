@@ -260,7 +260,7 @@ export function Planos() {
       )}
 
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-6">
           {treino && (
             <nav aria-label="Treinos do plano" className="sem-barra -mx-4 overflow-x-auto px-4 lg:mx-0 lg:overflow-visible lg:px-0">
               <ul className="flex w-max gap-2 lg:w-auto lg:flex-col">
