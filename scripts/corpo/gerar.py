@@ -8,8 +8,8 @@ A malha e as variações vêm do MakeHuman (MPFB2), em domínio público (CC0 1.
     pip download anny==0.6.2 --no-deps && unzip anny-*.whl -d anny
 
 O que o script faz, uma vez só, para o navegador não precisar fazer:
-  1. monta um corpo adulto masculino atlético e o põe em pé, com os braços soltos. A cabeça e
-     os pés viram capacete e tênis: rosto quase real sem olhos nem cabelo assusta;
+  1. monta um corpo adulto masculino atlético e o põe em pé, com os braços soltos, mantendo o
+     rosto humano real do MakeHuman com globos oculares, cabelo curto esculpido e tênis;
   2. guarda as variações: mais ou menos músculo, mais ou menos gordura, e o engrossar de cada
      parte medida (uma variação por medida, que só mexe naquela altura do corpo);
   3. acha por onde a fita métrica passa em cada medida (pontos sobre a malha);
@@ -47,6 +47,7 @@ RELEVO_CM = 1.2  # quanto vale o branco da imagem
 
 def ler_obj():
     verts, uvs, quads, grupos, grupo = [], [], [], {}, None
+    quads_olho = {"l": [], "r": []}
     for linha in (PASTA / "3dobjs/base.obj").read_text().splitlines():
         p = linha.split()
         if not p:
@@ -62,7 +63,11 @@ def ler_obj():
             grupos.setdefault(grupo, set()).update(v for v, _ in f)
             if grupo == "body":
                 quads.append(f)
-    return np.array(verts), np.array(uvs), quads, {g: sorted(v) for g, v in grupos.items()}
+            elif grupo == "helper-l-eye":
+                quads_olho["l"].append(f)
+            elif grupo == "helper-r-eye":
+                quads_olho["r"].append(f)
+    return np.array(verts), np.array(uvs), quads, quads_olho, {g: sorted(v) for g, v in grupos.items()}
 
 
 def alvo(nome):
@@ -76,7 +81,7 @@ def alvo(nome):
     return d
 
 
-BASE, UVS, QUADS, GRUPOS = ler_obj()
+BASE, UVS, QUADS, QUADS_OLHO, GRUPOS = ler_obj()
 TOTAL = len(BASE)
 
 
@@ -215,10 +220,12 @@ def junta_posada(nome, osso):
     return (M_OSSO[osso] @ np.append(junta(nome), 1))[:3]
 
 
-# ---------- corpo final: a pele do pescoço ao tornozelo, o capacete e os tênis ----------
+# ---------- corpo final: pele + rosto humano real, olhos, cabelo curto e tênis ----------
 
 NEUTRO = neutro * DM
 j_neck, j_head, j_pe = junta("neck") * DM, junta("head") * DM, junta("l-ankle") * DM
+j_olho_l, j_olho_r = junta("l-eye") * DM, junta("r-eye") * DM
+j_boca = junta("mouth") * DM
 
 
 def casca(pontos, centro, estica, colunas, linhas, sigma):
@@ -274,12 +281,11 @@ bico = np.argmin(np.linalg.norm(UVS[[t for f in QUADS for _, t in f]] - [445 / 1
 MAMILO = np.abs(NEUTRO[[v for f in QUADS for v, _ in f][bico]][:2])
 desamassar_mapa()
 
-# O corte do pescoço passa acima da fita; o que sobra some dentro do capacete.
+# Mantém a cabeça humana real do MakeHuman; só recorta a sola dos pés para os tênis.
 corpo = NEUTRO[:N_CORPO]
-plano_pescoco = (corpo - [0, j_neck[1] + 0.55 * (j_head[1] - j_neck[1]), 0]) @ (np.array([0, 1, 0.28]) / np.hypot(1, 0.28))
 sem_braco = np.abs(corpo[:, 0]) < 15
-e_cabeca = sem_braco & (plano_pescoco > 0.5) & (np.abs(corpo[:, 0]) < 7.4)
-fora = (sem_braco & (plano_pescoco > 3.2)) | (sem_braco & (plano_pescoco > 0.8) & (corpo[:, 2] > 7)) | (corpo[:, 1] < j_pe[1] - 4.5)
+e_rosto = sem_braco & (corpo[:, 1] > j_neck[1] + 2.5) & (corpo[:, 2] > j_head[2] + 3.5) & (np.abs(corpo[:, 0]) < 10.0)
+fora = corpo[:, 1] < j_pe[1] - 4.5
 
 vertices, pele, tris = {}, [], []
 U0, U1, V0, V1 = 0.0, 0.76, 0.13, 0.985  # o pedaço do mapa do MakeHuman que tem tronco, braços e pernas
@@ -306,9 +312,13 @@ NO_TRONCO = ilha_do_tronco()
 
 def vertice(v, t):
     """Um vértice por par (posição, lugar no mapa): na costura do mapa ele se repete."""
-    u = ((UVS[t] - [U0, V0]) / [U1 - U0, V1 - V0]).round(5)
-    if not NO_TRONCO[t]:
-        u = np.zeros(2)  # mão e pé: sem relevo
+    if e_rosto[v]:
+        # Coordenadas faciais em cm (normalizadas por 20) para sobrancelhas e lábios no shader.
+        u = np.array([corpo[v, 0] / 20.0, (corpo[v, 1] - j_olho_l[1]) / 20.0]).round(5)
+    elif NO_TRONCO[t]:
+        u = ((UVS[t] - [U0, V0]) / [U1 - U0, V1 - V0]).round(5)
+    else:
+        u = np.zeros(2)  # mão, pé e nuca: sem relevo muscular
     chave = (v, *u)
     if chave not in vertices:
         vertices[chave] = len(vertices)
@@ -340,16 +350,91 @@ _, M_BAL = matrizes(1.0)
 BONES_BAL, _ = matrizes(1.0)
 BALANCO = (posar(neutro, M_BAL) - posar(neutro))[usados] * DM
 
-pecas = [("cabeca", casca(corpo[e_cabeca], np.array([0, j_head[1] + 5.0, j_head[2] - 0.5]), np.array([1, 1.1, 1]), 56, 40, 13), e_cabeca)]
+def construir_cabelo():
+    """Cabelo curto atlético esculpido sobre o couro cabeludo do MakeHuman, com volume no topo
+    e degradê suave nas laterais e na nuca."""
+    ax = np.abs(corpo[:, 0])
+    y, z = corpo[:, 1], corpo[:, 2]
+    y_olho = j_olho_l[1]
+    z_cab = j_head[2]
+    # Linha da testa alta + têmporas + acima/atrás das orelhas + nuca.
+    frente = y > (y_olho + 4.3 + 0.055 * ax * ax)
+    lateral = (z < j_olho_l[2] - 2.4) & (y > y_olho + 0.2 - 0.18 * np.maximum(0.0, z_cab + 4.5 - z))
+    nuca = (z < z_cab + 1.5) & (y > j_neck[1] + 5.8)
+    no_couro = (ax < 11.5) & (y > j_neck[1] + 5.5) & (frente | lateral | nuca)
+
+    # Distância suave até a borda do couro cabeludo, para o cabelo afinar na linha do corte.
+    centro = np.array([0.0, j_head[1] + 5.2, z_cab + 2.2])
+    mapa_idx, pts, f_cabelo = {}, [], []
+    for f in QUADS:
+        vs = [v for v, _ in f]
+        if any(v >= N_CORPO or not no_couro[v] for v in vs):
+            continue
+        loc = []
+        for v in vs:
+            if v not in mapa_idx:
+                mapa_idx[v] = len(pts)
+                pts.append(v)
+            loc.append(mapa_idx[v])
+        f_cabelo.append((loc[0], loc[1], loc[2]))
+        if len(loc) == 4:
+            f_cabelo.append((loc[0], loc[2], loc[3]))
+
+    orig = np.array(pts)
+    p = corpo[orig].copy()
+    d = p - centro
+    n = d / (np.linalg.norm(d, axis=1, keepdims=True) + 1e-9)
+    # Volume maior no topo/coroa e bem rente nas laterais e nuca (corte degradê curto).
+    topo = np.clip((p[:, 1] - (y_olho + 3.5)) / 7.5, 0.0, 1.0)
+    borda_frente = np.clip((p[:, 1] - (y_olho + 4.0 + 0.055 * np.abs(p[:, 0]) ** 2)) / 2.2, 0.0, 1.0)
+    borda_nuca = np.clip((p[:, 1] - (j_neck[1] + 5.8)) / 2.5, 0.0, 1.0)
+    borda = np.where(p[:, 2] > z_cab + 4.0, borda_frente, borda_nuca)
+    espessura = 0.22 + (0.85 * topo + 0.22 * (1.0 - topo)) * np.sqrt(np.clip(borda, 0.05, 1.0))
+    p = p + n * espessura[:, None]
+    uv = np.stack([p[:, 0] / 20.0, (p[:, 1] - y_olho) / 20.0], 1)
+    return p, uv, np.array(f_cabelo), [], orig
+
+
+def construir_olhos():
+    """Globos oculares do MakeHuman (helper-l-eye e helper-r-eye), com UV centrado na íris."""
+    mapa_idx, pts, f_olhos, uvs = {}, [], [], []
+    for lado, j_olho in (("l", j_olho_l), ("r", j_olho_r)):
+        for f in QUADS_OLHO[lado]:
+            vs = [v for v, _ in f]
+            loc = []
+            for v in vs:
+                if v not in mapa_idx:
+                    mapa_idx[v] = len(pts)
+                    pts.append(v)
+                    rel = NEUTRO[v] - j_olho
+                    # Na frente do olho (+Z), UV é (dx, dy) / raio; atrás fica fora do círculo.
+                    if rel[2] > 0.15:
+                        uvs.append([rel[0] / 1.25, rel[1] / 1.25])
+                    else:
+                        uvs.append([2.0, 2.0])
+                loc.append(mapa_idx[v])
+            f_olhos.append((loc[0], loc[1], loc[2]))
+            if len(loc) == 4:
+                f_olhos.append((loc[0], loc[2], loc[3]))
+    orig = np.array(pts)
+    return NEUTRO[orig], np.array(uvs), np.array(f_olhos), [], orig
+
+
+pecas = [
+    ("cabeca", 4, construir_olhos()),
+    ("cabeca", 5, construir_cabelo()),
+]
 for l, s in (("l", 1), ("r", -1)):
     pe = (corpo[:, 0] * s > 0) & (corpo[:, 1] < j_pe[1] + 1)
     alto = corpo[pe]
     v, uv, f, g = casca(alto, np.array([s * j_pe[0], j_pe[1] - 3.5, j_pe[2] + 6.0]), np.array([1, 0.9, 2.1]), 48, 32, 9)
     v[:, [0, 2]] = (v[:, [0, 2]] - [s * j_pe[0], j_pe[2] + 6.0]) * 1.06 + [s * j_pe[0], j_pe[2] + 6.0]
     v[:, 1] = np.maximum(v[:, 1], alto[:, 1].min() - 0.8)
-    pecas.append((f"{l}-pe", (v, uv, f, g), pe))
-PARTES = [np.zeros(N_PELE, int)]
-for i, (osso, (v, uv, f, g), origem) in enumerate(pecas):
+    pecas.append((f"{l}-pe", 3, (v, uv, f, g, np.nonzero(pe)[0])))
+
+partes_pele = np.where(e_rosto[usados], 2, 0)
+PARTES = [partes_pele]
+for osso, cod_parte, (v, uv, f, g, origem) in pecas:
     m, m2 = M_OSSO[osso], BONES_BAL[osso]
     v = v / DM
     pos = v @ m[:3, :3].T + m[:3, 3]
@@ -359,16 +444,16 @@ for i, (osso, (v, uv, f, g), origem) in enumerate(pecas):
     V = np.concatenate([V, pos * DM])
     UV = np.concatenate([UV, uv])
     BALANCO = np.concatenate([BALANCO, (v @ m2[:3, :3].T + m2[:3, 3] - pos) * DM])
-    for n, d in macros.items():  # a peça é rígida: só acompanha o corpo
-        junto = girar(d)[:N_CORPO][origem].mean(0) * DM
+    for n, d in macros.items():
+        junto = girar(d)[origem].mean(0) * DM
         MACRO[n] = np.concatenate([MACRO[n], np.tile(junto, (len(v), 1))])
     for o in P:
         P[o] = np.concatenate([P[o], np.full(len(v), float(o == osso))])
-    PARTES.append(np.full(len(v), 2 if osso == "cabeca" else 3))
+    PARTES.append(np.full(len(v), cod_parte))
 PARTES = np.concatenate(PARTES)
 GEMEOS = np.array(GEMEOS)
 TRIS = np.array(tris)
-e_pele = PARTES == 0
+e_pele = (PARTES == 0) | (PARTES == 2)
 
 chao = V[:, 1].min()
 V[:, 1] -= chao
@@ -508,7 +593,7 @@ no_tronco = 1 - np.clip(braco + braco_r, 0, 1)
 
 LOCAL = {}
 faixas = {
-    "pescoco": (y_pescoco - 3.5, Y_PESC, y_cabeca + 5),
+    "pescoco": (y_pescoco - 3.5, Y_PESC, y_cabeca - 1.5),
     "ombros": (Y_PEITO, Y_OMBROS, y_pescoco + 1.5),
     "peito": (Y_CINTURA, Y_PEITO, Y_OMBROS + 2),
     "cintura": (Y_ABDOMEN, Y_CINTURA, Y_PEITO),
@@ -590,9 +675,9 @@ def variacao(d):
 
 
 # Bermuda: aqui vai só quem é perna ou quadril (a mão passa na mesma altura); a barra reta
-# quem corta é o app. 0 = pele, 1 = pele que pode ser bermuda, 2 = capacete, 3 = tênis.
+# quem corta é o app. 0 = pele, 1 = pele que pode ser bermuda, 2 = rosto, 3 = tênis, 4 = olhos, 5 = cabelo.
 bermuda = (P["l-coxa"] + P["r-coxa"] + P["tronco"] + P["l-canela"] + P["r-canela"]) > 0.5
-PARTES[e_pele & bermuda] = 1
+PARTES[(PARTES == 0) & bermuda] = 1
 
 cab = {
     "altura": round(float(ALTURA), 3), "vertices": len(V), "triangulos": len(TRIS), "bermuda_de": round(float(y_virilha - 19), 2), "bermuda_ate": round(float(Y_ABDOMEN - 3), 2), "passo_base": PASSO_BASE, "passo_delta": PASSO_DELTA,
@@ -641,7 +726,7 @@ juntas = {
     nome: junta(f"l-{j}") * DM
     for nome, j in (("ombro", "shoulder"), ("cotovelo", "elbow"), ("punho", "hand"), ("quadril", "upper-leg"), ("joelho", "knee"), ("tornozelo", "ankle"))
 }
-no_mapa = np.array([t for t in tris if (np.array(t) < N_PELE).all() and (UV[list(t)] > 0).all()])
+no_mapa = np.array([t for t in tris if (np.array(t) < N_PELE).all() and (PARTES[list(t)] <= 1).all() and (UV[list(t)] > 0).all()])
 imagem = musculos.assar(
     no_mapa, UV[no_mapa], np.concatenate([corpo_neutro, peso_braco[:, None]], 1),
     lambda p: musculos.relevo(p[:, :3], p[:, 3], medidas_tronco, juntas), *RELEVO,

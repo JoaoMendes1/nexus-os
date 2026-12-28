@@ -25,37 +25,55 @@ type Fita = {
   volta: number // quanto da volta já foi dada, 0 a 1
 }
 
-// Desenho do corpo no shader: relevo muscular, bermuda esportiva, visor escuro e tênis.
+// Desenho do corpo no shader: pele natural, rosto humano (sobrancelhas e lábios sutis),
+// olhos (esclera, íris e pupila), cabelo curto, bermuda esportiva e tênis.
 const DESENHO = `
 vec3 tinta = vec3(0.0);
 float visor = 0.0;
 float friso = 0.0;
 vec2 inclina = vec2(0.0); // quanto o relevo sobe de um pixel para o vizinho, em cm
-float caixa(vec2 p, vec2 meio, float raio) {
-  vec2 d = abs(p) - meio + raio;
-  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - raio;
-}
 // Média de cinco pontos: a imagem só tem 256 alturas, e os degraus apareceriam de perto.
 float altura(vec2 p) {
   vec2 d = 1.5 / vec2(textureSize(uRelevo, 0));
   return 0.2 * (texture2D(uRelevo, p).r + texture2D(uRelevo, p + d).r + texture2D(uRelevo, p - d).r + texture2D(uRelevo, p + vec2(d.x, -d.y)).r + texture2D(uRelevo, p + vec2(-d.x, d.y)).r);
 }
 void pintar(float de, float ate) {
+  if (vParte > 4.5) {
+    // Cabelo curto esculpido, com leve variação de tom.
+    float fios = 0.94 + 0.06 * sin(vMapa.x * 160.0 + sin(vMapa.y * 50.0));
+    tinta = uCabelo * fios;
+    return;
+  }
+  if (vParte > 3.5) {
+    // Olhos: esclera clara, íris castanha escura e pupila com brilho úmido.
+    float r = length(vMapa);
+    float aa = fwidth(r) + 0.02;
+    float iris = 1.0 - smoothstep(0.36 - aa, 0.36 + aa, r);
+    float pupila = 1.0 - smoothstep(0.17 - aa, 0.17 + aa, r);
+    float anel = smoothstep(0.24, 0.36, r) * iris;
+    vec3 corOlho = mix(uOlhoBranco, mix(uIris, uIris * 0.55, anel), iris);
+    tinta = mix(corOlho, uVisor * 0.25, pupila);
+    visor = 1.0;
+    return;
+  }
   if (vParte > 2.5) {
     // Tênis esportivo com sola clara e acabamento limpo.
     float sola = 1.0 - smoothstep(1.5, 1.7, vAltura);
-    friso = (1.0 - smoothstep(0.12, 0.3, abs(vAltura - 2.1))) * 0.25 * uComRoupa;
+    friso = (1.0 - smoothstep(0.12, 0.3, abs(vAltura - 2.1))) * 0.2 * uComRoupa;
     tinta = mix(uBermuda, uSola, sola);
     return;
   }
   if (vParte > 1.5) {
-    // Visor esportivo escuro acompanhando o contorno do rosto.
-    float x = abs(vMapa.x);
-    float d = caixa(vec2(x, vMapa.y - 0.02 - 0.1 * x * x), vec2(1.32, 0.33 - 0.13 * x), 0.2);
-    float aa = fwidth(d) + 0.004;
-    visor = (1.0 - smoothstep(-aa, aa, d)) * uComRoupa;
-    friso = (1.0 - smoothstep(0.008, 0.008 + aa, abs(d - 0.016))) * 0.35 * uComRoupa;
-    tinta = mix(uCabeca, uVisor, visor);
+    // Rosto humano real: pele limpa + sobrancelhas arqueadas suaves + tom sutil nos lábios.
+    vec2 f = vMapa * 20.0;
+    float ax = abs(f.x);
+    float tSob = clamp((ax - 1.15) / 3.55, 0.0, 1.0);
+    float ySob = 1.45 + 0.38 * sin(tSob * 2.75) - 0.12 * tSob;
+    float esp = mix(0.42, 0.18, tSob);
+    float sob = (1.0 - smoothstep(esp * 0.55, esp, abs(f.y - ySob))) * smoothstep(0.9, 1.35, ax) * (1.0 - smoothstep(4.35, 4.95, ax));
+    float labio = (1.0 - smoothstep(0.45, 0.95, abs(f.y + 4.35))) * (1.0 - smoothstep(1.6, 2.55, ax));
+    vec3 corRosto = mix(uPele, uLabio, labio * 0.26 * uComRoupa);
+    tinta = mix(corRosto, uCabelo, sob * 0.72 * uComRoupa);
     return;
   }
   float h = altura(vMapa);
@@ -92,7 +110,10 @@ export class CenaCorpo {
     uBalanco: { value: 0 },
     uRevela: { value: 0 },
     uPele: { value: new THREE.Color() },
-    uCabeca: { value: new THREE.Color() },
+    uCabelo: { value: new THREE.Color() },
+    uOlhoBranco: { value: new THREE.Color() },
+    uIris: { value: new THREE.Color() },
+    uLabio: { value: new THREE.Color() },
     uSulco: { value: new THREE.Color() },
     uBermuda: { value: new THREE.Color() },
     uSola: { value: new THREE.Color() },
@@ -224,7 +245,7 @@ export class CenaCorpo {
         .replace('#include <common>', `#include <common>\nattribute vec3 aRespiro;\nattribute vec3 aBalanco;\nattribute float aParte;\nattribute vec2 aMapa;\nattribute float aDestaque;\nuniform float uRespiro;\nuniform float uBalanco;\n${passados}`)
         .replace('#include <begin_vertex>', `vec3 transformed = position + aRespiro * uRespiro + aBalanco * uBalanco;\nvParte = aParte;\nvMapa = aMapa;\nvDestaque = aDestaque;\nvAltura = position.y;`)
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uRevela;\nuniform vec3 uPele;\nuniform vec3 uCabeca;\nuniform vec3 uSulco;\nuniform vec3 uBermuda;\nuniform vec3 uSola;\nuniform vec3 uVisor;\nuniform vec3 uBrilho;\nuniform sampler2D uRelevo;\nuniform float uDefinicao;\nuniform float uComRoupa;\nuniform float uSulcoForca;\n${passados}\n${DESENHO}`)
+        .replace('#include <common>', `#include <common>\nuniform float uRevela;\nuniform vec3 uPele;\nuniform vec3 uCabelo;\nuniform vec3 uOlhoBranco;\nuniform vec3 uIris;\nuniform vec3 uLabio;\nuniform vec3 uSulco;\nuniform vec3 uBermuda;\nuniform vec3 uSola;\nuniform vec3 uVisor;\nuniform vec3 uBrilho;\nuniform sampler2D uRelevo;\nuniform float uDefinicao;\nuniform float uComRoupa;\nuniform float uSulcoForca;\n${passados}\n${DESENHO}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (vAltura > uRevela * ${(modelo.altura * 1.03).toFixed(2)}) discard;`)
         .replace('#include <color_fragment>', `#include <color_fragment>\npintar(${modelo.barra[0].toFixed(2)}, ${modelo.barra[1].toFixed(2)});\ndiffuseColor.rgb = mix(tinta, uBrilho, vDestaque * 0.45);`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.12, visor);')
@@ -380,27 +401,33 @@ export class CenaCorpo {
     u.uBermuda.value.copy(escuroBase).lerp(apagado, 0.14)
     u.uSola.value.copy(claro).lerp(apagado, 0.25)
     u.uVisor.value.copy(escuroBase).multiplyScalar(0.45)
+    u.uOlhoBranco.value.copy(claro).multiplyScalar(0.92)
+    u.uCabelo.value.copy(escuroBase).lerp(apagado, 0.16)
+    u.uIris.value.copy(escuroBase).lerp(ouro, 0.32)
     const mat = this.corpo.material
     if (this.estilo === 'humano') {
       // Tom de pele natural derivado dos tokens quentes do tema (sem hex fixo).
       u.uPele.value.copy(claro).lerp(brasa, 0.22).lerp(aceso, 0.18).multiplyScalar(0.76)
-      u.uCabeca.value.copy(u.uPele.value)
+      u.uLabio.value.copy(u.uPele.value).lerp(brasa, 0.38)
       u.uSulco.value.copy(u.uPele.value).lerp(escuroBase, 0.45)
       u.uComRoupa.value = 1
       u.uSulcoForca.value = 0.28
       Object.assign(mat, { roughness: 0.68, metalness: 0.04, clearcoat: 0.08, wireframe: false, transparent: false, opacity: 1 })
     } else if (this.estilo === 'holograma') {
       u.uPele.value.copy(disciplina).lerp(aceso, 0.2)
-      u.uCabeca.value.copy(u.uPele.value)
+      u.uCabelo.value.copy(disciplina).lerp(aceso, 0.35)
+      u.uOlhoBranco.value.copy(disciplina)
+      u.uIris.value.copy(aceso)
+      u.uLabio.value.copy(u.uPele.value)
       u.uSulco.value.copy(disciplina).multiplyScalar(0.55)
       u.uBermuda.value.copy(disciplina).lerp(fundo, 0.3)
       u.uComRoupa.value = 0
       u.uSulcoForca.value = 0.15
       Object.assign(mat, { roughness: 0.25, metalness: 0.1, clearcoat: 0.35, wireframe: true, transparent: true, opacity: 0.48 })
     } else {
-      // Grafite escuro esportivo com visor brilhante e bermuda preta.
+      // Grafite escuro esportivo com bermuda preta e cabelo fosco.
       u.uPele.value.copy(apagado).lerp(escuroBase, escuro ? 0.52 : 0.48)
-      u.uCabeca.value.copy(u.uPele.value)
+      u.uLabio.value.copy(u.uPele.value).lerp(escuroBase, 0.18)
       u.uSulco.value.copy(escuroBase).lerp(apagado, 0.12)
       u.uComRoupa.value = 1
       u.uSulcoForca.value = 0.45
